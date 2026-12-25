@@ -2007,6 +2007,7 @@ namespace GB::Incremental
 		Clock += dt;
 		DayTime = std::fmod(DayTime + dt, Data->Hand.Day.Length());
 		TickHours(dt);
+		TickElders(dt);
 		AdvanceSteps();
 		LyingIntegral += static_cast<double>(LyingLogs()) * static_cast<double>(dt);
 		const Hands& h = Data->Hand;
@@ -2121,6 +2122,8 @@ namespace GB::Incremental
 			ChuteArrived += static_cast<int>(arrived);
 			Rolling.erase(std::remove_if(Rolling.begin(), Rolling.end(), [](float t) { return t <= 0.0f; }), Rolling.end());
 		}
+		const ElderDef* woodsman = GiftOf("woods");
+		const float regrow = woodsman ? woodsman->Power : 1.0f;
 		for (size_t i = 0; i < Nodes.size(); ++i)
 		{
 			NodeInstance& n = Nodes[i];
@@ -2140,16 +2143,16 @@ namespace GB::Incremental
 				// the tree grows back alone (the director 2026-12-22 decision 10), from the bare stump
 				if (n.Rule->Plant)
 				{
-					n.Timer += dt;
+					n.Timer += dt * regrow;
 					if (n.Timer >= n.Rule->StumpSeconds) { n.State = NodeState::Sprout; n.Timer = 0.0f; }
 				}
 				break;
 			case NodeState::Sprout:
-				n.Timer += dt;
+				n.Timer += dt * regrow;
 				if (n.Timer >= n.Rule->SproutSeconds) { n.State = NodeState::Young; n.Timer = 0.0f; }
 				break;
 			case NodeState::Young:
-				n.Timer += dt;
+				n.Timer += dt * regrow;
 				if (n.Timer >= n.Rule->YoungSeconds)
 				{
 					n.State = NodeState::Standing;

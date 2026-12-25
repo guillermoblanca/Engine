@@ -20,6 +20,7 @@
   {"id": "waiting", "model": "real_old_bot_seated", "x": 1.75, "y": 172.35, "yaw": 4, "eye": [0, 1.1, 0.2]},
   {"id": "watcher", "model": "real_old_bot_seated", "x": 5.6, "y": 170.9, "yaw": -30, "turned": 38, "from": "all_charging", "eye": [0, 1.1, 0.2]},
   {"id": "fallen", "model": "real_old_bot_fallen", "x": 6.55, "y": 164.16, "yaw": 246, "eye": [0, 0.5, 0.4]},
+  {"id": "woodsman", "model": "real_old_bot_fallen", "x": -12.5, "y": 138.9, "yaw": 86, "eye": [0, 0.5, 0.4]},
   {"id": "marks_mine", "model": "", "x": 35.2, "y": 121.6, "yaw": 40, "eye": [0, 0.5, 0.1]},
   {"id": "marks_quarry", "model": "", "x": 38.2, "y": 18.6, "yaw": 10, "eye": [0, 0.4, 0.1]},
   {"id": "marks_forest", "model": "", "x": -12.4, "y": 129.6, "yaw": 30, "eye": [0, 0.4, 0.1]},

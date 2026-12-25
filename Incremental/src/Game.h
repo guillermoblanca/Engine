@@ -324,6 +324,7 @@ namespace GB::Incremental
 
 		bool SkillOpen(const std::string& id) const;
 		float SkillWait(const std::string& id) const;                 // seconds until it can be used again
+		float SkillSeconds(const std::string& id) const;              // how long it works
 		float SkillLeft(const std::string& id) const;                 // seconds it goes on working
 		bool UseSkill(const std::string& id);                         // the whistle, the eye
 		// The sweeping blow: every tree and rock (or vein) in front of `at` within its radius struck at once; its wait begins only if it hit something.
@@ -575,15 +576,32 @@ namespace GB::Incremental
 		int LanternsLit() const;
 		int LanternsOpen() const;
 		bool OrdersOpen() const;
-		int OrderTakes() const;                    // pieces it would take now, of the arms and the stock
+		int OrderTakes(bool stock = false) const;  // pieces it would take now, of the arms and the stock (or of the stock alone)
 		double OrderBonus() const;                 // the coins the whole order pays over the box's
-		OrderResult GiveOrder();
+		OrderResult GiveOrder(int alone = 0);      // alone > 0: at most so many, out of the stock, by the old porter of the dock (Elders)
+
+		// The old automatons (elders.json; Elders.cpp): by their place in the list. The wrench is made once at its bench; a part is taken where
+		// it lies; mending one costs its price and gives its gift for good.
+		bool WrenchOpen() const;                   // it can be made, at its bench, and is not yet
+		bool WrenchAt(int site) const;             // that bench makes it
+		bool MakeWrench(int site);
+		bool ElderAwake(int elder) const;
+		bool ElderHasPart(int elder) const;
+		bool PartLies(int elder) const;
+		bool TakePart(int elder);
+		bool CanMend(int elder) const;
+		bool Mend(int elder);
+		const ElderDef* GiftOf(const std::string& gift) const;   // the one awake that gives it (nullptr none)
+		std::map<std::string, int> TierCost(const ToolTier& tier) const;   // with the smith's hand in it
+		bool CanAfford(const std::map<std::string, int>& cost) const;      // in the arms and the stock
+		void Pay(const std::map<std::string, int>& cost);                  // the arms first
 	private:
 		void StartHours();
 		void TickSkills(float dt);
 		HandStats Whistled(HandStats stats) const;   // the automatons' while the whistle works
 		void NoteCrack(bool vein, int index);
 		void TickHours(float dt);
+		void TickElders(float dt);
 		void EndHours();                           // the night slept away
 		void BringOrder();
 		bool CanMake(const std::string& resource) const;
@@ -657,6 +675,7 @@ namespace GB::Incremental
 		double NightBase = 0.0;
 		// the garden (state to save): the beds in their placements' order, the foods working by stat, the crops harvested, eaten and the
 		// dishes cooked (the crops kept are in the stock under their ids)
+		EldersState Elders;                     // the old automatons mended (Elders.cpp; state to save)
 		HoursState Hours;                       // the lanterns and the boat's order (Hours.cpp; state to save)
 		MineState Mine;                         // the mine (Mine.cpp; state to save: works, piles, the train's place and load, the counts)
 		std::vector<BedInstance> Beds;

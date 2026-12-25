@@ -143,6 +143,31 @@ Todo son datos; ningún precio anterior cambia. La etiqueta de lo que miras dice
 - Modelos: `tools/realistic/tools.py`. Capturas: `--state=skills`, `skills_charge`, `skills_weak`, `copper` y `tiers`; `--tool=axe:steel` pone esa herramienta
   en la mano (sin nivel, la de serie). Test `incremental_skills`.
 
+### Los autómatas viejos (`elders.json`; reglas en `Incremental/src/Elders.cpp`)
+
+Los que están sentados por la isla desde antes se pueden reparar (solo con el aspecto que los tiene: `"elders": true` en `look_real.json`; cada uno es un `prop` de
+`story.json`). Nada de esto es obligatorio ni sube el precio de nada.
+
+1. **Llave inglesa**: abierto el hito 1, con R en el banco de trabajo (25.000 + 6 cobre nativo). Si la herramienta de la mano se puede mejorar en ese
+   momento, R hace eso primero.
+2. **Pieza**: a cada uno le falta una, en el suelo junto a unas marcas de días; la pista sale al mirarlo y en la pestaña «Automatización».
+3. **Reparar**: E delante de él, con su precio en los montones o en los brazos; tarda 5 s (`seconds`). Se paga al empezar, y alejarse no lo estropea. Se le encienden los
+   ojos, dice una frase y, cuando el jugador se aleja, se va a su puesto. Allí E le escucha una frase más.
+
+| | Dónde está | Pieza | Precio | Lo que da para siempre (`gift`) |
+|---|---|---|---|---|
+| Tomeu, el herrero | bajo el mural del pueblo | muelle real, en la plaza | 60.000 + 10 cobre | mejorar herramientas cuesta un 25 % menos de monedas |
+| Biel, el leñador | en la leña del pinar | llave de cuerda, en la cantera | 120.000 + 40 tablones | los pinos rebrotan x1,6 más rápido |
+| Xisca, la recadera | mirando al mar | rueda dentada, en el muelle | 200.000 + 15 cobre | carga sola el encargo del barco con lo de los montones, una pieza cada 6 s |
+| Nofre, el vigía | en el banco del pueblo | lente, en la estación | 350.000 + 20 cobre | el silbato dura 40 s en vez de 20 |
+| Margalida, la farera | junto al faro (tras la F4) | válvula, en la bocamina | 1,5 M + 40 hierro | sin jugar cuentan 12 h al 75 % en vez de 8 h al 60 % |
+
+- **Ritmo** (la tercera columna de `incremental_skills pace`; hito 1 a los 124 min): Tomeu a los 127, Xisca a los 140 y Nofre a los 144. Quien los repara llega a la F4 6 min
+  más tarde y a la F5 4 min más tarde; el simulador no cuenta lo que ahorran el encargo ni las horas sin jugar.
+- Se guarda en el bloque `elders`; una partida anterior carga sin ninguno. Modelos: `tools/realistic/elders.py` (cuerpo, cabeza y brazo aparte: la cabeza mira al
+  jugador). Capturas: `--state=elder_<id>` (en su puesto), `eldertell_<id>` (contando algo), `eldersit_<id>` (como se encuentra), `eldereyes_<id>`, `eldermend_<id>`, `elderpart_<id>` y
+  `eldertab`. Test `incremental_elders`.
+
 ### La mina por dentro (`mine.json`)
 La boca de la mina se abre con su zona; `E` entra y sale. Dentro hay una galería (cobre y hierro) y, tras apuntalarla, una gran cámara (malaquita, hematites, plata y cuarzo) con pasarela.
 - **Picar**: el pico golpea una veta hasta que suelta su mineral (`ores`: aguante, unidades, precio). El mineral va a la carga del jugador, que lo vende como lo demás o lo echa a la vagoneta.
@@ -523,6 +548,8 @@ Los modelos y la colocación se generan: `python -I Incremental/tools/phase1_mod
 | `Incremental/tools/element_sheet.py` | Capturas de validación de cada elemento y hoja de contacto |
 | `tests/incremental_data_test.cpp` | Comprueba el contenido, las fórmulas, la isla v2 (perfil, pendientes, vistas, primer viaje) y los presupuestos de los visuales. Etiqueta `rapido` |
 | `tests/incremental_loop_test.cpp` | Las reglas deterministas sobre partidas nuevas: golpes por material y herramienta, el árbol, la suerte, el rebrote, toboganes, recetas, la casa y sus fases, los oficios de autómatas (precios, topes, puertas, batería y cola del cargador, el porteador primero con tus troncos, el leñador solo, los canteros en la casa), sus caminos (ningún tramo más empinado que el camino más empinado: no cruzan cantiles), la rueda de la sierra de agua y dormir. Ya no juega la partida con un bot frente al modelo (el director, 22-12). Etiqueta `rapido` |
+| `Incremental/src/Elders.*` | Los autómatas viejos: la llave inglesa, las piezas, repararlos y lo que da cada uno. CPU; test `incremental_elders` |
+| `tests/incremental_elders_test.cpp` | Llave, pieza y precio, cada virtud, el encargo que se carga solo, y guardar y cargar (también una partida de antes). Etiqueta `rapido` |
 | `tests/incremental_skills_test.cpp` | Niveles, gestos, habilidades y la veta de cobre: qué los abre, qué cuestan, qué hacen, y guardar y cargar. `pace [minutos] [semillas]`: el ritmo de las compras. Etiqueta `rapido` |
 | `tests/incremental_mine_test.cpp` | La mina: se anda de la boca a la cámara y a la pasarela, la vía no corta la roca, vetas y faroles en su sitio, picar, conducir, volcar y vender, los mineros y el tren solos, guardar y cargar, y las mallas. Etiqueta `rapido` |
 | `tests/incremental_save_test.cpp` | La partida guardada: juega un trozo por reglas (obras, árbol, herramientas, pinos, autómatas de los cuatro oficios trabajando y cargando, un poste, piezas en los toboganes, una noche), guarda, carga en un juego nuevo y compara campo a campo; los dos siguen 2 min y tienen que seguir iguales. Además: bloque desconocido y bloque que falta, valor de otro tipo, ids huérfanos, fichero corrupto (`.bad`), escritura atómica, progreso sin jugar y ajustes. Etiqueta `rapido` |

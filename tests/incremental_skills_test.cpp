@@ -49,6 +49,7 @@ namespace
 		glm::vec2 At{ 0.0f };
 		double T = 0.0;
 		bool Extras = false;
+		bool Old = false;   // and mends the old automatons
 		std::mt19937 Rng;
 		std::uniform_real_distribution<float> U{ 0.0f, 1.0f };
 		std::vector<std::pair<std::string, double>> Keys;
@@ -207,8 +208,59 @@ namespace
 							const std::string id = t.Id + ":" + k->Id;
 							if (G.Remake(t.Id, s)) { Key(id); did = true; }
 						}
+				if (Old && !did) did = Elders(next);
 				if (!did) return;
 			}
+		}
+
+		// The wrench and the old automatons (elders.json), one a turn, with the copper dug by hand; planks and iron only once they are there.
+		bool Elders(double next)
+		{
+			const auto dear = [&](const std::map<std::string, int>& cost)
+			{
+				const double coins = cost.at("coin");
+				return coins > 0.3 * next || G.Count("coin") < coins;
+			};
+			const auto gather = [&](const std::map<std::string, int>& cost)
+			{
+				for (const auto& [res, n] : cost)
+				{
+					if (res == "coin") continue;
+					while (res == "native_copper" && G.Available(res) < n && T < Limit)
+					{
+						const int node = Nearest("", "copper_vein");
+						if (node < 0) break;
+						Walk(G.Nodes[static_cast<size_t>(node)].At);
+						Work(node);
+						Walk(BoxAt());
+						G.Drop();
+					}
+					if (G.Available(res) < n) return false;
+				}
+				return true;
+			};
+			const EldersDef& all = G.Data->Elders;
+			const int bench = SiteOf(G, all.WrenchAt);
+			if (G.WrenchAt(bench))
+			{
+				if (dear(all.WrenchCost) || !gather(all.WrenchCost)) return false;
+				Walk(G.Sites[static_cast<size_t>(bench)].At);
+				if (!G.MakeWrench(bench)) return false;
+				Key("wrench");
+				return true;
+			}
+			for (int i = 0; i < static_cast<int>(all.List.size()); ++i)
+			{
+				const ElderDef& e = all.List[static_cast<size_t>(i)];
+				if (G.ElderAwake(i) || (!G.PartLies(i) && !G.ElderHasPart(i)) || dear(e.Cost) || !gather(e.Cost)) continue;
+				if (G.PartLies(i)) { Walk(e.PartAt); G.TakePart(i); }
+				Walk(e.PostAt);
+				Wait(all.Seconds);
+				if (!G.Mend(i)) continue;
+				Key("elder:" + e.Id);
+				return true;
+			}
+			return false;
 		}
 
 		void Run()
@@ -248,14 +300,15 @@ namespace
 
 	int Pace(const Content& content, double minutes, int seeds)
 	{
-		std::map<std::string, std::vector<double>> times[2];
+		std::map<std::string, std::vector<double>> times[3];
 		std::vector<std::string> order;
-		for (int with = 0; with < 2; ++with)
+		for (int with = 0; with < 3; ++with)
 			for (int seed = 1; seed <= seeds; ++seed)
 			{
 				Player p;
 				p.G.Start(content, content.Layout);
-				p.Extras = with == 1;
+				p.Extras = with > 0;
+				p.Old = with == 2;
 				p.Rng.seed(static_cast<unsigned>(seed));
 				p.Limit = 60.0 * minutes;
 				p.Run();
@@ -265,7 +318,7 @@ namespace
 					times[with][id].push_back(t / 60.0);
 				}
 			}
-		std::printf("%-20s %10s %10s\n", "minutes (mean)", "without", "with");
+		std::printf("%-20s %10s %10s %10s\n", "minutes (mean)", "without", "with", "and elders");
 		for (const std::string& id : order)
 		{
 			std::printf("%-20s", id.c_str());
@@ -286,6 +339,7 @@ int GBTest_incremental_skills(int argc, char** argv)
 {
 	Content content;
 	const std::string error = content.Load(DefaultContentDir());
+	content.Elders.There = true;
 	Check(error.empty(), error);
 	if (failures) return 1;
 	if (argc > 1 && std::string(argv[1]) == "pace") return Pace(content, argc > 2 ? std::atof(argv[2]) : 60.0, argc > 3 ? std::atoi(argv[3]) : 3);

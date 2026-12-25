@@ -418,6 +418,7 @@ gb_test(incremental_day incremental_day_test.cpp POOL GBRenderTests LINK Increme
 gb_test(incremental_hud incremental_hud_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido)
 gb_test(incremental_hours incremental_hours_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido)
 gb_test(incremental_skills incremental_skills_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido)
+gb_test(incremental_elders incremental_elders_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido)
 gb_test(incremental_walk_ragged incremental_walk_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido ARGS ragged)
 gb_test(incremental_data_real incremental_data_test.cpp POOL GBRenderTests LINK GB::Render IncrementalCore LABELS rapido ARGS real)
 gb_test(incremental_loop_real incremental_loop_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido ARGS real)

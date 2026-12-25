@@ -485,9 +485,11 @@ def bone(m, a, b, r0, r1):
 def joint(m, at, r): along(m, "rust_dark", np.asarray(at, float) - UP * r, UP, [(r * math.sin(a), r - r * math.cos(a)) for a in np.linspace(0, math.pi, 11)], 16)
 
 
-def old_automaton(pose):
+def old_automaton(pose, only=None):
     """An automaton of the ones before, 1.7 m standing: a kettle of a chest, a round helmet with its rim, long limbs. It is switched off. `pose`:
-    "seated" on a bench (FLOOR high) with its head bowed, or "fallen" against the wall behind it (at z 0)."""
+    "seated" on a bench (FLOOR high) with its head bowed, "fallen" against the wall behind it (at z 0), or "standing", mended (elders.py), of
+    which `only` "body", "head" or "arm" (the right one) is made; "eyes": just their light, for one awake where it sat."""
+    def has(part): return only is None or only == part
     mesh, rust, rng = Mesh(), Mesh(), np.random.default_rng(761)
     if pose == "seated":
         hip, chest, neck = np.array([0, FLOOR + 0.1, 0.0]), np.array([0, FLOOR + 0.33, 0.03]), np.array([0, FLOOR + 0.66, 0.1])
@@ -497,6 +499,14 @@ def old_automaton(pose):
         feet = [(-0.19, 0.0, 0.5), (0.2, 0.0, 0.42)]
         elbows = [(-0.33, FLOOR + 0.33, 0.15), (0.34, FLOOR + 0.32, 0.17)]
         hands = [(-0.17, FLOOR + 0.19, 0.42), (0.18, FLOOR + 0.2, 0.4)]
+    elif pose == "standing":
+        hip, chest, neck = np.array([0, 0.9, 0.0]), np.array([0, 1.13, 0.01]), np.array([0, 1.46, 0.03])
+        head = neck + np.array([0, 0.05, 0.01])
+        nod = np.array([0, 1.0, 0.03])
+        knees = [(-0.13, 0.49, 0.06), (0.14, 0.49, 0.04)]
+        feet = [(-0.15, 0.0, 0.0), (0.17, 0.0, 0.05)]
+        elbows = [(-0.29, 1.12, -0.03), (0.3, 1.11, -0.04)]
+        hands = [(-0.27, 0.99, 0.21), (0.31, 0.86, 0.06)]
     else:
         hip, chest, neck = np.array([0, 0.13, 0.5]), np.array([0.06, 0.32, 0.36]), np.array([0.16, 0.58, 0.2])
         head = neck + np.array([0.05, 0.05, 0.02])
@@ -506,48 +516,55 @@ def old_automaton(pose):
         elbows = [(-0.24, 0.3, 0.42), (0.52, 0.24, 0.36)]
         hands = [(-0.42, 0.06, 0.66), (0.72, 0.06, 0.62)]
     spine = unit(neck - hip)
-    fore = unit(np.array([0, 0, 1.0]) - spine * spine[2]) if pose == "seated" else unit(np.array([0.1, 0.55, 1.0]) - spine * (np.array([0.1, 0.55, 1.0]) @ spine))
+    fore = unit(np.array([0, 0, 1.0]) - spine * spine[2]) if pose != "fallen" else unit(np.array([0.1, 0.55, 1.0]) - spine * (np.array([0.1, 0.55, 1.0]) @ spine))
     side = np.cross(spine, fore)
     tall = float(np.linalg.norm(neck - hip))
-    along(rust, "rust", hip - spine * 0.09, spine, [(0, 0), (0.09, 0.0), (0.145, 0.05), (0.15, 0.1), (0.12, 0.15), (0, 0.15)], 24, 0.85, fore)
-    along(rust, "rust", hip, spine, [(0, 0.05), (0.105, 0.05), (0.11, 0.1), (0.125, 0.14), (0.175, tall * 0.55), (0.2, tall * 0.74), (0.185, tall * 0.88), (0.12, tall * 0.97), (0.06, tall), (0.055, tall + 0.07), (0, tall + 0.07)], 28, 0.8, fore)
-    for t, r in ((0.27, 0.133), (0.62, 0.196), (0.86, 0.196)): along(rust, "rust_dark", hip + spine * tall * t, spine, [(r - 0.012, -0.012), (r + 0.006, -0.01), (r + 0.006, 0.01), (r - 0.012, 0.012)], 28, 0.8, fore)
-    for k in range(9):   # the plate over its works, hanging open by a screw
-        a = -0.62 + 0.155 * k
-        joint(rust, hip + spine * (tall * 0.68) + side * 0.2 * math.sin(a) + fore * 0.162 * math.cos(a), 0.009)
-    along(rust, "rust_dark", hip + spine * tall * 0.5 + fore * 0.115, fore, [(0, 0), (0.062, 0), (0.062, 0.03), (0.05, 0.034), (0.046, 0.016), (0, 0.016)], 20, 1, spine)
-    along(mesh, "dark", hip + spine * tall * 0.5 + fore * 0.132, fore, [(0.046, 0), (0, 0.001)], 16, 1, spine)
-    # the head
-    nod = unit(nod)
-    look = unit(np.array([0, -0.35, 1.0]) - nod * (np.array([0, -0.35, 1.0]) @ nod))
-    turn = np.cross(nod, look)
-    along(rust, "rust", head, nod, [(0, 0), (0.075, 0.0), (0.108, 0.035), (0.118, 0.1), (0.112, 0.16), (0, 0.17)], 22, 1, look)
-    along(rust, "rust", head + nod * 0.15, nod, [(0.09, 0), (0.172, -0.012), (0.176, 0.0), (0.137, 0.014), (0.134, 0.06), (0.11, 0.115), (0.06, 0.148), (0, 0.156)], 26, 1, look)
-    along(rust, "rust_dark", head + nod * 0.165, nod, [(0.136, 0), (0.144, 0.004), (0.144, 0.02), (0.134, 0.024)], 26, 1, look)
-    for s in (-1, 1):
-        eye = head + nod * 0.095 + turn * 0.046 * s + look * 0.1
-        along(rust, "rust_dark", eye, look, [(0, 0), (0.034, 0), (0.034, 0.02), (0.025, 0.022), (0.025, 0.008), (0, 0.008)], 16, 1, nod)
-        along(mesh, "dark", eye + look * 0.009, look, [(0.024, 0), (0.016, 0.004), (0, 0.006)], 14, 1, nod)
-    for k in range(5): along(rust, "rust_dark", head + nod * 0.035 + turn * 0.018 * (k - 2) + look * 0.099, nod, [(0, 0), (0.0045, 0), (0.0045, 0.026), (0, 0.026)], 6, 1, look)
-    for i, s in enumerate((-1, 1)):
-        shoulder = hip + spine * tall * 0.86 + side * 0.225 * s
-        joint(rust, shoulder, 0.078)
-        bone(rust, shoulder, elbows[i], 0.046, 0.04); joint(rust, elbows[i], 0.05); bone(rust, elbows[i], hands[i], 0.041, 0.033)
-        hand = np.array(hands[i])
-        joint(rust, hand, 0.044)
-        reach = unit(hand - np.array(elbows[i]))
-        reach = unit(reach + np.array([0, -0.35, 0.25]))
-        across_ = unit(np.cross(UP, reach))
-        for k in range(4):
-            root = hand + reach * 0.03 + across_ * 0.02 * (k - 1.5)
-            tip = root + reach * 0.05 - UP * 0.012
-            tube(rust, "rust_dark", [root, tip, tip + reach * 0.028 - UP * 0.026], [0.0105, 0.0095, 0.007], 7, 0.3, k)
+    if has("body"):
+        along(rust, "rust", hip - spine * 0.09, spine, [(0, 0), (0.09, 0.0), (0.145, 0.05), (0.15, 0.1), (0.12, 0.15), (0, 0.15)], 24, 0.85, fore)
+        along(rust, "rust", hip, spine, [(0, 0.05), (0.105, 0.05), (0.11, 0.1), (0.125, 0.14), (0.175, tall * 0.55), (0.2, tall * 0.74), (0.185, tall * 0.88), (0.12, tall * 0.97), (0.06, tall), (0.055, tall + 0.07), (0, tall + 0.07)], 28, 0.8, fore)
+        for t, r in ((0.27, 0.133), (0.62, 0.196), (0.86, 0.196)): along(rust, "rust_dark", hip + spine * tall * t, spine, [(r - 0.012, -0.012), (r + 0.006, -0.01), (r + 0.006, 0.01), (r - 0.012, 0.012)], 28, 0.8, fore)
+        for k in range(9):   # the plate over its works, hanging open by a screw
+            a = -0.62 + 0.155 * k
+            joint(rust, hip + spine * (tall * 0.68) + side * 0.2 * math.sin(a) + fore * 0.162 * math.cos(a), 0.009)
+        along(rust, "rust_dark", hip + spine * tall * 0.5 + fore * 0.115, fore, [(0, 0), (0.062, 0), (0.062, 0.03), (0.05, 0.034), (0.046, 0.016), (0, 0.016)], 20, 1, spine)
+        along(mesh, "dark", hip + spine * tall * 0.5 + fore * 0.132, fore, [(0.046, 0), (0, 0.001)], 16, 1, spine)
+    if has("head") or only == "eyes":   # the head
+        nod = unit(nod)
+        look = unit(np.array([0, -0.35, 1.0]) - nod * (np.array([0, -0.35, 1.0]) @ nod))
+        turn = np.cross(nod, look)
+        if only != "eyes": along(rust, "rust", head, nod, [(0, 0), (0.075, 0.0), (0.108, 0.035), (0.118, 0.1), (0.112, 0.16), (0, 0.17)], 22, 1, look)
+        if only != "eyes": along(rust, "rust", head + nod * 0.15, nod, [(0.09, 0), (0.172, -0.012), (0.176, 0.0), (0.137, 0.014), (0.134, 0.06), (0.11, 0.115), (0.06, 0.148), (0, 0.156)], 26, 1, look)
+        if only != "eyes": along(rust, "rust_dark", head + nod * 0.165, nod, [(0.136, 0), (0.144, 0.004), (0.144, 0.02), (0.134, 0.024)], 26, 1, look)
+        for s in (-1, 1):
+            eye = head + nod * 0.095 + turn * 0.046 * s + look * 0.1
+            if only == "eyes":
+                along(mesh, "glass", eye + look * 0.011, look, [(0.024, 0), (0.017, 0.006), (0, 0.009)], 14, 1, nod)
+                continue
+            along(rust, "rust_dark", eye, look, [(0, 0), (0.034, 0), (0.034, 0.02), (0.025, 0.022), (0.025, 0.008), (0, 0.008)], 16, 1, nod)
+            along(mesh, "glass" if pose == "standing" else "dark", eye + look * 0.009, look, [(0.024, 0), (0.016, 0.004), (0, 0.006)], 14, 1, nod)
+        for k in range(0 if only == "eyes" else 5): along(rust, "rust_dark", head + nod * 0.035 + turn * 0.018 * (k - 2) + look * 0.099, nod, [(0, 0), (0.0045, 0), (0.0045, 0.026), (0, 0.026)], 6, 1, look)
+    for i, s in enumerate((-1, 1)) if only != "eyes" else ():
+        if has("arm" if pose == "standing" and i == 0 else "body"):
+            shoulder = hip + spine * tall * 0.86 + side * 0.225 * s
+            joint(rust, shoulder, 0.078)
+            bone(rust, shoulder, elbows[i], 0.046, 0.04); joint(rust, elbows[i], 0.05); bone(rust, elbows[i], hands[i], 0.041, 0.033)
+            hand = np.array(hands[i])
+            joint(rust, hand, 0.044)
+            reach = unit(hand - np.array(elbows[i]))
+            reach = unit(reach + np.array([0, -0.35, 0.25]))
+            across_ = unit(np.cross(UP, reach))
+            for k in range(4):
+                root = hand + reach * 0.03 + across_ * 0.02 * (k - 1.5)
+                tip = root + reach * 0.05 - UP * 0.012
+                tube(rust, "rust_dark", [root, tip, tip + reach * 0.028 - UP * 0.026], [0.0105, 0.0095, 0.007], 7, 0.3, k)
+        if not has("body"): continue
         h = hip + side * 0.105 * s - spine * 0.02
         joint(rust, h, 0.07)
-        bone(rust, h, knees[i], 0.058, 0.05); joint(rust, knees[i], 0.06); bone(rust, knees[i], np.array(feet[i]) + (UP * 0.09 if pose == "seated" else 0), 0.05, 0.042)
+        bone(rust, h, knees[i], 0.058, 0.05); joint(rust, knees[i], 0.06); bone(rust, knees[i], np.array(feet[i]) + (UP * 0.09 if pose != "fallen" else 0), 0.05, 0.042)
         foot = np.array(feet[i], float)
-        if pose == "seated": along(rust, "rust", foot + [0, 0, 0.05], UP, [(0, 0), (0.075, 0), (0.08, 0.025), (0.068, 0.06), (0.045, 0.1), (0, 0.105)], 18, 1.55, (0, 0, 1))
+        if pose != "fallen": along(rust, "rust", foot + [0, 0, 0.05], UP, [(0, 0), (0.075, 0), (0.08, 0.025), (0.068, 0.06), (0.045, 0.1), (0, 0.105)], 18, 1.55, (0, 0, 1))
         else: along(rust, "rust", foot + [0, 0.03, 0], (0.05, 0.25, 1.0), [(0, 0), (0.06, 0), (0.075, 0.03), (0.07, 0.07), (0, 0.075)], 18, 1.5, (0.25, 1, 0))
+    if pose == "standing" or only: return mesh, rust
     moss = Mesh()
     mossed(moss, rust, 770 + (pose == "fallen"), -0.02, 0.012, 0.3)
     for name, part in moss.parts.items(): mesh.parts[name] = part

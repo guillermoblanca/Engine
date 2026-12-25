@@ -137,7 +137,8 @@ namespace GB::Incremental
 		DayLook Day;                         // the light by the hour (none: the look's own stays, as it is written)
 		std::vector<LookCrow> Crows;
 		std::set<std::string> Lanterns;      // the models of the decor whose glass shines only while they burn (as the light within a metre of them does)
-		std::string HandLantern, OrderBoard;  // of the decor: the lanterns lit by hand, the slate of the boat's order (HoursDef)
+		std::string HandLantern, OrderBoard;
+		bool Elders = false;                  // the old automatons that can be mended (elders.json) are there
 		LookLamp Lamp;
 		// Zones and the pass at Pass that open with another hito in this look (the village's, whose own is not in this version yet: nothing is
 		// sold, bought or worked there)

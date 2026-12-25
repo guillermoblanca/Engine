@@ -153,7 +153,7 @@ namespace
 	// What the crosshair is on.
 	struct Target
 	{
-		enum class Kind { None, Node, Site, Pile, Static, Hito, Furniture, Bed, Choice, Lantern, Order, MineGate, Vein, Wagon, Heap, Tip, Lamp, Points, Bell } What = Kind::None;   // Furniture: Index into hands.json house furniture; Bed: into Game::Beds; Lantern: into HoursDef::Lanterns; Lamp: the stretch it would light; Vein, Heap: into mine.json veins, stops
+		enum class Kind { None, Node, Site, Pile, Static, Hito, Furniture, Bed, Choice, Lantern, Order, Elder, ElderPart, MineGate, Vein, Wagon, Heap, Tip, Lamp, Points, Bell } What = Kind::None;   // Furniture: Index into hands.json house furniture; Bed: into Game::Beds; Lantern: into HoursDef::Lanterns; Elder, ElderPart: into EldersDef::List; Lamp: the stretch it would light; Vein, Heap: into mine.json veins, stops
 		int Index = -1;
 		glm::vec3 Point{ 0.0f };   // where a strike lands (the chips)
 		glm::vec3 Centre{ 0.0f };  // of the thing, and its size: the HUD's marks round it
@@ -599,6 +599,7 @@ protected:
 		m_Game.Tick(dt);
 		if (m_DaySpeed != 1.0f) m_Game.DayTime = std::fmod(m_Game.DayTime + (m_DaySpeed - 1.0f) * dt, m_Content.Hand.Day.Length());
 		UpdateStory(dt);
+		UpdateElders(dt);
 		UpdateHudData(dt);
 		AnnounceOrder();
 		UpdateLookAt();
@@ -616,7 +617,7 @@ protected:
 		}
 		else if (!m_Panel && !m_FixedCamera && m_Solo.empty())
 		{
-			UpdateStrikes(input, dt);
+			if (m_Mending < 0) UpdateStrikes(input, dt);
 			UpdateSlots(input);
 			UpdateSkills(input);
 			if (e && !m_EWasDown) Use();
@@ -934,7 +935,7 @@ private:
 			else m_DecorWaiting.push_back(p);
 		}
 		for (const StoryProp& p : m_Story.Props)
-			if (!p.Mine && p.From.empty() && m_Look.Solids.count(p.Model))
+			if (!p.Mine && p.From.empty() && m_Look.Solids.count(p.Model) && ElderOf(p.Id) < 0)   // (an old automaton gets up: ElderSolids)
 			{
 				DecorPiece solid;
 				solid.Model = p.Model;
@@ -1362,6 +1363,7 @@ private:
 		{
 			std::vector<GB::SolidObstacle> solids;
 			if (m_HasLook) AddDecorSolids(m_Look, m_DecorSolid, [](const std::string&) { return true; }, solids);
+			if (m_HasLook) AddDecorSolids(m_Look, ElderSolids(true), [](const std::string&) { return true; }, solids);
 			AddScenerySolids(m_Content, placements, m_Colliders, [this](float x, float z) { return GroundAt({ x, z }); }, solids);
 			m_Game.Nav->SetSolids(solids);
 		}
@@ -1450,6 +1452,54 @@ private:
 				m_Pitch = std::atan2(GroundAt(at) + (near == "pine" ? 1.3f : 0.6f) - GroundAt(eye) - 1.7f, glm::length(from));
 				UpdateObstacles();
 				m_Player.SetPosition(m_World, eye.x, eye.y, m_Yaw);
+			}
+		}
+		else if (state.rfind("elder", 0) == 0)
+		{
+			// the old automatons (elders.json): elder_<id>, at its post; eldersit_<id>, as it was found; eldereyes_<id>, just mended; elderpart_<id>, what it lacks
+			for (SiteInstance& st : g.Sites)
+			{
+				st.Built = true;
+				st.Delivered = st.Target->Amount;
+				for (const auto& [res, n] : st.Target->Materials) st.Given[res] = n;
+				if (st.Target->Id == "house4") break;
+			}
+			for (HitoInstance& h : g.Hitos) if (h.Def->Id == "hito1") { h.Paid = h.Open = true; g.HitosOpened = 1; }
+			for (const char* tool : { "axe", "hand_saw", "pick" }) g.Owned.insert(tool);
+			g.ToolId = "hands";
+			g.StepsDone = 24;
+			g.Elders.Wrench = true;
+			if (state == "eldertab") { m_Panel = true; m_PanelTab = 1; g.Elders.Awake = { "tomeu", "xisca" }; }
+			g.Stock["coin"] = 420000;
+			g.Stock["native_copper"] = 30;
+			const std::string kind = state.substr(0, state.find('_')), id = state.find('_') == std::string::npos ? "tomeu" : state.substr(state.find('_') + 1);
+			const int k = m_Content.Elders.Find(id);
+			if (k >= 0)
+			{
+				const ElderDef& d = m_Content.Elders.List[static_cast<size_t>(k)];
+				const StoryProp* p = m_Story.FindProp(d.Prop);
+				if (kind != "elderpart") g.Elders.Parts.insert(id);
+				if (kind == "elder" || kind == "eldereyes" || kind == "eldermend") g.Elders.Awake.insert(id);
+				if (kind == "eldertell") { m_StagedTell = k; g.Elders.Awake.insert(id); }
+				if (kind == "eldereyes" || kind == "eldermend") { m_ElderStaged = k; m_StagedMending = kind == "eldermend"; }
+				if (!m_FixedCamera && p)
+				{
+					const bool atPost = kind == "elder" || kind == "eldertell";
+					const glm::vec2 at = atPost ? d.PostAt : kind == "elderpart" ? d.PartAt : p->At;
+					const float yaw = glm::radians(atPost ? d.PostYaw + (d.Does == "hammer" ? 70.0f : 18.0f) : kind == "elderpart" ? d.PartYaw : p->Yaw + 14.0f);
+					glm::vec2 from{ 0.0f };
+					for (const float round : { 0.0f, 0.9f, -0.9f, 1.7f, -1.7f, 2.5f })   // (the keeper looks out over the cliff: from its side then)
+					{
+						from = (kind == "elderpart" ? 1.5f : 2.3f) * glm::vec2(std::sin(yaw + round), std::cos(yaw + round));
+						if (std::fabs(GroundAt(at + from) - GroundAt(at)) < 0.8f) break;
+					}
+					const glm::vec2 stand = at + from;
+					m_Yaw = std::atan2(from.x, from.y);
+					m_Pitch = std::atan2(GroundAt(at) + (atPost ? 1.25f : kind == "elderpart" ? 0.1f : 0.8f) - GroundAt(stand) - 1.7f, glm::length(from));
+					GB_CLIENT_INFO("Incremental: {}: at plan {:.2f} {:.2f}, ground {:.2f}; seen from {:.2f} {:.2f}, ground {:.2f}", state, at.x, -at.y, GroundAt(at), stand.x, -stand.y, GroundAt(stand));
+					UpdateObstacles();
+					m_Player.SetPosition(m_World, stand.x, stand.y, m_Yaw);
+				}
 			}
 		}
 		else if (state == "slots")
@@ -2549,7 +2599,7 @@ private:
 		for (const DecorPiece& p : m_DecorWaiting) if (m_Game.Built(p.Needs)) AddDecor(p);
 		if (m_ArrivalClock >= 0.0f) m_VisualCache->AddModel("real_llaut_sail", 1.0f, 0, m_ArrivalBoat, m_Scene);
 		DrawLanterns();
-		if (m_HasLook) { DrawStoryProps(m_Scene, false); m_Ruins.Draw(*m_VisualCache, m_Scene, m_Time); m_Life.Draw(*m_VisualCache, m_Scene); }
+		if (m_HasLook) { DrawStoryProps(m_Scene, false); DrawElders(); m_Ruins.Draw(*m_VisualCache, m_Scene, m_Time); m_Life.Draw(*m_VisualCache, m_Scene); }
 
 		const Hands& hands = m_Content.Hand;
 		for (size_t ni = 0; ni < m_Game.Nodes.size(); ++ni)
@@ -2799,19 +2849,26 @@ private:
 			roll += (kHitRoll + 12.0f - roll) * m_SawPose;
 			lunge += (1.1f * m_SawSlide - lunge) * m_SawPose;
 		}
+		if (m_Mending >= 0)   // the wrench on a nut: turned, and back for another bite
+		{
+			const float bite = std::sin(5.2f * m_MendClock);
+			angle = 2.0f;
+			roll = 34.0f + 26.0f * bite;
+			lunge = 0.75f;
+		}
 		// lunge: 1 at the impact (forward, in and up), negative while raised (pulled back)
 		frame[3] = glm::vec4(EyePosition() + r * (0.24f - 0.12f * std::max(lunge, 0.0f)) + u * (-0.27f + bob + 0.1f * std::max(lunge, 0.0f)) + f * (0.42f + 0.08f * lunge), 1.0f);
 		const glm::mat4 hand = glm::scale(glm::rotate(glm::rotate(frame, glm::radians(roll), glm::vec3(0, 0, 1)), glm::radians(angle), glm::vec3(1, 0, 0)), glm::vec3(0.8f));
 		m_VisualCache->AddModel("inc_hand", 1.0f, 0, hand, *m_Draw);
 		const Tool& tool = m_Game.HeldTool();   // the active slot (keys 1-9, the wheel)
-		if (!tool.Element.empty())
+		if (const std::string element = m_Mending >= 0 ? "tool_wrench" : m_Game.ElementOf(tool); !element.empty())
 		{
 			// the handle in the fist, the head up and a little forward
 			glm::mat4 held = glm::translate(hand, glm::vec3(0.0f, 0.01f, -0.06f));
 			held = glm::rotate(held, glm::radians(-50.0f), glm::vec3(1, 0, 0));
 			held = glm::scale(held, glm::vec3(0.45f));
 			held = glm::translate(held, glm::vec3(0.0f, -0.22f, 0.0f));
-			AddElement(m_Game.ElementOf(tool), held);
+			AddElement(element, held);
 		}
 		if (m_Game.CarriedLogs > 0)
 		{
@@ -2877,6 +2934,7 @@ private:
 			};
 			CollectWorldSolids(in, m_World.Solids);
 			if (m_HasLook) AddDecorSolids(m_Look, m_DecorSolid, [this](const std::string& goal) { return m_Game.Built(goal); }, m_World.Solids);
+			if (m_HasLook) AddDecorSolids(m_Look, ElderSolids(false), [](const std::string&) { return true; }, m_World.Solids);
 			m_YardSolid = -1;
 			if (m_YardLine.Length() > 0.0f) { m_YardSolid = static_cast<int>(m_World.Solids.size()); m_World.Solids.push_back(YardSolid()); }
 			return;
@@ -2965,7 +3023,7 @@ private:
 	// The hidden story (Story.h): what has come of it since the last frame; a line of it is said low on the screen, once.
 	void UpdateStory(float dt)
 	{
-		m_StoryAge += dt;
+		m_StoryAge += std::min(dt, 0.25f);   // (a slow frame does not swallow a line)
 		if (m_Story.Empty() || !m_Solo.empty() || m_GateClock >= 0.0f) return;
 		StoryView view{ EyePosition(), LookDirection(), InMine() };
 		if (view.Mine && !m_Mine.Started()) return;
@@ -3083,6 +3141,201 @@ private:
 		PlaySound(option == 0 ? "step_stone" : "step_wood", 0.5f, 0.8f);
 	}
 
+	// ---- the old automatons (elders.json; Elders.cpp)
+
+	int ElderOf(const std::string& prop) const
+	{
+		if (!m_Content.Elders.There) return -1;
+		for (size_t i = 0; i < m_Content.Elders.List.size(); ++i) if (m_Content.Elders.List[i].Prop == prop) return static_cast<int>(i);
+		return -1;
+	}
+
+	bool ElderHome(int elder) const { return m_EldersHome.count(elder) > 0; }
+
+	glm::vec3 ElderPlace(int elder) const
+	{
+		const glm::vec2 at = m_Content.Elders.List[static_cast<size_t>(elder)].PostAt;
+		return { at.x, GroundAt(at), at.y };
+	}
+
+	// What stands in the way: each one where it sits, or at its post; `posts`: all the posts besides (the automatons' ways go round them).
+	std::vector<DecorPiece> ElderSolids(bool posts) const
+	{
+		std::vector<DecorPiece> list;
+		if (!m_Content.Elders.There) return list;
+		for (size_t i = 0; i < m_Content.Elders.List.size(); ++i)
+		{
+			const ElderDef& d = m_Content.Elders.List[i];
+			const StoryProp* p = m_Story.FindProp(d.Prop);
+			const bool home = ElderHome(static_cast<int>(i));
+			DecorPiece piece;
+			if (p && (posts || !home)) { piece.Model = p->Model; piece.At = p->At; piece.Yaw = p->Yaw; piece.Height = GroundAt(p->At) + p->Lift; list.push_back(piece); }
+			if (posts || home) { piece.Model = "real_elder_" + d.Id; piece.At = d.PostAt; piece.Yaw = d.PostYaw; piece.Height = GroundAt(d.PostAt); list.push_back(piece); }
+		}
+		return list;
+	}
+
+	// Mending one; those mended go to their posts once nobody looks; the smith's hammer; the porter's orders.
+	void UpdateElders(float dt)
+	{
+		if (!m_HasLook || !m_Content.Elders.There) return;
+		m_FrameDt = dt;
+		const Game& g = m_Game;
+		if (m_Mending >= 0)
+		{
+			const float before = m_MendClock;
+			m_MendClock += dt;
+			if (static_cast<int>(m_MendClock * 1.655f) != static_cast<int>(before * 1.655f)) PlaySfx("points", 0.35f, 0.08f, &m_MendAt);
+			if (m_MendClock >= m_Content.Elders.Seconds) WakeElder(m_Mending);
+		}
+		constexpr float kUnseen = 22.0f;
+		const glm::vec3 eye = EyePosition();
+		for (size_t i = 0; i < m_Content.Elders.List.size(); ++i)
+		{
+			const int k = static_cast<int>(i);
+			const ElderDef& d = m_Content.Elders.List[i];
+			if (!g.ElderAwake(k) || k == m_Mending) continue;
+			const glm::vec2 me(eye.x, eye.z);
+			if (!ElderHome(k))
+			{
+				const StoryProp* p = m_Story.FindProp(d.Prop);
+				if (InMine() || !p || (glm::length(p->At - me) > kUnseen && glm::length(d.PostAt - me) > kUnseen)) m_EldersHome.insert(k);
+			}
+			else if (d.Does == "hammer" && !InMine() && !Listens(k))
+				if (const float now = std::fmod(m_Time, kHammer), was = std::fmod(m_Time - dt, kHammer); was < 0.62f * kHammer && now >= 0.62f * kHammer && glm::length(d.PostAt - me) < 30.0f)
+				{
+					const glm::vec3 at = ElderPlace(k) + glm::vec3(0.0f, 0.9f, 0.0f);
+					PlaySfx("points", 0.5f, 0.05f, &at);
+				}
+		}
+		if (g.Elders.Filled > m_OrdersAlone)
+		{
+			AddFloater(m_Lang.Text("Xisca has loaded the boat's whole order for you"), Rgba(255, 220, 140), true);
+			PlaySfx("coins", 0.5f);
+		}
+		m_OrdersAlone = g.Elders.Filled;
+	}
+
+	static constexpr float kHammer = 1.5f;   // seconds from a blow to the next
+	bool Listens(int elder) const { const glm::vec3 to = EyePosition() - ElderPlace(elder); return glm::length(glm::vec2(to.x, to.z)) < 3.2f; }
+
+	void WakeElder(int elder)
+	{
+		m_Mending = -1;
+		const ElderDef& d = m_Content.Elders.List[static_cast<size_t>(elder)];
+		m_StoryLine = m_Lang.Text(d.Wake);
+		m_StoryAge = -0.8f;
+		PlaySfx("built", 0.6f);
+		AddFloater(m_Lang.Text("{0} works again", m_Lang.Text(d.Title)), Rgba(255, 220, 140), true);
+		AddFloater(ElderGift(d), Rgba(160, 230, 170), false);
+	}
+
+	void UseElder(const Target& t)
+	{
+		Game& g = m_Game;
+		const ElderDef& d = m_Content.Elders.List[static_cast<size_t>(t.Index)];
+		if (t.What == Target::Kind::ElderPart)
+		{
+			if (!g.TakePart(t.Index)) return;
+			PlaySfx("pickup", 0.6f);
+			AddFloater(m_Lang.Text("You keep it: {0}", m_Lang.Name("elderPart", d.Part, d.Part)), Rgba(255, 220, 140), true);
+			SaveNow();
+			return;
+		}
+		if (m_Mending >= 0) return;
+		if (g.ElderAwake(t.Index))
+		{
+			if (m_StoryAge < 2.0f) return;
+			size_t& next = m_ElderTells[t.Index];
+			m_StoryLine = m_Lang.Text(d.Tells[next++ % d.Tells.size()]);
+			m_StoryAge = 0.0f;
+			return;
+		}
+		if (!g.Mend(t.Index)) { PlaySfx("tick", 0.4f); return; }
+		for (const auto& [res, n] : d.Cost) AddFloater("-" + Big(n) + " " + ResourceName(res, n), Rgba(230, 180, 120), false);
+		m_Mending = t.Index;
+		m_MendClock = 0.0f;
+		m_MendAt = t.Point;
+		OnBought();
+		SaveNow();
+	}
+
+	// What it does from then on, in numbers.
+	std::string ElderGift(const ElderDef& d) const
+	{
+		if (d.Gift == "forge") return m_Lang.Text("Remaking a tool costs {0} % fewer coins", Pct(1.0f - d.Power));
+		if (d.Gift == "woods") return m_Lang.Text("What you fell grows back {0} % sooner", Pct(1.0f - 1.0f / d.Power));
+		if (d.Gift == "boat") return m_Lang.Text("Loads the boat's order alone with what is on your piles");
+		if (d.Gift == "echo") return m_Lang.Text("Your whistle lasts {0} s", m_Lang.Num(m_Content.Hand.FindSkill("whistle") ? m_Content.Hand.FindSkill("whistle")->Seconds * d.Power : 0.0f, 0));
+		return m_Lang.Text("While you are away the island works up to {0} h, at {1} % of its pace", m_Lang.Num(d.Power, 0), Pct(d.Rate));
+	}
+
+	void ElderLabel(const Target& t, std::string& name, std::string& action) const
+	{
+		const Game& g = m_Game;
+		const ElderDef& d = m_Content.Elders.List[static_cast<size_t>(t.Index)];
+		if (t.What == Target::Kind::ElderPart)
+		{
+			name = UpperFirst(m_Lang.Name("elderPart", d.Part, d.Part));
+			action = m_Lang.Text("[E] keep it: an old automaton lacks it");
+			return;
+		}
+		const bool awake = g.ElderAwake(t.Index) && m_Mending != t.Index;
+		name = awake ? m_Lang.Text(d.Title) : m_Lang.Text("An old automaton");
+		if (awake) { action = m_Lang.Text("[E] listen") + "\n" + ElderGift(d); return; }
+		if (m_Mending == t.Index) { action = m_Lang.Text("Mending it..."); return; }
+		if (!g.Elders.Wrench) { action = m_Lang.Text("It could be mended with a wrench: it is made at the workbench"); return; }
+		action = g.ElderHasPart(t.Index) ? (g.CanMend(t.Index) ? m_Lang.Text("[E] mend it: {0}", CostText(d.Cost)) : m_Lang.Text("To mend it: {0}", CostText(d.Cost))) : m_Lang.Text(d.Hint);
+		action += "\n" + ElderGift(d);
+	}
+
+	void DrawElders()
+	{
+		if (!m_Content.Elders.There) return;
+		const glm::vec3 eye = EyePosition();
+		for (size_t i = 0; i < m_Content.Elders.List.size(); ++i)
+		{
+			const int k = static_cast<int>(i);
+			const ElderDef& d = m_Content.Elders.List[i];
+			if (m_Game.PartLies(k))
+				m_VisualCache->AddModel(d.PartModel, 1.0f, 0, ElementMatrix({ d.PartAt.x, GroundAt(d.PartAt) + d.PartLift, d.PartAt.y }, d.PartYaw, 1.0f), m_Scene, 60.0f);
+			if (!ElderHome(k))
+			{
+				// (awake where it sits: its eyes have lit)
+				if (const StoryProp* p = m_Story.FindProp(d.Prop); p && m_Game.ElderAwake(k) && (m_Mending != k || m_MendClock > 0.7f * m_Content.Elders.Seconds + 0.25f * std::sin(23.0f * m_MendClock)))
+					m_VisualCache->AddModel(p->Model + "_eyes", 1.0f, 0, StoryMatrix(*p), m_Scene, 60.0f);
+				continue;
+			}
+			const glm::vec3 at = ElderPlace(k), to = eye - at;
+			if (glm::length(to) > 90.0f) continue;
+			const float t = m_Time + 2.7f * static_cast<float>(i);
+			const bool listens = Listens(k);
+			glm::mat4 m = ElementMatrix(at, d.PostYaw, 1.0f);
+			m = glm::rotate(m, 0.012f * std::sin(0.8f * t), glm::vec3(0, 0, 1));
+			m_VisualCache->AddModel("real_elder_" + d.Id, 1.0f, 0, m, m_Scene, 90.0f);
+			// the head follows who comes near, as far as a neck turns; alone it looks about
+			const glm::vec3 near = glm::vec3(glm::inverse(m) * glm::vec4(eye, 1.0f)) - kElderHead;
+			const bool sees = glm::length(near) < 7.0f && near.z > -0.35f * glm::length(near);
+			float& turn = m_ElderTurn[k].x;
+			float& nod = m_ElderTurn[k].y;
+			const float ease = 1.0f - std::exp(-4.0f * m_FrameDt);
+			turn += ((sees ? std::clamp(std::atan2(near.x, near.z), -1.15f, 1.15f) : 0.35f * std::sin(0.31f * t)) - turn) * ease;
+			nod += ((sees ? std::clamp(-std::atan2(near.y, glm::length(glm::vec2(near.x, near.z))), -0.4f, 0.4f) : d.Does == "hammer" ? 0.35f : 0.06f) - nod) * ease;
+			m_VisualCache->AddModel("real_elder_head", 1.0f, 0, glm::rotate(glm::rotate(glm::translate(m, kElderHead), turn, glm::vec3(0, 1, 0)), nod, glm::vec3(1, 0, 0)), m_Scene, 90.0f);
+			// the arm: up slowly and down at once on the anvil, or at rest with what it holds
+			float lift = 0.04f * std::sin(0.9f * t);
+			if (d.Does == "hammer" && !listens)
+			{
+				const float p = std::fmod(m_Time, kHammer) / kHammer;
+				lift = -1.15f * (p < 0.5f ? 0.5f - 0.5f * std::cos(2.0f * kPi * p) : p < 0.62f ? 1.0f - (p - 0.5f) / 0.12f * (p - 0.5f) / 0.12f : 0.06f * std::exp(-(p - 0.62f) * 22.0f));
+			}
+			m_VisualCache->AddModel("real_elder_arm_" + d.Id, 1.0f, 0, glm::rotate(glm::translate(m, kElderShoulder), lift, glm::vec3(1, 0, 0)), m_Scene, 90.0f);
+		}
+	}
+
+	// (as Incremental/tools/realistic/elders.py makes them: where the head and the right arm turn)
+	inline static const glm::vec3 kElderHead{ 0.0f, 1.51f, 0.04f }, kElderShoulder{ -0.225f, 1.385f, 0.02f };
+
 	glm::mat4 StoryMatrix(const StoryProp& p)
 	{
 		const glm::vec2 xz = p.Mine ? glm::vec2(m_MineShape.World(p.At).x, m_MineShape.World(p.At).z) : p.At;
@@ -3092,7 +3345,8 @@ private:
 	void DrawStoryProps(GB::Scene& scene, bool mine)
 	{
 		for (const StoryProp& p : m_Story.Props)
-			if (!p.Model.empty() && p.Mine == mine && Story::Shown(p, m_Game) && !m_VisualCache->AddModel(p.Model, 1.0f, 0, StoryMatrix(p), scene, p.Seen) && m_DecorMissing.insert(p.Model).second)
+			if (const int elder = ElderOf(p.Id); elder >= 0 && ElderHome(elder)) continue;
+			else if (!p.Model.empty() && p.Mine == mine && Story::Shown(p, m_Game) && !m_VisualCache->AddModel(p.Model, 1.0f, 0, StoryMatrix(p), scene, p.Seen) && m_DecorMissing.insert(p.Model).second)
 				GB_CLIENT_WARN("Incremental: the story's model '{}' is not in the look's visuals", p.Model);
 	}
 
@@ -3317,6 +3571,15 @@ private:
 		};
 		if (InMine()) { LookAtMine(consider); return; }
 		if (const StoryProp* p = m_HasLook ? m_Story.FindProp(m_Story.Choice.At) : nullptr) consider(Target::Kind::Choice, 0, glm::vec3(StoryMatrix(*p) * glm::vec4(p->Eye, 1.0f)), 0.9f);
+		if (m_HasLook && m_Content.Elders.There)
+			for (size_t i = 0; i < m_Content.Elders.List.size(); ++i)
+			{
+				const ElderDef& d = m_Content.Elders.List[i];
+				const int k = static_cast<int>(i);
+				if (ElderHome(k)) consider(Target::Kind::Elder, k, ElderPlace(k) + glm::vec3(0.0f, 1.35f, 0.0f), 0.5f);
+				else if (const StoryProp* p = m_Story.FindProp(d.Prop); p && m_Game.GateOpen(d.After)) consider(Target::Kind::Elder, k, glm::vec3(StoryMatrix(*p) * glm::vec4(p->Eye, 1.0f)), 0.55f);
+				if (m_Game.PartLies(k)) consider(Target::Kind::ElderPart, k, glm::vec3(d.PartAt.x, GroundAt(d.PartAt) + d.PartLift + 0.1f, d.PartAt.y), 0.4f);
+			}
 		if (glm::vec3 mouth; m_Game.MineOpen() && MineMouth(mouth)) consider(Target::Kind::MineGate, 0, mouth, 1.7f);
 		for (size_t i = 0; i < m_Game.Nodes.size(); ++i)
 		{
@@ -3674,13 +3937,31 @@ private:
 		else { PlaySfx("crit", 0.4f); AddFloater(m_Lang.Text("Strike rocks and veins at the mark: a sure critical, {0} s", seconds), Rgba(255, 190, 90), true); }
 	}
 
+	// The wrench is what R makes at this bench: once, and not before a tool that can be remade now.
+	bool WrenchHere(int site) const
+	{
+		const std::string tool = m_Game.RemakeAt(site);
+		return m_Game.WrenchAt(site) && (tool.empty() || !m_Game.CanRemake(tool, site));
+	}
+
 	// R at a bench: the tool in the hand (or the first that can be) remade of what comes next.
 	void RemakeTool(int site)
 	{
 		Game& g = m_Game;
+		if (WrenchHere(site))
+		{
+			if (!g.MakeWrench(site)) { PlaySfx("tick", 0.4f); return; }
+			for (const auto& [res, n] : m_Content.Elders.WrenchCost) AddFloater("-" + Big(n) + " " + ResourceName(res, n), Rgba(230, 180, 120), false);
+			AddFloater(m_Lang.Text("Made: {0}", m_Lang.Text("a wrench")), Rgba(255, 220, 140), true);
+			AddFloater(m_Lang.Text("The old automatons of the island can be mended with it"), Rgba(200, 235, 235), false);
+			OnBought();
+			PlaySfx("hit_stone", 0.7f);
+			SaveNow();
+			return;
+		}
 		const std::string tool = g.RemakeAt(site);
 		if (tool.empty()) return;
-		const auto cost = g.NextTier(tool)->Cost;
+		const auto cost = g.TierCost(*g.NextTier(tool));
 		if (!g.Remake(tool, site)) { PlaySfx("tick", 0.4f); return; }
 		for (const auto& [res, n] : cost) AddFloater("-" + Big(n) + " " + ResourceName(res, n), Rgba(230, 180, 120), false);
 		AddFloater(m_Lang.Text("Made: {0}", ToolName(tool)), Rgba(255, 220, 140), true);
@@ -3718,6 +3999,7 @@ private:
 		Game& g = m_Game;
 		if (UseMine(t)) return;
 		if (t.What == Target::Kind::Choice) { ChooseEnd(0); return; }
+		if (t.What == Target::Kind::Elder || t.What == Target::Kind::ElderPart) { UseElder(t); return; }
 		if (t.What == Target::Kind::Lantern)
 		{
 			if (!g.LightLantern(t.Index)) return;
@@ -4330,18 +4612,31 @@ private:
 		return "";
 	}
 
+	// "40 000 monedas + 12/20 cobre nativo": what is short says how much of it one has.
+	std::string CostText(const std::map<std::string, int>& cost) const
+	{
+		std::string text;
+		for (const auto& [res, n] : cost)
+			text += (text.empty() ? "" : " + ") + (res == "coin" || m_Game.Available(res) >= n ? Big(n) : Big(m_Game.Available(res)) + "/" + Big(n)) + " " + ResourceName(res, n);
+		return text;
+	}
+
 	// The bench's line for the tool it would remake: "[R] Hacha de cobre: 40 000 monedas + 12/20 cobre nativo", and what it gains.
 	void RemakeLabel(int site, std::vector<std::string>& actions, std::string& gain) const
 	{
 		const Game& g = m_Game;
+		if (WrenchHere(site))
+		{
+			const auto& price = m_Content.Elders.WrenchCost;
+			actions.push_back((g.CanAfford(price) ? "[R] " : "") + UpperFirst(m_Lang.Text("a wrench")) + ": " + CostText(price));
+			gain = (gain.empty() ? "" : gain + "\n") + m_Lang.Text("It mends the old automatons that sit about the island");
+			return;
+		}
 		std::string tool = g.RemakeAt(site);
 		if (tool.empty()) tool = g.RemakeAt(site, true);
 		if (tool.empty()) return;
 		const ToolTier& next = *g.NextTier(tool);
-		std::string cost;
-		for (const auto& [res, n] : next.Cost)
-			cost += (cost.empty() ? "" : " + ") + (res == "coin" || g.Available(res) >= n ? Big(n) : Big(g.Available(res)) + "/" + Big(n)) + " " + ResourceName(res, n);
-		const std::string line = ToolName(tool, &next) + ": " + cost;
+		const std::string line = ToolName(tool, &next) + ": " + CostText(g.TierCost(next));
 		if (!g.GateOpen(next.After))
 			actions.push_back(line + " (" + m_Lang.Text("after {0}", m_Lang.Name("goal", next.After, m_Lang.Name("hito", next.After, next.After))) + ")");
 		else actions.push_back(g.CanRemake(tool, site) ? "[R] " + line : line);
@@ -4786,6 +5081,7 @@ private:
 			}
 			return;
 		}
+		if (t.What == Target::Kind::Elder || t.What == Target::Kind::ElderPart) { ElderLabel(t, name, action); return; }
 		if (t.What == Target::Kind::Choice)
 		{
 			const StoryChoice& c = m_Story.Choice;
@@ -5948,10 +6244,11 @@ private:
 	void DrawSkills(ImDrawList* dl, float right, float bottom)
 	{
 		const Game& g = m_Game;
-		const float s = m_UiScale, box = 54.0f * s, gap = 8.0f * s;
 		int open = 0;
 		for (const SkillDef& k : m_Content.Hand.Skills) open += g.SkillOpen(k.Id);
 		if (open == 0) return;
+		// (a narrow window: smaller, so they never lie on the map)
+		const float s = m_UiScale, gap = 8.0f * s, box = std::clamp((right - 160.0f * s) / static_cast<float>(open) - gap, 40.0f * s, 54.0f * s);
 		float x = right - static_cast<float>(open) * (box + gap) + gap;
 		const float y = bottom - box;
 		HoloPlane pane;
@@ -5972,7 +6269,7 @@ private:
 			const std::string name = m_Lang.Name("skill", k.Id, k.Id), number = m_Lang.Num(std::ceil(left > 0.0f ? left : wait), 0);
 			m_Holo.Label(dl, { a.x + 6.0f * s, a.y + 3.0f * s }, ready || left > 0.0f ? Holo::Amber : Holo::Dim, KeyOf(k.Id.c_str()).c_str());
 			if (!ready) m_Holo.Label(dl, { b.x - 6.0f * s - ImGui::CalcTextSize(number.c_str()).x, a.y + 3.0f * s }, left > 0.0f ? Holo::Text : Holo::Dim, number.c_str());
-			const float size = ImGui::GetFontSize() * 0.9f, wrap = box - 6.0f * s;
+			const float size = ImGui::GetFontSize() * 0.9f * std::min(1.0f, 1.08f * box / (54.0f * s)), wrap = box - 5.0f * s;
 			const ImVec2 ns = ImGui::GetFont()->CalcTextSizeA(size, 1e9f, wrap, name.c_str());
 			dl->AddText(ImGui::GetFont(), size, { a.x + 0.5f * (box - std::min(ns.x, wrap)), b.y - ns.y - 5.0f * s }, ready || left > 0.0f ? Holo::Text : Holo::Dim, name.c_str(), nullptr, wrap);
 			x += box + gap;
@@ -6361,20 +6658,22 @@ private:
 				break;
 			}
 		int rows = static_cast<int>(ec.BotKinds.size() + g.Posts.size());
+		const bool elders = m_Content.Elders.There && !m_Content.Elders.List.empty() && g.GateOpen(m_Content.Elders.WrenchAfter);
+		rows += elders;
 		for (const Hands::Recipe& rc : m_Content.Hand.AutoRecipes) rows += rc.Levels > 0;
 		const float roomy = line * 2.0f + big->FontSize + 30.0f * s;
 		const float rowH = std::min(roomy, (b.y - a.y - 2.0f * line - 16.0f * s) / static_cast<float>(std::max(rows, 5)));
 		// many rows (the posts, 2026-12-22): the names in the text's font so the two lines under them still fit
 		ImFont* nameFont = rowH < roomy - 1.0f ? ImGui::GetFont() : big;
 		const float nameSize = rowH < roomy - 1.0f ? ImGui::GetFontSize() : big->FontSize;
-		const float pad = rowH < roomy - 1.0f ? 3.0f * s : 8.0f * s;
+		const float pad = rowH < roomy - 1.0f ? 1.5f * s : 8.0f * s, apart = rowH < roomy - 1.0f ? 4.0f * s : 6.0f * s;
 		float y = a.y + 2.0f * line + 16.0f * s;
 		std::string buy;
 		bool wheel = false;
 		std::string icon, pace;   // of the next row: its picture, and what it makes a minute (beside its count)
 		const auto row = [&](const std::string& name, const std::string& count, const std::string& gain, const std::string& price, bool open, bool can, const std::string& status, ImU32 statusColour)
 		{
-			const ImVec2 r0(a.x, y), r1(b.x, y + rowH - 6.0f * s);
+			const ImVec2 r0(a.x, y), r1(b.x, y + rowH - apart);
 			const bool hover = open && mouse.x >= r0.x && mouse.x <= r1.x && mouse.y >= r0.y && mouse.y <= r1.y;
 			dl->AddRectFilled(r0, r1, hover ? Rgba(22, 88, 112, 240) : Rgba(10, 48, 66, open ? 235 : 150), 8.0f * s);
 			if (can) dl->AddRect(r0, r1, Rgba(255, 190, 92, 200), 8.0f * s, 0, 2.0f * s);
@@ -6389,7 +6688,7 @@ private:
 			dl->PushClipRect(r0, { r1.x - 260.0f * s, r1.y }, true);
 			const float gap = rowH < roomy - 1.0f ? 1.0f * s : 4.0f * s;
 			// (many rows: the two lines under the name a little smaller, so all three fit)
-			const float under = rowH < roomy - 1.0f ? std::min(line, 0.5f * (rowH - 8.0f * s - pad - nameSize)) : line;
+			const float under = rowH < roomy - 1.0f ? std::min(line, 0.5f * (rowH - apart - 5.0f * s - pad - nameSize)) : line;
 			ImFont* font = ImGui::GetFont();
 			dl->AddText(font, under, { tx, r0.y + nameSize + pad + gap }, open ? green : dim, gain.c_str());
 			if (!status.empty()) dl->AddText(font, under, { tx, r0.y + nameSize + under + pad + 2.0f * gap }, statusColour, status.c_str());
@@ -6474,6 +6773,22 @@ private:
 				OnBought();
 			}
 			return;
+		}
+		// the old automatons: how many work again, and what the next one lacks
+		if (elders)
+		{
+			const EldersDef& all = m_Content.Elders;
+			int next = -1;
+			for (size_t i = 0; i < all.List.size() && next < 0; ++i) if (!g.ElderAwake(static_cast<int>(i)) && g.GateOpen(all.List[i].After)) next = static_cast<int>(i);
+			std::string gain, status;
+			for (const ElderDef& d : all.List)
+				if (g.Elders.Awake.count(d.Id)) { const std::string who = m_Lang.Text(d.Title); gain += (gain.empty() ? "" : ", ") + who.substr(0, who.find(',')); }
+			if (gain.empty()) gain = m_Lang.Text("They sit about the island since before you came: mended, each one helps in its own way");
+			if (!g.Elders.Wrench) status = m_Lang.Text("First a wrench, at the workbench: {0}", CostText(all.WrenchCost));
+			else if (next >= 0) status = m_Lang.Text("The next one") + ": " + (g.ElderHasPart(next) ? CostText(all.List[static_cast<size_t>(next)].Cost) : m_Lang.Text(all.List[static_cast<size_t>(next)].Hint));
+			else if (g.Elders.Awake.size() < all.List.size()) status = m_Lang.Text("The last one waits by the lighthouse, beyond the mine");
+			icon = "gear";
+			row(m_Lang.Text("The old automatons"), std::to_string(g.Elders.Awake.size()) + "/" + std::to_string(all.List.size()), gain, "", true, false, status, dim);
 		}
 		// the water saw's big wheel
 		for (const Hands::Recipe& rc : m_Content.Hand.AutoRecipes)
@@ -6726,7 +7041,13 @@ private:
 	void ResetTracking()
 	{
 		m_Story.Begin(m_Game);
+		m_EldersHome.clear();
+		m_Mending = -1;
+		m_OrdersAlone = m_Game.Elders.Filled;
+		for (size_t i = 0; i < m_Content.Elders.List.size(); ++i) if (m_Game.ElderAwake(static_cast<int>(i))) m_EldersHome.insert(static_cast<int>(i));
+		if (m_ElderStaged >= 0) { m_EldersHome.erase(m_ElderStaged); if (m_StagedMending) { m_Mending = m_ElderStaged; m_MendClock = 1.4f; } m_ElderStaged = -1; }
 		m_StoryLine.clear();
+		if (m_StagedTell >= 0) { Target t; t.What = Target::Kind::Elder; t.Index = m_StagedTell; UseElder(t); m_StoryAge = 1.0f; m_StagedTell = -1; }
 		m_Pace.Reset(m_Game);
 		m_Offers.Reset(m_Game);
 		m_Notice.clear();
@@ -8180,6 +8501,16 @@ private:
 	float m_RuinsTime = 0.0f;                 // m_Time at its last update
 	Story m_Story;                            // the hidden story (the look's)
 	std::string m_StoryLine;
+	// the old automatons (Elders.cpp): those at their posts, the one being mended, the next thing each one tells, how their heads are turned
+	std::set<int> m_EldersHome;
+	int m_Mending = -1, m_OrdersAlone = 0;
+	int m_StagedTell = -1;                    // a capture's: listened to
+	int m_ElderStaged = -1;                   // a capture's: awake, or being mended, where it sat
+	bool m_StagedMending = false;
+	float m_MendClock = 0.0f, m_FrameDt = 0.016f;
+	glm::vec3 m_MendAt{ 0.0f };
+	std::map<int, size_t> m_ElderTells;
+	std::map<int, glm::vec2> m_ElderTurn;
 	float m_StoryAge = 100.0f;                // seconds since the line was said
 	std::vector<DecorPiece> m_DecorSolid;     // the pieces that stand in the way (Look::Solids), waiting ones too
 	std::vector<DecorPiece> m_DecorWaiting;   // the pieces that need a goal built: drawn from the game's state

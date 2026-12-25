@@ -141,6 +141,7 @@ namespace GB::Incremental
 
 	void ApplyLookGround(const Look& look, Content& content)
 	{
+		content.Elders.There = look.Elders;
 		for (const DecorPiece& p : look.Pieces)
 		{
 			if (!look.HandLantern.empty() && p.Model == look.HandLantern) content.Hours.Lanterns.push_back(p.At);
@@ -271,6 +272,7 @@ namespace GB::Incremental
 			next.FieldBounce = bounce.value("light", 0.0f);
 			if (next.FieldSky < 0.0f || next.FieldSky > 1.0f || next.FieldBounce < 0.0f) return file + ": bounce: sky from 0 to 1, light not under 0";
 			next.Story = j.value("story", "");
+			next.Elders = j.value("elders", false);
 			if (const auto it = j.find("day"); it != j.end())
 				if (const std::string e = ReadDay(*it, next.Day); !e.empty()) return file + ": day: " + e;
 			if (const auto it = j.find("air"); it != j.end())

@@ -1,0 +1,27 @@
+{
+  "_doc": "The old automatons of the island that can be mended (Elders.h): from hito 1 with a wrench made at its bench (R), each one lacking a part that lies by one of the marks where they counted the days. There when the look asks for them (look_real.json `elders`). prop: the prop of story.json that is the one switched off; it goes when mended. part: what it lacks: model, plan x, y, lift over the ground; hint: where, said by its label. cost: paid beside it (the arms first, then the stock; nothing here changes an earlier price). post: where it stands from then on (once the player is far from both places); does: what its arm does there. wake: what it says when it wakes; tells: a line each time it is spoken to: the story in pieces, never whole. gift, power: what it does for good, one of its own each: forge (the coins of the tools' tiers x power), woods (what is felled grows back x power as fast), boat (it loads the boat's order alone out of the stock, a piece each power seconds), echo (the whistle lasts x power), watch (the island works power hours while one is away, at `rate`)",
+  "wrench": { "at": "workbench", "after": "hito1", "cost": { "coin": 25000, "native_copper": 6 } },
+  "seconds": 5,
+  "elders": [
+    { "id": "tomeu", "title": "Tomeu, the smith", "after": "hito1", "prop": "fallen", "cost": { "coin": 60000, "native_copper": 10 },
+      "part": { "id": "spring", "model": "real_part_spring", "x": 1.5, "y": 165.7, "yaw": 40 }, "hint": "Its mainspring jumped out: it cannot be far, in the square",
+      "post": { "x": -4.6, "y": 171.4, "yaw": 180 }, "does": "hammer", "gift": "forge", "power": 0.75,
+      "wake": "Is the forge still warm?", "tells": [ "I made the first mark the day the boat did not come.", "I was to mend the others. Nobody was left to mend me." ] },
+    { "id": "biel", "title": "Biel, the woodsman", "after": "hito1", "prop": "woodsman", "cost": { "coin": 120000, "plank": 40 },
+      "part": { "id": "key", "model": "real_part_key", "x": 37.55, "y": 17.85, "yaw": 20 }, "hint": "Its winding key is gone: it lies by the marks of the quarry",
+      "post": { "x": -13.4, "y": 131.2, "yaw": -140 }, "does": "hold", "gift": "woods", "power": 1.6,
+      "wake": "The pines have grown. How long was it?", "tells": [ "Four marks and one across. Then we began again.", "I left a tree standing for each of them. You have felled some." ] },
+    { "id": "xisca", "title": "Xisca, the porter of the dock", "after": "hito1", "prop": "waiting", "cost": { "coin": 200000, "native_copper": 15 },
+      "part": { "id": "gear", "model": "real_part_gear", "x": 8.1, "y": 2.3, "yaw": 0 }, "hint": "A gear is missing: it lies by the dock, where they said goodbye",
+      "post": { "x": 5.2, "y": 2.3, "yaw": 20 }, "does": "hold", "gift": "boat", "power": 6,
+      "wake": "Has the boat come?", "tells": [ "They said: before the winter. They did not say which one.", "I kept their places on the dock every morning." ] },
+    { "id": "nofre", "title": "Nofre, the lookout", "after": "hito1", "prop": "watcher", "cost": { "coin": 350000, "native_copper": 20 },
+      "part": { "id": "lens", "model": "real_part_lens", "x": 27.0, "y": 60.7, "yaw": 0 }, "hint": "It lacks the lens of an eye: it lies by the marks of the station",
+      "post": { "x": 25.2, "y": 58.2, "yaw": -40 }, "does": "hold", "gift": "echo", "power": 2,
+      "wake": "I heard your machines. I thought it was them.", "tells": [ "We did everything for them. One day they had nothing left to do.", "Whistle, and I will pass it on." ] },
+    { "id": "margalida", "title": "Margalida, the keeper of the light", "after": "house4", "prop": "keeper", "cost": { "coin": 1500000, "iron_ore": 40 },
+      "part": { "id": "valve", "model": "real_part_valve", "x": 35.8, "y": 120.85, "yaw": 0 }, "hint": "The valve of its lamp is missing: it lies by the marks of the mine's mouth",
+      "post": { "x": 37.2, "y": 160.0, "yaw": 0 }, "does": "hold", "gift": "watch", "power": 12, "rate": 0.75,
+      "wake": "I put the light out. They asked me to.", "tells": [ "They did not want to be followed.", "It can be lit again. That is for you to say." ] }
+  ]
+}

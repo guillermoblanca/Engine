@@ -321,6 +321,7 @@
     "tool_hand_saw_steel": {"kind": "tool", "footprint": [0.3, 0.1], "height": 0.8, "parts": [ {"model": "inc_hand_saw_steel"} ]},
     "tool_pick_copper": {"kind": "tool", "footprint": [0.3, 0.1], "height": 0.8, "parts": [ {"model": "inc_pick_copper"} ]},
     "tool_pick_iron": {"kind": "tool", "footprint": [0.3, 0.1], "height": 0.8, "parts": [ {"model": "inc_pick_iron"} ]},
+    "tool_wrench": {"kind": "tool", "footprint": [0.2, 0.1], "height": 0.7, "note": "the wrench that mends the old automatons (elders.json), in the hand while it works", "parts": [ {"model": "inc_wrench"} ]},
     "tool_pick_steel": {"kind": "tool", "footprint": [0.3, 0.1], "height": 0.8, "parts": [ {"model": "inc_pick_steel"} ]},
     "tool_crosscut_saw_iron": {"kind": "tool", "footprint": [0.3, 0.1], "height": 0.8, "parts": [ {"model": "inc_crosscut_saw_iron"} ]},
     "tool_crosscut_saw_steel": {"kind": "tool", "footprint": [0.3, 0.1], "height": 0.8, "parts": [ {"model": "inc_crosscut_saw_steel"} ]},

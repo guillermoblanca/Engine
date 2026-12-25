@@ -770,6 +770,17 @@ namespace GB::Incremental
 		// the mine: its ores are sold and carried like the rest (at the island's box too)
 		if (std::string e = Mine.Load(dir); !e.empty()) return e;
 		if (std::string e = Hours.Load(dir); !e.empty()) return e;
+		if (std::string e = Elders.Load(dir); !e.empty()) return e;
+		if (!Elders.List.empty() && !Econ.FindGoal(Elders.WrenchAt)) return "elders.json: the wrench is made at no known bench";
+		{
+			const auto known = [&](const std::map<std::string, int>& cost, const std::string& after)
+			{
+				const bool gate = after.empty() || Econ.FindGoal(after) || std::any_of(Econ.Hitos.begin(), Econ.Hitos.end(), [&](const Hito& h) { return h.Id == after; });
+				return gate && std::all_of(cost.begin(), cost.end(), [](const auto& c) { return c.second > 0; });
+			};
+			if (!known(Elders.WrenchCost, Elders.WrenchAfter)) return "elders.json: the wrench waits for no known goal, or costs nothing";
+			for (const ElderDef& e : Elders.List) if (!known(e.Cost, e.After)) return "elders.json: " + e.Id + " waits for no known goal, or costs nothing";
+		}
 		for (const std::string& r : Hours.Goods) if (!Econ.SalePrices.count(r)) return "hours.json: the order asks for " + r + ", which has no price";
 		if (!Hours.LanternBot.empty() && !Econ.FindBotKind(Hours.LanternBot)) return "hours.json: no such trade " + Hours.LanternBot;
 		if (!Hours.OrderAfter.empty() && !Econ.FindGoal(Hours.OrderAfter)) return "hours.json: the order waits for no known goal";

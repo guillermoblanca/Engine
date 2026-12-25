@@ -52,21 +52,13 @@ namespace GB::Incremental
 		if (!next || site < 0 || site >= static_cast<int>(Sites.size())) return false;
 		const SiteInstance& st = Sites[static_cast<size_t>(site)];
 		if (!st.Built || st.Def->Id != t->TierAt || !GateOpen(next->After)) return false;
-		return std::all_of(next->Cost.begin(), next->Cost.end(), [&](const auto& c) { return Available(c.first) >= c.second; });
+		return CanAfford(TierCost(*next));
 	}
 
 	bool Game::Remake(const std::string& tool, int site)
 	{
 		if (!CanRemake(tool, site)) return false;
-		for (const auto& [res, n] : NextTier(tool)->Cost)
-		{
-			int need = n;
-			const auto take = [&](int& from) { const int k = std::min(need, from); from -= k; need -= k; };
-			if (res == Data->Hand.CutResource) take(CarriedLogs);
-			if (res == Data->Hand.CutOutput) take(CarriedPlanks);
-			if (const auto it = Carried.find(res); it != Carried.end()) { take(it->second); if (it->second == 0) Carried.erase(it); }
-			take(Stock[res]);
-		}
+		Pay(TierCost(*NextTier(tool)));
 		++Tiers[tool];
 		ToolId = tool;
 		return true;
@@ -145,11 +137,18 @@ namespace GB::Incremental
 		return s && it != SkillClock.end() ? std::max(0.0f, s->Cooldown - it->second) : 0.0f;
 	}
 
+	float Game::SkillSeconds(const std::string& id) const
+	{
+		const SkillDef* s = Data->Hand.FindSkill(id);
+		const ElderDef* echo = id == "whistle" ? GiftOf("echo") : nullptr;   // (the old lookout passes it on)
+		return s ? s->Seconds * (echo ? echo->Power : 1.0f) : 0.0f;
+	}
+
 	float Game::SkillLeft(const std::string& id) const
 	{
 		const SkillDef* s = Data->Hand.FindSkill(id);
 		const auto it = SkillClock.find(id);
-		return s && it != SkillClock.end() ? std::max(0.0f, s->Seconds - it->second) : 0.0f;
+		return s && it != SkillClock.end() ? std::max(0.0f, SkillSeconds(id) - it->second) : 0.0f;
 	}
 
 	bool Game::UseSkill(const std::string& id)

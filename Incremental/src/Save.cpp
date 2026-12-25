@@ -739,6 +739,30 @@ namespace GB::Incremental
 			if (Get(b, "told", told, c)) g.Told = { told.begin(), told.end() };
 		}
 
+		// ---- elders: the wrench, the parts found, the old automatons mended (Elders.h)
+		void WriteElders(const Game& g, const SaveFile&, json& b)
+		{
+			b["wrench"] = g.Elders.Wrench;
+			b["parts"] = g.Elders.Parts;
+			b["awake"] = g.Elders.Awake;
+			b["loaded"] = g.Elders.Loaded;
+			b["filled"] = g.Elders.Filled;
+			b["coins"] = g.Elders.Coins;
+		}
+		void ReadElders(Game& g, SaveFile&, const json& b, Ctx& c)
+		{
+			EldersState& e = g.Elders;
+			Get(b, "wrench", e.Wrench, c);
+			for (const auto& [key, to] : { std::pair{ "parts", &e.Parts }, std::pair{ "awake", &e.Awake } })
+			{
+				std::vector<std::string> ids;
+				if (Get(b, key, ids, c)) for (const std::string& id : ids) if (g.Data->Elders.Find(id) >= 0) to->insert(id);
+			}
+			Get(b, "loaded", e.Loaded, c);
+			Get(b, "filled", e.Filled, c);
+			Get(b, "coins", e.Coins, c);
+		}
+
 		// ---- hours: the lanterns that burn (by their place, a look may move them in its list) and the boat's order
 		void WriteHours(const Game& g, const SaveFile&, json& b)
 		{
@@ -800,6 +824,7 @@ namespace GB::Incremental
 				{ "nodes", WriteNodes, ReadNodes },
 				{ "posts", WritePosts, ReadPosts },
 				{ "hours", WriteHours, ReadHours },
+				{ "elders", WriteElders, ReadElders },
 				{ "ground", WriteGround, ReadGround },
 				{ "bots", WriteBots, ReadBots },
 				{ "chargers", WriteChargers, ReadChargers },
@@ -1180,8 +1205,9 @@ namespace GB::Incremental
 		if (!g.Data || file.SavedAt <= 0.0) return a;
 		a.AwaySeconds = std::max(0.0, nowSeconds - file.SavedAt);
 		const Economy& ec = g.Data->Econ;
-		a.CountedSeconds = std::min(a.AwaySeconds, static_cast<double>(ec.OfflineMaxHours) * 3600.0);
-		const double coins = file.Income.Rate() * static_cast<double>(ec.OfflineRate) * a.CountedSeconds;
+		const ElderDef* watch = g.GiftOf("watch");   // (the old keeper looks after the island)
+		a.CountedSeconds = std::min(a.AwaySeconds, static_cast<double>(watch ? std::max(watch->Power, ec.OfflineMaxHours) : ec.OfflineMaxHours) * 3600.0);
+		const double coins = file.Income.Rate() * static_cast<double>(watch ? std::max(watch->Rate, ec.OfflineRate) : ec.OfflineRate) * a.CountedSeconds;
 		a.Coins = static_cast<long long>(std::floor(std::min(coins, 2.0e9)));
 		if (a.Coins <= 0) { a.Coins = 0; return a; }
 		const long long room = std::max(0LL, 2000000000LL - static_cast<long long>(g.Count("coin")));

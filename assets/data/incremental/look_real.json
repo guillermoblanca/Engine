@@ -248,6 +248,11 @@
   "real_ruins_low_wall": [[0, 0, 3.0, 0.6, 0.6]],
   "real_old_bot_seated": [[0, 0.15, 0.6, 0.7, 1.2]],
   "real_old_bot_fallen": [[0.1, 0.7, 0.9, 1.4, 0.5]],
+  "real_elder_tomeu": [[0, 0, 0.55, 0.45, 1.75]],
+  "real_elder_biel": [[0, 0, 0.55, 0.45, 1.75]],
+  "real_elder_xisca": [[0, 0, 0.55, 0.45, 1.75]],
+  "real_elder_nofre": [[0, 0, 0.55, 0.45, 1.75]],
+  "real_elder_margalida": [[0, 0, 0.55, 0.45, 1.75]],
   "real_tally_0": [[0, -0.15, 1.0, 0.32, 0.9]],
   "real_tally_1": [[0, -0.15, 0.84, 0.32, 0.65]]
  },
@@ -1082,6 +1087,7 @@
   "lamplighter": "real_bot_lamplighter_seated"
  },
  "story": "story.json",
+ "elders": true,
  "day": {
   "_doc": "the light over the day (Day.h; the clock is hands.json's `day`). sun, moon: a circle `peak` degrees high at `azimuth` (from the sea's side toward the east), from `rise` to `set`: at 18 h the sun is where this look's picture has it (azimuth -30, elevation 20). skies: photographs one after another, each coming in from `in` to `full`; `glow`: where along it its light is, kept under the sun (or the `moon`), so none shows a second one. keys: the light by the hour; what one does not say stays as in the one before. level: the mean light of the sky, whatever the photograph; bounce: the hours the light that bounces is worked out for, mixed in between; lamps: the hours in which the lanterns are lit, one after another, and in which they go out; eyeMost, eyeKey: how far the eye opens, and up to what light",
   "sun": {"peak": 54.6, "azimuth": 45, "rise": 6, "set": 20},

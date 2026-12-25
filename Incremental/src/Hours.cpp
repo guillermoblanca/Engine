@@ -150,33 +150,33 @@ namespace GB::Incremental
 		++Hours.Orders;
 	}
 
-	int Game::OrderTakes() const
+	int Game::OrderTakes(bool stock) const
 	{
 		if (!Hours.InPort || Hours.Done()) return 0;
 		// (what the current goal still needs of the stock stays, as at the box)
-		const int arms = Available(Hours.Resource) - Count(Hours.Resource);
+		const int arms = stock ? 0 : Available(Hours.Resource) - Count(Hours.Resource);
 		const int spare = std::max(0, Count(Hours.Resource) - std::max(0, MaterialNeeded(CurrentSiteIndex(), Hours.Resource)));
 		return std::min(Hours.Count - Hours.Given, arms + spare);
 	}
 
 	double Game::OrderBonus() const { return std::round(UnitPrice(Hours.Resource, Stats()) * Hours.Count * Data->Hours.OrderBonus); }
 
-	OrderResult Game::GiveOrder()
+	OrderResult Game::GiveOrder(int alone)
 	{
 		OrderResult r;
-		r.Count = OrderTakes();
+		r.Count = alone > 0 ? std::min(alone, OrderTakes(true)) : OrderTakes();
 		if (r.Count <= 0) return r;
 		const std::string& res = Hours.Resource;
 		int left = r.Count;
 		const auto from = [&](int& have) { const int n = std::min(left, have); have -= n; left -= n; };
-		if (res == Data->Hand.CutResource) from(CarriedLogs);
-		if (res == Data->Hand.CutOutput) from(CarriedPlanks);
-		if (const auto it = Carried.find(res); it != Carried.end()) { from(it->second); if (it->second <= 0) Carried.erase(it); }
+		if (alone <= 0 && res == Data->Hand.CutResource) from(CarriedLogs);
+		if (alone <= 0 && res == Data->Hand.CutOutput) from(CarriedPlanks);
+		if (const auto it = Carried.find(res); alone <= 0 && it != Carried.end()) { from(it->second); if (it->second <= 0) Carried.erase(it); }
 		if (left > 0) from(Stock[res]);
 		Hours.Given += r.Count;
 		r.Coins = std::llround(UnitPrice(res, Stats()) * r.Count);
 		if (Hours.Done()) { r.Bonus = static_cast<long long>(OrderBonus()); ++Hours.Filled; }
-		Earn(r.Coins + r.Bonus, true);
+		Earn(r.Coins + r.Bonus, alone <= 0);
 		if (IsWood(res)) AddBotShare(static_cast<double>(r.Coins + r.Bonus) * static_cast<double>(BotLogShare));
 		return r;
 	}
