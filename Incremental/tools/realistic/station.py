@@ -11,7 +11,7 @@ from props import stone
 
 BACK, FRONT = (-2.5, 3.5), (2.55, 2.5)   # the roof's two edges: z and height
 WEST, EAST = -4.95, 7.45                 # and its ends
-TRADES = {"porter": (0.2, 0.5, 1.0), "mason": (0.95, 0.92, 0.84), "sawyer": (0.85, 0.16, 0.6), "feller": (0.26, 0.7, 0.2), "lamplighter": (1.0, 0.56, 0.06), "potter": (0.62, 0.15, 0.05)}
+TRADES = {"porter": (0.2, 0.5, 1.0), "mason": (0.95, 0.92, 0.84), "sawyer": (0.85, 0.16, 0.6), "feller": (0.26, 0.7, 0.2), "lamplighter": (1.0, 0.56, 0.06), "potter": (0.62, 0.15, 0.05), "gardener": (0.02, 0.42, 0.36)}
 PIVOT = np.array([-0.27, 0.68, 0.0])     # where elements.json hangs an automaton's right arm
 
 
@@ -538,6 +538,19 @@ def automaton(trade="", seated=False):
         sheet(held, "iron", p, 0.4)
         sheet(held, "iron", p[:, ::-1], 0.4)
         box(held, "handle", a + d * 0.01, (0.12, 0.028, 0.03), np.array([x, d, f]), rng=rng)
+    elif trade == "gardener":   # a straw hat over the enamel, a watering can, and a trowel at its hip
+        g = np.array([[(r * math.cos(q), 0.985 + low + y + 0.014 * math.sin(3 * q + 1) * (r - 0.15) / 0.17, r * math.sin(q)) for q in np.linspace(0, 2 * math.pi, 37)] for r, y in ((0.148, 0.045), (0.2, 0.03), (0.26, 0.012), (0.318, -0.012), (0.325, -0.018))])
+        sheet(mesh, "wicker", g, 0.3)
+        sheet(mesh, "wicker", g[:, ::-1], 0.3)
+        lathe(mesh, "wicker", at(1.02), [(0.151, 0), (0.156, 0.01), (0.151, 0.045), (0.14, 0.05)], 28)
+        can = brass if seated else arm_brass
+        o = np.array((0.34, 0.0, 0.1) if seated else (-0.27, 0.27, 0.3))
+        lathe(can, "copper", o, [(0, 0), (0.085, 0), (0.09, 0.015), (0.08, 0.15), (0.086, 0.158), (0.06, 0.165), (0.05, 0.15), (0, 0.14)], 20)
+        tube(can, "copper", [o + (0, 0.03, 0.07), o + (0, 0.09, 0.16), o + (0, 0.2, 0.26)], [0.018, 0.013, 0.011], 8, 0.3, 1)
+        ball(can, "copper", o + (0, 0.21, 0.27), 0.03, 0.7, 12)
+        tube(can, "copper", [o + (0, 0.15 + 0.12 * math.sin(q), -0.075 * math.cos(q)) for q in np.linspace(0, math.pi, 11)], [0.009] * 11, 6, 0.3, 1)
+        box(mesh, "handle", (0.215, 0.5 + low, -0.02), (0.024, 0.09, 0.024), rng=rng)
+        box(mesh, "iron", (0.215, 0.4 + low, -0.02), (0.012, 0.12, 0.06), rng=rng)
     for m in (arm, arm_brass):
         for part in m.parts.values(): part[0] = [(p - PIVOT).astype(np.float32) for p in part[0]]
     return (mesh, brass, glass), (arm, arm_brass, None)

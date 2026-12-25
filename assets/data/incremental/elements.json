@@ -498,6 +498,10 @@
       {"model": "inc_bot_lamplighter"},
       {"model": "inc_bot_lamplighter_arm", "pos": [-0.27, 0.68, 0.0]}
     ]},
+    "bot_gardener": {"kind": "prop", "footprint": [0.7, 0.7], "height": 1.2, "note": "the gardener automaton (economy.json bots): drawn where the game moves it, teal under a straw hat: harvests and sows the beds of the vega", "parts": [
+      {"model": "inc_bot_gardener"},
+      {"model": "inc_bot_gardener_arm", "pos": [-0.27, 0.68, 0.0]}
+    ]},
     "bot_potter": {"kind": "prop", "footprint": [0.7, 0.7], "height": 1.2, "note": "the potter automaton (economy.json bots): drawn where the game moves it, terracotta: digs the vega's clay and fires its kiln", "parts": [
       {"model": "inc_bot_potter"},
       {"model": "inc_bot_potter_arm", "pos": [-0.27, 0.68, 0.0]}

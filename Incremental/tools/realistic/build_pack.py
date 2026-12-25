@@ -22,7 +22,7 @@ def main():
     tex, models = args.out / "tex", args.out / "models"
     cache = args.cache or args.out / ".cache"
     for d in (tex, models, cache): d.mkdir(parents=True, exist_ok=True)
-    import alfar, bosque, dock, elders, faro, faroles, fauna, forest, hands, house, mine, mountains, plants, props, pueblo, quarry, scans, station, textures, tools, vega
+    import alfar, bosque, dock, elders, faro, faroles, fauna, forest, fuster, hands, house, mine, mountains, plants, props, pueblo, quarry, scans, station, textures, tools, vega
     start = time.time()
 
     def say(what): print(f"[{time.time() - start:5.1f} s] {what}", flush=True)
@@ -57,6 +57,7 @@ def main():
         say(f"the lanterns by the paths and the lit window (triangles): {faroles.build(models, '../tex')}")
         say(f"the old automatons mended, their parts and the wrench (triangles): {elders.build(models, '../tex')}")
         say(f"the clay of the vega: its kiln, its tiles and what they build (triangles): {alfar.build(models, '../tex')}")
+        say(f"the carpenter's bench and its furniture (triangles): {fuster.build(models, '../tex')}")
         say(f"the tools in the hand and the seam of copper (triangles): {tools.build(models, '../tex')}")
     if "mountains" in steps: say(f"mountains (triangles): {mountains.build(models, tex, '../tex')}")
     if "scans" in steps: say(f"scans (triangles, size): {scans.build({a: textures.scan(cache, a) for a in textures.SCANS}, models, tex, '../tex')}")

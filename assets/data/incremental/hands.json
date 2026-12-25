@@ -70,9 +70,10 @@
       { "id": "veg_bean", "growSeconds": 90, "yield": 3, "stat": "damage", "power": 0.3, "seconds": 120, "stages": [0.0, 0.34, 1.0],
         "models": ["inc_crop_bean_sprout", "inc_crop_bean_bush", "inc_crop_bean_ripe"], "item": "inc_veg_bean" }
     ],
+    "_gardener": "the automaton that keeps the beds (economy.json bots): seconds a bed, to harvest it and sow again what the player chose there; it leaves up to keep of each crop at home for the kitchen and sells the rest, load of them a trip",
+    "gardener": { "bot": "gardener", "seconds": 3, "load": 9, "keep": 6 },
     "kitchen": { "element": "furn_hearth", "dishPower": 0.5, "dishSeconds": 300 },
     "automation": [
-      { "id": "gardener", "kind": "trade", "after": "house3", "_doc": "a fifth trade of automatons that sows and harvests the beds (not played yet)" },
       { "id": "hydroponics", "kind": "goal", "after": "house5", "_doc": "the beds sow and harvest themselves (economia-progresion-v3.md 7.1 F5; not played yet)" }
     ]
   },

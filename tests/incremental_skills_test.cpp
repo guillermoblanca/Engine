@@ -50,6 +50,9 @@ namespace
 		double T = 0.0;
 		bool Extras = false;
 		bool Old = false;   // and mends the old automatons
+		bool Trades = false;    // and the gardener, and the furniture of the carpenter's bench
+		double Furniture = 0.0; // coins its furniture paid
+		int Rounds = 0;
 		bool Kiln = false;  // and works the clay (clay.json)
 		double Tiles = 0.0; // coins its own tiles paid
 		std::mt19937 Rng;
@@ -147,9 +150,39 @@ namespace
 			};
 			if (G.CarriedLogs > 0 || G.Count("log") > 0) { use(G.Built("better_saw_bench") ? "better_saw_bench" : "workbench", "plank"); }
 			use("planer", "planed");
+			if (Trades && G.CarpentryOpen() && Joinery()) return;
 			if (const int c = SiteOf(G, "plank_chute"); c >= 0 && G.Sites[static_cast<size_t>(c)].Built && G.ChuteTakes(c) > 0) { Walk(G.Sites[static_cast<size_t>(c)].At); G.Chute(c); Wait(0.3f); }
 			if (G.Carried.count("stone") || !G.Built("plank_chute"))
 				if (G.CanSell()) { Walk(BoxAt()); for (int k = 0; k < 60 && G.CanSell(); ++k) { G.Sell(U(Rng), U(Rng)); Wait(0.25f); } }
+		}
+
+		// The planed planks made into furniture (the dearest that can be made), a load of it to the box; seven strokes of ten at the moment.
+		bool Joinery()
+		{
+			glm::vec2 bench{ 0.0f };
+			float yaw = 0.0f;
+			if (!G.CarpenterBench(bench, yaw) || G.Available("planed") < 30) return false;
+			Walk(bench);
+			for (int pieces = 0; pieces < 8;)
+			{
+				for (size_t k = 0; k < G.Data->Carpentry.Designs.size(); ++k) { G.CycleDesign(); if (G.DesignNow()->Id == "table" && G.CanAfford(G.DesignNow()->Cost)) break; }
+				if (!G.CanAfford(G.DesignNow()->Cost)) G.Carpentry.Choice = "chair";
+				if (G.Carve() != CarveResult::Started) break;
+				for (int guard = 0; guard < 60 && !G.Carpentry.Piece.empty(); ++guard)
+				{
+					Wait(0.5f);
+					const bool good = U(Rng) < 0.7f;
+					for (int k = 0; k < 40 && good != (std::fabs(G.CarveMark() - 0.5f) < 0.1f); ++k) Wait(0.05f);
+					G.Carve();
+				}
+				++pieces;
+			}
+			Walk(BoxAt());
+			const long long was = G.CoinsEarned;
+			for (int k = 0; k < 12 && G.CanSell(); ++k) { G.Sell(U(Rng), U(Rng)); Wait(0.25f); }
+			Furniture += static_cast<double>(G.CoinsEarned - was);
+			++Rounds;
+			return true;
 		}
 
 		double NextCost() const
@@ -186,7 +219,7 @@ namespace
 					}
 				}
 				for (const Economy::BotKind& k : G.Data->Econ.BotKinds)
-					if (k.Id != "lamplighter" && G.CanBuyBot(k.Id) && G.BotCost(k.Id) < 0.35 * next) did |= G.BuyBot(k.Id);
+					if (k.Id != "lamplighter" && (Trades || k.Id != "gardener") && G.CanBuyBot(k.Id) && G.BotCost(k.Id) < 0.35 * next) { const bool bought = G.BuyBot(k.Id); if (bought && k.Id == "gardener") Key(k.Id); did |= bought; }
 				const Perk* cheap = nullptr;
 				for (const Perk& p : G.Data->Hand.Perks)
 					if (const PerkOffer o = G.Offer(p.Id); o.Affordable && o.Cost < 0.12 * next && (!cheap || o.Cost < G.Offer(cheap->Id).Cost)) cheap = &p;
@@ -211,6 +244,9 @@ namespace
 							if (G.Remake(t.Id, s)) { Key(id); did = true; }
 						}
 				if (Old && !did) did = Elders(next);
+				if (Trades && G.GardenOpen() && G.BedCost() >= 0.0 && G.BedCost() < 0.3 * next)
+					for (int i = 0; i < static_cast<int>(G.Beds.size()); ++i)
+						if (G.CanBuyBed(i)) { Walk(G.Beds[static_cast<size_t>(i)].At); G.UseBed(i); G.Sow(i); did = true; break; }
 				if (Kiln && !did) did = Clay(next);
 				if (!did) return;
 			}
@@ -362,27 +398,29 @@ namespace
 
 	int Pace(const Content& content, double minutes, int seeds)
 	{
-		std::map<std::string, std::vector<double>> times[4];
+		std::map<std::string, std::vector<double>> times[5];
 		std::vector<std::string> order;
-		for (int with = 0; with < 4; ++with)
+		for (int with = 0; with < 5; ++with)
 			for (int seed = 1; seed <= seeds; ++seed)
 			{
 				Player p;
 				p.G.Start(content, content.Layout);
 				p.Extras = with > 0;
 				p.Old = with >= 2;
-				p.Kiln = with == 3;
+				p.Kiln = with >= 3;
+				p.Trades = with == 4;
 				p.Rng.seed(static_cast<unsigned>(seed));
 				p.Limit = 60.0 * minutes;
 				p.Run();
 				if (p.Kiln) std::printf("seed %d: %d firings, %d tiles (%d the potter's), %.0f coins of its own tiles; at the end %.0f coins earned, %d a load\n", seed, p.G.Clay.Fired, p.G.Clay.Tiles, p.G.Clay.BotTiles, p.Tiles, static_cast<double>(p.G.CoinsEarned), p.G.Stats().Load);
+				if (p.Trades) std::printf("seed %d: %d crops of the gardener, %d pieces of furniture in %d rounds, %.0f coins of them\n", seed, p.G.BotHarvested, p.G.Carpentry.Made, p.Rounds, p.Furniture);
 				for (const auto& [id, t] : p.Keys)
 				{
 					if (std::find(order.begin(), order.end(), id) == order.end()) order.push_back(id);
 					times[with][id].push_back(t / 60.0);
 				}
 			}
-		std::printf("%-20s %10s %10s %10s %10s\n", "minutes (mean)", "without", "with", "and elders", "and clay");
+		std::printf("%-20s %10s %10s %10s %10s %10s\n", "minutes (mean)", "without", "with", "and elders", "and clay", "and trades");
 		for (const std::string& id : order)
 		{
 			std::printf("%-20s", id.c_str());

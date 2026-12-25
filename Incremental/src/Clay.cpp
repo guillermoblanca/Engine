@@ -172,10 +172,11 @@ namespace GB::Incremental
 
 	int Game::TilesKept() const
 	{
+		const int tables = CarpentryOpen() ? Data->Carpentry.KeepTiles : 0;
 		const ClayWork* w = NextClayWork();
-		if (!w) return 0;
+		if (!w) return tables;
 		const auto it = w->Cost.find(Data->Clay.Output);
-		return it == w->Cost.end() ? 0 : it->second;
+		return std::max(tables, it == w->Cost.end() ? 0 : it->second);
 	}
 
 	bool Game::BuildClayWork()

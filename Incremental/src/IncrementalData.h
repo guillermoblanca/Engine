@@ -2,6 +2,7 @@
 #include "Day.h"
 #include "Elements.h"
 #include "Hours.h"
+#include "Carpentry.h"
 #include "Clay.h"
 #include "Elders.h"
 #include "MineData.h"
@@ -397,7 +398,7 @@ namespace GB::Incremental
 		// (the house's F2); the k-th bed taken costs BedCosts[k] coins. A crop grows GrowSeconds into Yield pieces of its Id (a resource:
 		// sold, carried by weight, kept in the stock), its look by the share of its time (Stages, Models: sprout, bush, ripe); eaten, its
 		// Stat (walk, load, damage) x(1 + Power) for Seconds. The kitchen's hearth cooks a dish of one of each crop at hand (two at least):
-		// every stat of it at DishPower for DishSeconds. Automation: room for a gardener trade and the hydroponics (not played yet).
+		// every stat of it at DishPower for DishSeconds. Automation: room for the hydroponics (not played yet).
 		struct Crop
 		{
 			std::string Id, Stat, Item;
@@ -415,6 +416,10 @@ namespace GB::Incremental
 			float DishPower = 0.5f, DishSeconds = 300.0f;
 			struct Later { std::string Id, Kind, After; };
 			std::vector<Later> Automation;
+			std::string Gardener;                // the trade that keeps the beds ("" = none)
+			float GardenerSeconds = 3.0f;
+			int GardenerLoad = 9;                // crops a trip, before BotCarry
+			int GardenerKeep = 0;                // of each crop, for the kitchen
 			const Crop* Find(const std::string& id) const
 			{
 				for (const Crop& c : Crops) if (c.Id == id) return &c;
@@ -507,6 +512,7 @@ namespace GB::Incremental
 		Hands Hand;                                   // hands.json
 		std::map<std::string, Element> Elements;      // elements.json
 		std::map<std::string, std::string> Palette;   // elements.json "palette": hex -> name (diseno-elementos.md 2)
+		CarpentryDef Carpentry;                       // carpentry.json
 		ClayDef Clay;                                 // clay.json; whether it is there is the look's
 		EldersDef Elders;                             // elders.json; whether they are there is the look's
 		HoursDef Hours;                               // hours.json; where its lanterns and its slate stand comes from the look

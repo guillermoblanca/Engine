@@ -1102,7 +1102,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		k.Carried["veg_bean"] = 3;
 		Expect(sale == 0 && k.SaleCoins() == 540, "3 beans sold with the jars: 540");
 		// the room left for later: a gardener trade and the hydroponics, data only
-		Expect(gd.Automation.size() == 2 && gd.Automation[0].Id == "gardener" && gd.Automation[1].After == "house5", "the automation of the garden: room for a gardener and the hydroponics (F5)");
+		Expect(gd.Automation.size() == 1 && gd.Automation[0].After == "house5" && gd.Gardener == "gardener", "the automation of the garden: a gardener, and room for the hydroponics (F5)");
 		std::printf("garden: %zu beds (%.0f, %.0f, %.0f, %.0f coins), crops of %d coins every %.0f s; food +%.0f %% for %.0f s, a dish +%.0f %% for %.0f s\n", g.Beds.size(),
 			gd.BedCosts[0], gd.BedCosts[1], gd.BedCosts[2], gd.BedCosts[3], content.Econ.SalePrices.at("veg_tomato"), tomato ? tomato->GrowSeconds : 0.0f,
 			100.0f * (tomato ? tomato->Power : 0.0f), tomato ? tomato->Seconds : 0.0f, 100.0f * gd.DishPower, gd.DishSeconds);

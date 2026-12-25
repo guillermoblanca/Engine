@@ -242,4 +242,80 @@ namespace GB::Incremental
 		++Cooked;
 		return true;
 	}
+
+	// ---- the gardener (hands.json garden; economy.json bots): from bed to bed, ripe ones first, then to the box with what the kitchen does not keep
+	int Game::GardenerLoad(const HandStats& s) const { return std::max(1, Data->Hand.Garden.GardenerLoad * s.BotCarry); }
+
+	glm::vec2 Game::BesideBed(int bed) const
+	{
+		const BedInstance& b = Beds[static_cast<size_t>(bed)];
+		const float r = glm::radians(b.Yaw);
+		return b.At + 1.15f * glm::vec2(std::cos(r), -std::sin(r));
+	}
+
+	int Game::GardenerBed(const Bot& b) const
+	{
+		int best = -1;
+		float least = 1e9f;
+		for (size_t i = 0; i < Beds.size(); ++i)
+		{
+			const int bed = static_cast<int>(i);
+			if (!BedUsable(bed) || !Beds[i].Owned || StateOf(bed) == BedState::Growing) continue;
+			bool taken = false;
+			for (const Bot& o : Bots) taken = taken || (&o != &b && o.Kind == b.Kind && o.Target == bed);
+			const float far = glm::length(Beds[i].At - b.At) + (StateOf(bed) == BedState::Ripe ? 0.0f : 100.0f);
+			if (!taken && far < least) { least = far; best = bed; }
+		}
+		return best;
+	}
+
+	void Game::DecideGardener(Bot& b)
+	{
+		const int bed = GardenerBed(b);
+		if (bed >= 0 && SetRoute(b, BesideBed(bed))) { b.Target = bed; b.Timer = 0.0f; b.Task = BotTask::ToWork; }
+	}
+
+	void Game::WorkGardener(Bot& b, float dt, const HandStats& s)
+	{
+		const Hands::GardenDef& gd = Data->Hand.Garden;
+		constexpr float kPatience = 40.0f;   // seconds it waits by a bed about to ripen rather than go to the box with half a load
+		const int bed = b.Target;
+		if (bed >= 0 && bed < static_cast<int>(Beds.size()) && StateOf(bed) == BedState::Growing && b.Load() > 0 && BedLeft(bed) <= kPatience)
+		{
+			b.Working = false;
+			return;
+		}
+		if (bed >= 0 && bed < static_cast<int>(Beds.size()) && BedUsable(bed) && StateOf(bed) != BedState::Growing)
+		{
+			b.Timer += dt * s.BotGather;
+			if (b.Timer < gd.GardenerSeconds) return;
+			BedInstance& p = Beds[static_cast<size_t>(bed)];
+			if (p.Ready > 0)
+			{
+				const int keep = std::clamp(gd.GardenerKeep - Count(p.Crop), 0, p.Ready);
+				Stock[p.Crop] += keep;
+				if (p.Ready > keep) b.Cargo[p.Crop] += p.Ready - keep;
+				Harvested += p.Ready;
+				BotHarvested += p.Ready;
+				p.Ready = 0;
+				p.Crop.clear();
+				p.Grown = 0.0f;
+			}
+			Sow(bed);
+		}
+		b.Timer = 0.0f;
+		b.Target = -1;
+		// on to the next one while there is room on its back
+		if (b.Load() < GardenerLoad(s))
+		{
+			int next = GardenerBed(b);
+			float left = kPatience;
+			if (next < 0 && b.Load() > 0)
+				for (size_t i = 0; i < Beds.size(); ++i)
+					if (const int k = static_cast<int>(i); BedUsable(k) && Beds[i].Owned && StateOf(k) == BedState::Growing && BedLeft(k) < left) { left = BedLeft(k); next = k; }
+			if (next >= 0 && SetRoute(b, BesideBed(next))) { b.Target = next; b.Task = BotTask::ToWork; return; }
+		}
+		if (b.Load() > 0) { ChooseDrop(b); return; }
+		b.Task = BotTask::Idle;
+	}
 }

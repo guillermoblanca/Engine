@@ -125,6 +125,8 @@ namespace GB::Incremental
 		const Hands& h = Data->Hand;
 		if (Weight(resource) <= 0 || Data->Econ.SalePrices.count(resource) == 0) return false;
 		if (resource == Data->Clay.Output) return Clay.Built;
+		if (const FurnitureDesign* d = Data->Carpentry.Find(resource))
+			return CarpentryOpen() && std::all_of(d->Cost.begin(), d->Cost.end(), [&](const auto& c) { return CanMake(c.first); });
 		if (IsCrop(resource)) return GardenOpen() && BedsOwned() > 0;
 		for (const Hands::Recipe& r : h.Recipes) if (r.Output == resource) return ActiveRecipe(resource) != nullptr;
 		return true;
@@ -143,6 +145,7 @@ namespace GB::Incremental
 		const int load = std::max(1, Stats().Load / std::max(1, Weight(r)));
 		int count = std::max(1, static_cast<int>(std::lround(d.OrderLoads * static_cast<float>(load))));
 		if (const Hands::Crop* c = Data->Hand.Garden.Find(r)) count = std::min(count, c->Yield * BedsOwned() * d.OrderHarvests);
+		if (Data->Carpentry.Find(r)) count = std::min(count, Data->Carpentry.Order);
 		Hours.Resource = r;
 		Hours.Count = count;
 		Hours.Given = 0;

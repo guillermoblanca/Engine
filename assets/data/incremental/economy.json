@@ -7,10 +7,10 @@
   "offline": { "maxHours": 8.0, "rate": 0.6 },
   "autosaveSeconds": 30.0,
   "_carry": "the one load (propuesta-piedra-y-tala.md, Guille 2026-12-20): everything in the arms counts its weight against capacity (Carga perks add); a resource without a weight goes straight to the stock",
-  "carry": { "capacity": 6, "weight": { "log": 3, "plank": 1, "stone": 1, "native_copper": 1, "clay": 1, "tile": 1, "veg_tomato": 1, "veg_potato": 1, "veg_bean": 1 } },
+  "carry": { "capacity": 6, "weight": { "log": 3, "plank": 1, "stone": 1, "native_copper": 1, "clay": 1, "tile": 1, "chair": 2, "table": 3, "chest": 4, "veg_tomato": 1, "veg_potato": 1, "veg_bean": 1 } },
   "_sale": "the sell box (propuesta-bucle-monedas.md 1; economia-progresion-v3.md 2.1, one coin for everything, the rule 'stone pays, wood builds' removed): E at the box sells what is carried (logs, then sawn planks, then the rest), or else the first of items the stock has: perUse of it (0 = all). Each tier worth more per unit: a stone 3, a log 5, its 3 planks 45, planed 30 each. The upgrades of the sale branches act on everything sold (hands.json perks)",
-  "sale": { "element": "sell_box", "prices": { "log": 5, "plank": 15, "planed": 30, "stone": 3, "tile": 250, "veg_tomato": 120, "veg_potato": 120, "veg_bean": 120 }, "planksPerUse": 5,
-    "items": [ { "resource": "stone", "perUse": 0 }, { "resource": "planed", "perUse": 0 }, { "resource": "plank", "perUse": 0 }, { "resource": "tile", "perUse": 0 } ],
+  "sale": { "element": "sell_box", "prices": { "log": 5, "plank": 15, "planed": 30, "stone": 3, "tile": 250, "chair": 1200, "table": 3600, "chest": 5000, "veg_tomato": 120, "veg_potato": 120, "veg_bean": 120 }, "planksPerUse": 5,
+    "items": [ { "resource": "chest", "perUse": 0 }, { "resource": "table", "perUse": 0 }, { "resource": "chair", "perUse": 0 }, { "resource": "stone", "perUse": 0 }, { "resource": "planed", "perUse": 0 }, { "resource": "plank", "perUse": 0 }, { "resource": "tile", "perUse": 0 } ],
     "_stalls": "other sale points (mapa-isla-v3.md 5: the sawmill's own stall, opened with T2): E there sells what is carried, never the stock (the stock's planks go down T2). after: the goal that opens it. The box keeps of the stock what the current goal still needs of its materials (the house's stone)",
     "stalls": [ { "element": "sawmill_stall", "after": "plank_chute" } ] },
   "hitos": {
@@ -30,6 +30,7 @@
     { "id": "sawyer", "cost": 800,  "after": "better_saw_bench", "cap": 1,                "element": "bot_sawyer" },
     { "id": "feller", "cost": 2500, "after": "house2",           "capStat": "capFeller", "element": "bot_feller" },
     { "id": "lamplighter", "cost": 3500, "after": "house2",      "cap": 1,                "element": "bot_lamplighter" },
+    { "id": "gardener", "cost": 20000, "after": "house3",      "cap": 1,                "element": "bot_gardener" },
     { "id": "potter",  "cost": 250000, "after": "log_flume",  "cap": 1,                "element": "bot_potter" }
   ],
   "_posts": "the small chargers by the works (the director 2026-12-22): a bot_post placed in each zone (layout.json, from isla_v3.py), bought once in the Automation tab for cost once after is there, with slots places (spots, local metres; the queue at queueAt) for the trades in kinds. A bot that needs a charge goes to the nearest charger with a free place that serves its trade (the station serves every trade), and with nothing to do it waits by the nearest post of its trade. Prices on the key curve: the quarry's after house1 for 2,000 (between F1 and the improved bench: the masons' 120 s battery lost a third to the walk), the pinar's for 4,000 (porters and fellers, before the hand saw), the forest's after hito 1 for 150,000 (between hito 1 and the flume)",
@@ -83,7 +84,7 @@
     { "id": "house3",      "kind": "goal",    "target": "house3", "opens": "The workshop, and hito 1" },
     { "id": "hito1",       "kind": "hito",    "target": "hito1", "opens": "the forest and its stream, and the copper of the quarry" },
     { "id": "flume",       "kind": "goal",    "target": "log_flume", "opens": "The forest's logs float to the saw" },
-    { "id": "house4",      "kind": "goal",    "target": "house4", "opens": "The pick and the mine" },
+    { "id": "house4",      "kind": "goal",    "target": "house4", "opens": "The pick, the mine and the carpenter's bench" },
     { "id": "house5",      "kind": "goal",    "target": "house5", "opens": "The first floor and the guest room" }
   ],
   "goals": [
@@ -98,7 +99,7 @@
     { "id": "water_saw",        "resource": "coin",  "amount": 30000, "unlocks": "water_saw", "_doc": "the stream turns it: it saws the logs of the pile alone (hands.json autoRecipes)" },
     { "id": "house3",           "cost": { "coin": 50000, "stone": 300 }, "unlocks": "house_f3", "replaces": "house_f2", "provides": { "battery": 240, "chargerSlots": 6, "botAxe": 4 }, "later": [ "8 garden beds" ], "_doc": "the house's F3: the big shed against it and a weathervane. It opens the caps' levels 3 and 4 (perks afterLevels) and hito 1 (hitos after)" },
     { "id": "log_flume",        "resource": "coin",  "amount": 300000, "unlocks": "flume_mouth", "hito": "hito1", "_doc": "the log flume (instrucciones 2026-12-18 1, Z3): its mouth by the stream in the forest; logs dropped in float down a water trough along the stream to the water saw, which saws them into the store (hands.json flume). It takes away carrying the forest's logs down the climb" },
-    { "id": "house4",           "cost": { "coin": 2000000, "stone": 1000 }, "unlocks": "house_f4", "replaces": "house_f3", "gives": [ "pick" ], "later": [ "The mine's tunnels", "The carpentry: furniture (next age)" ], "_doc": "the house's F4: the dug cellar and the carpenter's bench. It gives the pick (slot 4, free with the phase) and opens the mine yard (island.json opens)" },
+    { "id": "house4",           "cost": { "coin": 2000000, "stone": 1000 }, "unlocks": "house_f4", "replaces": "house_f3", "gives": [ "pick" ], "later": [ "The mine's tunnels" ], "_doc": "the house's F4: the dug cellar and the carpenter's bench. It gives the pick (slot 4, free with the phase) and opens the mine yard (island.json opens)" },
     { "id": "house5",           "cost": { "coin": 6000000, "stone": 2500 }, "unlocks": "house_f5", "replaces": "house_f4", "later": [ "The guest room and the first neighbour", "Hydroponics: the garden works alone" ], "_doc": "the house's F5: a first floor with its balcony" }
   ],
   "targets": {

@@ -112,8 +112,9 @@ Todo se paga en monedas, con una curva de compras clave (economy.json `keyCurve`
    bancal, ~960 con los cuatro), y dejadas en una pila pasan a la despensa (el stock, con su id: los encargos de los vecinos las pedirán; la caja
    no vende de ahí). Q come: no se apilan (la misma renueva sus 120 s; las tres suman entre sí). La cocina: E en el fogón (gratis con la F2) cocina
    una de cada hortaliza que lleves (2 distintas como mínimo): +50 % de cada una durante 300 s; la mesa (4.000) suma 10 puntos a toda la comida,
-   las tinajas (7.000) pagan 180 por hortaliza y la cocina completa alarga el plato a 600 s. El riego automático queda en los datos (`automation`:
-   el oficio `gardener` y la hidroponía de la F5), sin jugar todavía. Las hortalizas no crecen con el juego cerrado.
+   las tinajas (7.000) pagan 180 por hortaliza y la cocina completa alarga el plato a 600 s. El **jardinero** (`gardener`, 20.000, tras la F3 y con algún
+   bancal tomado) cosecha los bancales y siembra otra vez lo que elegiste en cada uno; deja en casa 6 de cada hortaliza para la cocina y vende el resto. La hidroponía
+   de la F5 queda en los datos (`automation`), sin jugar todavía. Las hortalizas no crecen con el juego cerrado.
 
 ### Gestos, habilidades y niveles de herramienta (hands.json `tools`, `skills`; reglas en `Incremental/src/Skills.cpp`)
 
@@ -167,6 +168,24 @@ Los que están sentados por la isla desde antes se pueden reparar (solo con el a
 - Se guarda en el bloque `elders`; una partida anterior carga sin ninguno. Modelos: `tools/realistic/elders.py` (cuerpo, cabeza y brazo aparte: la cabeza mira al
   jugador). Capturas: `--state=elder_<id>` (en su puesto), `eldertell_<id>` (contando algo), `eldersit_<id>` (como se encuentra), `eldereyes_<id>`, `eldermend_<id>`, `elderpart_<id>` y
   `eldertab`. Test `incremental_elders`.
+
+### El banco de carpintero (`carpentry.json`; reglas en `Incremental/src/Carpentry.cpp`)
+
+Con la Casa F4 se abre el banco del cobertizo, al este de la casa. Es otra rama aparte, a mano: ningún objetivo espera por ella y no se automatiza.
+
+- **R** elige el diseño y **E** lo empieza (paga la madera). Después cada **E** es un golpe: con la marca en lo dorado ensambla 3, y en cualquier otro sitio 1. Un golpe malo
+  no estropea nada; lo empezado se queda en el banco hasta terminarlo.
+- | Mueble | Cuesta | Golpes | En la caja (sin mejoras) |
+  |---|---|---|---|
+  | Silla | 10 cepillados | 9 | 1.200 |
+  | Mesa de azulejos | 14 cepillados + 6 tejas | 12 | 3.600 |
+  | Arcón | 20 cepillados + 4 cobres nativos | 15 | 5.000 |
+- El mueble va a los brazos si cabe (pesan 2, 3 y 4) y si no, a casa: uno de cada se ve junto al banco. El barco puede pedir sillas y mesas, hasta 4 (`order`). Con el banco
+  abierto el alfarero deja 24 tejas en casa para las mesas (`keepTiles`).
+- **Ritmo** (la quinta columna de `incremental_skills pace`: además de todo lo anterior, jardinero y muebles; el simulador acierta 7 golpes de cada 10): jardinero a los 84 min, F4 a
+  los 162 (170 sin ellos) y F5 a los 203 (216).
+- Se guarda en el bloque `carpentry`; una partida anterior carga con el banco vacío. Modelos: `tools/realistic/fuster.py`. Capturas: `--state=joinery`, `joinery_chair`,
+  `joinery_table`, `joinery_chest`, `joinery_done` y `gardener`. Test `incremental_carpentry`.
 
 ### La arcilla y el horno viejo (`clay.json`; reglas en `Incremental/src/Clay.cpp`)
 
@@ -567,6 +586,7 @@ Los modelos y la colocación se generan: `python -I Incremental/tools/phase1_mod
 | `Incremental/tools/element_sheet.py` | Capturas de validación de cada elemento y hoja de contacto |
 | `tests/incremental_data_test.cpp` | Comprueba el contenido, las fórmulas, la isla v2 (perfil, pendientes, vistas, primer viaje) y los presupuestos de los visuales. Etiqueta `rapido` |
 | `tests/incremental_loop_test.cpp` | Las reglas deterministas sobre partidas nuevas: golpes por material y herramienta, el árbol, la suerte, el rebrote, toboganes, recetas, la casa y sus fases, los oficios de autómatas (precios, topes, puertas, batería y cola del cargador, el porteador primero con tus troncos, el leñador solo, los canteros en la casa), sus caminos (ningún tramo más empinado que el camino más empinado: no cruzan cantiles), la rueda de la sierra de agua y dormir. Ya no juega la partida con un bot frente al modelo (el director, 22-12). Etiqueta `rapido` |
+| `Incremental/src/Carpentry.*` | El banco de carpintero: diseños, golpes y muebles. CPU; test `incremental_carpentry` (también el jardinero de `Garden.cpp`) |
 | `Incremental/src/Clay.*` | La arcilla: el horno, su carga y su fuego, lo que se hace con tejas y el alfarero. CPU; test `incremental_clay` |
 | `Incremental/src/Elders.*` | Los autómatas viejos: la llave inglesa, las piezas, repararlos y lo que da cada uno. CPU; test `incremental_elders` |
 | `tests/incremental_elders_test.cpp` | Llave, pieza y precio, cada virtud, el encargo que se carga solo, y guardar y cargar (también una partida de antes). Etiqueta `rapido` |

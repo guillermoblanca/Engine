@@ -1665,6 +1665,18 @@
           {"name": "Arm", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_porter_arm.glb"}
         ]
       },
+      "inc_bot_gardener": {
+        "note": "the gardener automaton: the mason's puppet (the realistic look has its own).",
+        "parts": [
+          {"name": "Bot", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_mason.glb"}
+        ]
+      },
+      "inc_bot_gardener_arm": {
+        "note": "its right arm, the porter's.",
+        "parts": [
+          {"name": "Arm", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_porter_arm.glb"}
+        ]
+      },
       "inc_bot_potter": {
         "note": "the potter automaton: the mason's puppet (the realistic look has its own).",
         "parts": [

@@ -556,6 +556,14 @@ namespace GB::Incremental
 						gd.DishPower = kj->value("dishPower", gd.DishPower);
 						gd.DishSeconds = kj->value("dishSeconds", gd.DishSeconds);
 					}
+					if (const auto kj = gj->find("gardener"); kj != gj->end() && kj->is_object())
+					{
+						gd.Gardener = kj->value("bot", "");
+						gd.GardenerSeconds = kj->value("seconds", gd.GardenerSeconds);
+						gd.GardenerKeep = kj->value("keep", 0);
+						gd.GardenerLoad = kj->value("load", gd.GardenerLoad);
+						if (gd.GardenerSeconds <= 0.0f || gd.GardenerLoad < 1 || gd.GardenerKeep < 0) return "hands.json: the gardener needs its seconds and its load, and to keep no less than nothing";
+					}
 					for (const Json& aj : gj->value("automation", Json::array()))
 						if (aj.is_object()) gd.Automation.push_back({ aj.value("id", ""), aj.value("kind", ""), aj.value("after", "") });
 				}
@@ -791,6 +799,17 @@ namespace GB::Incremental
 				for (const ClayWork& w : Clay.Works) if (!known(w.Cost, "")) return "clay.json: " + w.Id + " costs nothing";
 			}
 		}
+		if (std::string e = Carpentry.Load(dir); !e.empty()) return e;
+		if (!Carpentry.Designs.empty())
+		{
+			if (!Econ.FindGoal(Carpentry.After) || !FindElement(Carpentry.House)) return "carpentry.json: the bench needs a known goal and a known house";
+			for (const FurnitureDesign& d : Carpentry.Designs)
+			{
+				if (!Econ.SalePrices.count(d.Id) || !Econ.CarryWeight.count(d.Id)) return "carpentry.json: " + d.Id + " needs a price and a weight";
+				for (const auto& [res, n] : d.Cost) if (n <= 0 || res == "coin") return "carpentry.json: " + d.Id + " is made of things, some of each";
+			}
+		}
+		if (!Hand.Garden.Gardener.empty() && !Econ.FindBotKind(Hand.Garden.Gardener)) return "hands.json: no such trade " + Hand.Garden.Gardener;
 		for (const std::string& r : Hours.Goods) if (!Econ.SalePrices.count(r)) return "hours.json: the order asks for " + r + ", which has no price";
 		if (!Hours.LanternBot.empty() && !Econ.FindBotKind(Hours.LanternBot)) return "hours.json: no such trade " + Hours.LanternBot;
 		if (!Hours.OrderAfter.empty() && !Econ.FindGoal(Hours.OrderAfter)) return "hours.json: the order waits for no known goal";
@@ -1145,7 +1164,7 @@ namespace GB::Incremental
 				if (!Hand.FindTool(t)) return "economy.json: goal " + g.Id + " gives an unknown tool " + t;
 		}
 		{
-			static const std::set<std::string> trades{ "porter", "mason", "sawyer", "feller", "lamplighter", "potter" }, caps{ "capPorter", "capMason", "capFeller" };
+			static const std::set<std::string> trades{ "porter", "mason", "sawyer", "feller", "lamplighter", "potter", "gardener" }, caps{ "capPorter", "capMason", "capFeller" };
 			for (const Economy::BotKind& k : Econ.BotKinds)
 				if (!trades.count(k.Id) || k.Cost <= 0.0 || !Econ.FindGoal(k.After) || (k.Cap <= 0 && !caps.count(k.CapStat)) || (k.Cap > 0 && !k.CapStat.empty()) || !FindElement(k.Element))
 					return "economy.json: bot kind '" + k.Id + "' needs a known trade, a cost, a known goal to open it, its cap stat or a fixed cap (not both) and a known element";

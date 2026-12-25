@@ -1,6 +1,13 @@
 {
   "_doc": "Spanish text of La isla que se hace sola, read by GB::Editor::Lang (the same reader as assets/ui/lang/es.json, compiled into the Incremental executable). Saved as UTF-8: nlohmann rejects any other encoding. Keys are the English text the code writes.",
   "ui": {
+    "A clean joint: x{0}": "Junta limpia: x{0}",
+    "The carpenter's bench": "El banco de carpintero",
+    "[E] join, with the mark in the gold: x{0}": "[E] golpe; en lo dorado, x{0}",
+    "[E] begin: {0}": "[E] empezar: {0}",
+    "[R] another design": "[R] otro diseño",
+    "On the bench, a chair half made. A small one.": "En el banco, una silla a medio hacer. Pequeña.",
+    "Harvests the beds of the vega and sows them again with what you chose: {0} crops a trip to the box, and {1} of each kept at home for the kitchen": "Cosecha los bancales y los siembra otra vez con lo que elegiste: {0} hortalizas por viaje, y {1} de cada para la cocina",
     "There is an old kiln in the vega, by the bridge: it can be rebuilt": "En la vega, junto al puente, hay un horno viejo: se puede levantar",
     "The kiln is done: open it now and more tiles come out whole": "El horno ha acabado: ábrelo ahora y saldrán más tejas enteras",
     "The kiln stands again": "El horno está otra vez en pie",
@@ -594,7 +601,6 @@
     "Axes for the fellers (damage x4)": "hachas para los leñadores (daño x4)",
     "8 garden beds": "8 bancales",
     "The mine's tunnels": "los túneles de la mina",
-    "The carpentry: furniture (next age)": "la carpintería: muebles (era siguiente)",
     "The guest room and the first neighbour": "el cuarto de invitados y el primer vecino",
     "Hydroponics: the garden works alone": "hidroponía: el huerto trabaja solo",
     "Planks go down to the box and sell alone": "Los tablones bajan a la caja y se venden solos",
@@ -602,7 +608,7 @@
     "The vega, and level II of your branches": "La vega, y el nivel II de tus ramas",
     "Stone goes down to the house or to the box": "La piedra baja a la casa o a la caja",
     "The workshop, and hito 1": "El taller, y el hito 1",
-    "The pick and the mine": "El pico y la mina",
+    "The pick, the mine and the carpenter's bench": "El pico, la mina y el banco de carpintero",
     "The first floor and the guest room": "El primer piso y el cuarto de invitados",
     "{0}: {1} stone a strike (the axe {2})": "{0}: {1} de piedra por golpe (el hacha, {2})",
     "{0} more upgrades to buy in the tree (Tab)": "{0} mejoras más para comprar en el árbol (Tab)",
@@ -736,6 +742,9 @@
       "log": "troncos",
       "plank": "tablones",
       "tile": "tejas",
+      "chair": "sillas",
+      "table": "mesas de azulejos",
+      "chest": "arcones",
       "coin": "monedas",
       "block": "bloques",
       "iron": "hierro",
@@ -886,6 +895,9 @@
       "seed": "semilla",
       "flint": "sílex",
       "tile": "teja",
+      "chair": "silla",
+      "table": "mesa de azulejos",
+      "chest": "arcón",
       "coin": "moneda",
       "block": "bloque",
       "ingot": "lingote de cobre",
@@ -955,7 +967,8 @@
       "mason": "Cantero",
       "sawyer": "Aserrador",
       "lamplighter": "Farolero",
-      "potter": "Alfarero"
+      "potter": "Alfarero",
+      "gardener": "Jardinero"
     },
     "bots": {
       "porter": "porteadores",
@@ -963,7 +976,8 @@
       "mason": "canteros",
       "sawyer": "aserradores",
       "lamplighter": "faroleros",
-      "potter": "alfareros"
+      "potter": "alfareros",
+      "gardener": "jardineros"
     },
     "post": {
       "post_cantera": "Cargador de la cantera",

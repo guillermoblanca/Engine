@@ -57,6 +57,7 @@ namespace GB::Incremental
 		m.Stones = g.BotStones;
 		m.Sawn = g.SawyerLogs;
 		m.Tiles = g.Clay.BotTiles;
+		m.Crops = g.BotHarvested;
 		for (const Bot& b : g.Bots) ++m.Bots[b.Kind];
 		return m;
 	}
@@ -100,6 +101,7 @@ namespace GB::Incremental
 		else if (kind == "mason") { t.Resource = "stone"; counter = &Mark::Stones; }
 		else if (kind == "sawyer") { t.Resource = h.CutOutput; counter = &Mark::Sawn; each = saw ? saw->PerInput : 0; }
 		else if (kind == g.Data->Clay.Bot) { t.Resource = g.Data->Clay.Output; counter = &Mark::Tiles; }
+		else if (kind == h.Garden.Gardener && !h.Garden.Crops.empty()) { t.Resource = h.Garden.Crops.front().Id; counter = &Mark::Crops; }
 		else return t;
 		// measured since the trade has had as many of them as now, once that is a minute
 		const int count = g.BotCount(kind);

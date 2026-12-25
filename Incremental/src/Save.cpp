@@ -530,6 +530,7 @@ namespace GB::Incremental
 				bool lost = false;
 				if (bot.Target >= 0 && bot.Kind == g.Data->Hours.LanternBot) { if (bot.Target >= static_cast<int>(g.Hours.Lit.size())) { bot.Target = -1; lost = true; } }
 				else if (bot.Kind == g.Data->Clay.Bot) {}   // (its three jobs, no index)
+				else if (bot.Kind == g.Data->Hand.Garden.Gardener) { if (bot.Target >= static_cast<int>(g.Beds.size())) { bot.Target = -1; lost = true; } }
 				else if (bot.Target >= 0) { bot.Target = MapIndex(bot.Kind == "sawyer" ? c.SiteMap : c.NodeMap, bot.Target); lost |= bot.Target < 0; }
 				if (bot.DropSite >= 0) { bot.DropSite = MapIndex(c.SiteMap, bot.DropSite); lost |= bot.DropSite < 0; }
 				if (bot.Charger > 0) { const int p = MapIndex(c.PostMap, bot.Charger - 1); bot.Charger = p < 0 ? 0 : 1 + p; lost |= p < 0; }
@@ -787,6 +788,26 @@ namespace GB::Incremental
 			if (Get(b, "works", ids, c)) for (const std::string& id : ids) if (g.Data->Clay.Find(id) >= 0) k.Works.insert(id);
 		}
 
+		// ---- carpentry: the design chosen and the piece on the bench (Carpentry.h)
+		void WriteCarpentry(const Game& g, const SaveFile&, json& b)
+		{
+			const CarpentryState& k = g.Carpentry;
+			b = { { "choice", k.Choice }, { "piece", k.Piece }, { "joined", k.Joined }, { "made", k.Made }, { "used", k.Used }, { "botHarvested", g.BotHarvested } };
+		}
+		void ReadCarpentry(Game& g, SaveFile&, const json& b, Ctx& c)
+		{
+			CarpentryState& k = g.Carpentry;
+			Get(b, "choice", k.Choice, c);
+			Get(b, "piece", k.Piece, c);
+			Get(b, "joined", k.Joined, c);
+			Get(b, "made", k.Made, c);
+			Get(b, "used", k.Used, c);
+			Get(b, "botHarvested", g.BotHarvested, c);
+			k.Joined = std::max(k.Joined, 0);
+			if (!g.Data->Carpentry.Find(k.Choice)) k.Choice.clear();
+			if (!g.Data->Carpentry.Find(k.Piece)) { k.Piece.clear(); k.Joined = 0; }
+		}
+
 		// ---- hours: the lanterns that burn (by their place, a look may move them in its list) and the boat's order
 		void WriteHours(const Game& g, const SaveFile&, json& b)
 		{
@@ -850,6 +871,7 @@ namespace GB::Incremental
 				{ "hours", WriteHours, ReadHours },
 				{ "elders", WriteElders, ReadElders },
 				{ "clay", WriteClay, ReadClay },
+				{ "carpentry", WriteCarpentry, ReadCarpentry },
 				{ "ground", WriteGround, ReadGround },
 				{ "bots", WriteBots, ReadBots },
 				{ "chargers", WriteChargers, ReadChargers },
@@ -882,7 +904,7 @@ namespace GB::Incremental
 				Bot& b = g.Bots[static_cast<size_t>(i)];
 				bool ok = b.Charger >= 0 && b.Charger < g.Chargers();
 				if (ok && b.Target >= 0 && b.Kind != g.Data->Clay.Bot)
-					ok = b.Kind == g.Data->Hours.LanternBot ? b.Target < static_cast<int>(g.Hours.Lit.size()) : b.Kind == "sawyer" ? b.Target < static_cast<int>(g.Sites.size()) : b.Target < static_cast<int>(g.Nodes.size());
+					ok = b.Kind == g.Data->Hand.Garden.Gardener ? b.Target < static_cast<int>(g.Beds.size()) : b.Kind == g.Data->Hours.LanternBot ? b.Target < static_cast<int>(g.Hours.Lit.size()) : b.Kind == "sawyer" ? b.Target < static_cast<int>(g.Sites.size()) : b.Target < static_cast<int>(g.Nodes.size());
 				if (ok && b.DropSite >= 0) ok = b.DropSite < static_cast<int>(g.Sites.size());
 				if (ok && b.Task == BotTask::Charge)
 				{

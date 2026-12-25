@@ -153,7 +153,7 @@ namespace
 	// What the crosshair is on.
 	struct Target
 	{
-		enum class Kind { None, Node, Site, Pile, Static, Hito, Furniture, Bed, Choice, Lantern, Order, Elder, ElderPart, Kiln, MineGate, Vein, Wagon, Heap, Tip, Lamp, Points, Bell } What = Kind::None;   // Furniture: Index into hands.json house furniture; Bed: into Game::Beds; Lantern: into HoursDef::Lanterns; Elder, ElderPart: into EldersDef::List; Lamp: the stretch it would light; Vein, Heap: into mine.json veins, stops
+		enum class Kind { None, Node, Site, Pile, Static, Hito, Furniture, Bed, Choice, Lantern, Order, Elder, ElderPart, Kiln, Joinery, MineGate, Vein, Wagon, Heap, Tip, Lamp, Points, Bell } What = Kind::None;   // Furniture: Index into hands.json house furniture; Bed: into Game::Beds; Lantern: into HoursDef::Lanterns; Elder, ElderPart: into EldersDef::List; Lamp: the stretch it would light; Vein, Heap: into mine.json veins, stops
 		int Index = -1;
 		glm::vec3 Point{ 0.0f };   // where a strike lands (the chips)
 		glm::vec3 Centre{ 0.0f };  // of the thing, and its size: the HUD's marks round it
@@ -601,6 +601,7 @@ protected:
 		UpdateStory(dt);
 		UpdateElders(dt);
 		UpdateClay(dt);
+		m_JoineryAge = std::min(9.0f, m_JoineryAge + dt);
 		UpdateHudData(dt);
 		AnnounceOrder();
 		UpdateLookAt();
@@ -632,6 +633,7 @@ protected:
 			if (r && !m_RWasDown && m_Target.What == Target::Kind::Choice) ChooseEnd(1);
 			if (r && !m_RWasDown && m_Target.What == Target::Kind::Site) RemakeTool(m_Target.Index);
 			if (r && !m_RWasDown && m_Target.What == Target::Kind::Kiln) BuildClayWork();
+			if (r && !m_RWasDown && m_Target.What == Target::Kind::Joinery) { m_Game.CycleDesign(); PlaySfx("ui", 0.35f); }
 			m_QWasDown = q;
 			m_RWasDown = r;
 			// B: buy and place the workbench, or move it
@@ -1512,6 +1514,71 @@ private:
 				m_Player.SetPosition(m_World, stand.x, stand.y, m_Yaw);
 			}
 		}
+		else if (state.rfind("joinery", 0) == 0 || state == "gardener")
+		{
+			// joinery, the carpenter's bench of the house, to begin a piece; joinery_chair, joinery_table, joinery_chest, one half made; joinery_done, with the
+			// furniture kept beside it; gardener, the automaton of the vega at its beds
+			for (SiteInstance& st : g.Sites)
+			{
+				st.Built = true;
+				st.Delivered = st.Target->Amount;
+				for (const auto& [res, n] : st.Target->Materials) st.Given[res] = n;
+				if (st.Target->Id == (state == "gardener" ? "log_flume" : "house4")) break;
+			}
+			for (HitoInstance& h : g.Hitos) if (h.Def->Id == "hito1") { h.Paid = h.Open = true; g.HitosOpened = 1; }
+			for (const char* tool : { "axe", "hand_saw", "pick" }) g.Owned.insert(tool);
+			g.ToolId = "hands";
+			g.StepsDone = 25;
+			g.Stock["coin"] = 640000;
+			g.Stock["planed"] = 64;
+			g.Stock["tile"] = 18;
+			g.Stock["native_copper"] = 9;
+			glm::vec2 at(0.0f), from(0.3f, 2.0f);
+			float yaw = 0.0f;
+			g.CarpenterBench(at, yaw);
+			const size_t cut = state.find('_');
+			if (cut != std::string::npos && state != "joinery_done")
+			{
+				g.Carpentry.Choice = state.substr(cut + 1);
+				g.Carve();
+				g.Carpentry.Joined = g.DesignNow()->Joints / 2;
+				g.Carpentry.Used = true;
+				g.Carpentry.Wait = 0.0f;
+			}
+			if (state == "joinery_done")
+			{
+				for (const FurnitureDesign& f : m_Content.Carpentry.Designs) g.Stock[f.Id] = 2;
+				at += glm::vec2(0.1f, 3.4f);
+				from = glm::vec2(0.5f, -2.5f);
+			}
+			if (state == "gardener")
+			{
+				int k = 0;
+				for (BedInstance& b : g.Beds) { b.Owned = true; b.Crop = b.Choice = m_Content.Hand.Garden.Crops[static_cast<size_t>(k++ % 3)].Id; b.Grown = 60.0f; }
+				g.Beds[1].Ready = 3;
+				g.BuyBot("gardener");
+				const glm::vec2 bed = g.Beds[1].At;
+				if (!g.Bots.empty())
+				{
+					Bot& b = g.Bots.back();
+					b.At = b.Last = bed + glm::vec2(1.15f, 0.0f);
+					b.Yaw = -glm::half_pi<float>();
+					b.Task = BotTask::Work;
+					b.Target = 1;
+					b.Timer = -1000.0f;   // (it stays at it for the capture)
+				}
+				at = bed + glm::vec2(1.0f, 0.0f);
+				from = glm::vec2(1.9f, 1.7f);
+			}
+			if (!m_FixedCamera)
+			{
+				const glm::vec2 stand = at + from;
+				m_Yaw = std::atan2(from.x, from.y);
+				m_Pitch = std::atan2(GroundAt(at) + 0.9f - GroundAt(stand) - 1.7f, glm::length(from));
+				UpdateObstacles();
+				m_Player.SetPosition(m_World, stand.x, stand.y, m_Yaw);
+			}
+		}
 		else if (state.rfind("elder", 0) == 0)
 		{
 			// the old automatons (elders.json): elder_<id>, at its post; eldersit_<id>, as it was found; eldereyes_<id>, just mended; elderpart_<id>, what it lacks
@@ -2376,7 +2443,8 @@ private:
 			for (const auto& [res, n] : b.Cargo)
 			{
 				if (n <= 0) continue;
-				if (m_HasLook && (res == m_Content.Clay.Output || res == m_Content.Clay.Input))
+				if (m_HasLook && m_Game.IsCrop(res)) m_VisualCache->AddModel("real_harvest", 1.0f, 0, glm::scale(back, glm::vec3(0.4f)), m_Scene, 60.0f);
+				else if (m_HasLook && (res == m_Content.Clay.Output || res == m_Content.Clay.Input))
 					m_VisualCache->AddModel(res == m_Content.Clay.Output ? "real_tile_stack_0" : "real_clay_heap", 1.0f, 0, glm::scale(back, glm::vec3(res == m_Content.Clay.Output ? 0.7f : 0.5f)), m_Scene, 60.0f);
 				else if (res == m_Content.Hand.CutResource) AddElement("log_lying", glm::rotate(back, glm::half_pi<float>(), glm::vec3(0, 1, 0)));
 				else if (res == "stone") AddElement("stone_rock", glm::scale(back, glm::vec3(0.28f)));
@@ -2659,7 +2727,7 @@ private:
 		for (const DecorPiece& p : m_DecorWaiting) if (m_Game.Built(p.Needs)) AddDecor(p);
 		if (m_ArrivalClock >= 0.0f) m_VisualCache->AddModel("real_llaut_sail", 1.0f, 0, m_ArrivalBoat, m_Scene);
 		DrawLanterns();
-		if (m_HasLook) { DrawStoryProps(m_Scene, false); DrawElders(); DrawClay(); m_Ruins.Draw(*m_VisualCache, m_Scene, m_Time); m_Life.Draw(*m_VisualCache, m_Scene); }
+		if (m_HasLook) { DrawStoryProps(m_Scene, false); DrawElders(); DrawClay(); DrawJoinery(); m_Ruins.Draw(*m_VisualCache, m_Scene, m_Time); m_Life.Draw(*m_VisualCache, m_Scene); }
 
 		const Hands& hands = m_Content.Hand;
 		for (size_t ni = 0; ni < m_Game.Nodes.size(); ++ni)
@@ -3509,6 +3577,76 @@ private:
 			line((g.CanAfford(w->Cost) ? "[R] " : "") + m_Lang.Name("clayWork", w->Id, w->Id) + ": " + CostText(w->Cost) + "\n" + ClayGain(*w));
 	}
 
+	// ---- the carpenter's bench of the house (carpentry.json; Carpentry.cpp)
+	void DrawJoinery()
+	{
+		glm::vec2 at;
+		float yaw = 0.0f;
+		if (!m_HasLook || !m_Game.CarpentryOpen() || !m_Game.CarpenterBench(at, yaw)) return;
+		const CarpentryDef& d = m_Content.Carpentry;
+		const glm::mat4 bench = ElementMatrix(glm::vec3(at.x, GroundAt(at), at.y), yaw, 1.0f);
+		m_VisualCache->AddModel("real_joinery", 1.0f, 0, glm::translate(bench, glm::vec3(0.0f, d.Top, 0.0f)), m_Scene, 60.0f);
+		if (const FurnitureDesign* f = d.Find(m_Game.Carpentry.Piece); f && !f->Model.empty())
+		{
+			const float share = static_cast<float>(m_Game.Carpentry.Joined) / static_cast<float>(f->Joints);
+			const float knock = m_JoineryAge < 0.18f ? 0.012f * std::sin(m_JoineryAge * 70.0f) : 0.0f;
+			m_VisualCache->AddModel(f->Model + (share < 0.34f ? "_0" : share < 0.8f ? "_1" : ""), 1.0f, 0, glm::translate(bench, glm::vec3(0.0f, d.Top + std::fabs(knock), 0.0f)), m_Scene, 60.0f);
+		}
+		// what is kept at home stands beside the bench, one of each
+		float x = -0.75f;
+		for (const FurnitureDesign& f : d.Designs)
+		{
+			if (m_Game.Count(f.Id) > 0 && !f.Model.empty()) m_VisualCache->AddModel(f.Model, 1.0f, 0, glm::rotate(glm::translate(bench, glm::vec3(x, 0.06f, 3.82f)), glm::radians(4.0f), glm::vec3(0, 1, 0)), m_Scene, 60.0f);
+			x += 0.85f;
+		}
+	}
+
+	void UseJoinery()
+	{
+		Game& g = m_Game;
+		const CarpentryDef& d = m_Content.Carpentry;
+		const FurnitureDesign* f = g.DesignNow();
+		const CarveResult r = g.Carve();
+		if (r != CarveResult::None) m_JoineryAge = 0.0f;
+		switch (r)
+		{
+		case CarveResult::None: if (g.Carpentry.Piece.empty()) PlaySfx("tick", 0.4f); return;
+		case CarveResult::Started:
+			for (const auto& [res, n] : f->Cost) AddFloater("-" + Big(n) + " " + ResourceName(res, n), Rgba(230, 180, 120), false);
+			PlaySfx("hit_wood", 0.4f);
+			if (!g.Carpentry.Used) { g.Carpentry.Used = true; m_StoryLine = m_Lang.Text(d.Opened); m_StoryAge = -0.8f; }
+			return;
+		case CarveResult::Joint: PlaySfx("hit_wood", 0.45f); return;
+		case CarveResult::Good:
+			AddFloater(m_Lang.Text("A clean joint: x{0}", d.Good), Rgba(255, 206, 60), false);
+			PlaySfx("hit_wood", 0.7f);
+			return;
+		case CarveResult::Done:
+			AddFloater("+1 " + ResourceName(f->Id, 1), Rgba(160, 230, 170), true);
+			AddFloater(m_Lang.Text("{0} coins at the box", Big(g.UnitPrice(f->Id, g.Stats()))), Rgba(255, 220, 140), false);
+			PlaySfx("built", 0.5f);
+			SaveNow();
+			return;
+		}
+	}
+
+	void JoineryLabel(std::string& name, std::string& action, float& health) const
+	{
+		const Game& g = m_Game;
+		const FurnitureDesign* f = g.DesignNow();
+		name = m_Lang.Text("The carpenter's bench");
+		if (!f) return;
+		const std::string what = ResourceName(f->Id, 1), pays = m_Lang.Text("{0} coins at the box", Big(g.UnitPrice(f->Id, g.Stats())));
+		if (!g.Carpentry.Piece.empty())
+		{
+			name += " \xC2\xB7 " + what;
+			health = static_cast<float>(g.Carpentry.Joined) / static_cast<float>(f->Joints);
+			action = m_Lang.Text("[E] join, with the mark in the gold: x{0}", m_Content.Carpentry.Good);
+			return;
+		}
+		action = (g.CanAfford(f->Cost) ? m_Lang.Text("[E] begin: {0}", what) : what) + "\n" + CostText(f->Cost) + "\n" + pays + "\n" + m_Lang.Text("[R] another design");
+	}
+
 	void ElderLabel(const Target& t, std::string& name, std::string& action) const
 	{
 		const Game& g = m_Game;
@@ -3819,6 +3957,8 @@ private:
 				else if (const StoryProp* p = m_Story.FindProp(d.Prop); p && m_Game.GateOpen(d.After)) consider(Target::Kind::Elder, k, glm::vec3(StoryMatrix(*p) * glm::vec4(p->Eye, 1.0f)), 0.55f);
 				if (m_Game.PartLies(k)) consider(Target::Kind::ElderPart, k, glm::vec3(d.PartAt.x, GroundAt(d.PartAt) + d.PartLift + 0.1f, d.PartAt.y), 0.4f);
 			}
+		float benchYaw = 0.0f;
+		if (glm::vec2 bench; m_Game.CarpentryOpen() && m_Game.CarpenterBench(bench, benchYaw)) consider(Target::Kind::Joinery, 0, glm::vec3(bench.x, GroundAt(bench) + m_Content.Carpentry.Top, bench.y), 0.32f * m_Content.Carpentry.Width);
 		if (m_Game.ClayOpen()) consider(Target::Kind::Kiln, 0, glm::vec3(m_Content.Clay.KilnAt.x, GroundAt(m_Content.Clay.KilnAt) + 1.0f, m_Content.Clay.KilnAt.y), 1.15f);
 		if (glm::vec3 mouth; m_Game.MineOpen() && MineMouth(mouth)) consider(Target::Kind::MineGate, 0, mouth, 1.7f);
 		for (size_t i = 0; i < m_Game.Nodes.size(); ++i)
@@ -3849,6 +3989,7 @@ private:
 		{
 			const SiteInstance& s = m_Game.Sites[i];
 			if (!m_Game.SiteShown(static_cast<int>(i))) continue;   // the house's phases share a plot: only the one to build (or the last) is aimed at
+			if (m_Target.What == Target::Kind::Joinery) break;   // the bench under its shed stands inside the house's plot
 			consider(Target::Kind::Site, static_cast<int>(i), glm::vec3(s.At.x, GroundAt(s.At) + 0.8f, s.At.y), 0.5f * std::max(s.Def->Footprint.x, s.Def->Footprint.y));
 		}
 		for (size_t i = 0; i < m_Piles.size(); ++i)
@@ -4241,6 +4382,7 @@ private:
 		if (t.What == Target::Kind::Choice) { ChooseEnd(0); return; }
 		if (t.What == Target::Kind::Elder || t.What == Target::Kind::ElderPart) { UseElder(t); return; }
 		if (t.What == Target::Kind::Kiln) { UseKiln(); return; }
+		if (t.What == Target::Kind::Joinery) { UseJoinery(); return; }
 		if (t.What == Target::Kind::Lantern)
 		{
 			if (!g.LightLantern(t.Index)) return;
@@ -5325,6 +5467,7 @@ private:
 		}
 		if (t.What == Target::Kind::Elder || t.What == Target::Kind::ElderPart) { ElderLabel(t, name, action); return; }
 		if (t.What == Target::Kind::Kiln) { KilnLabel(name, action); return; }
+		if (t.What == Target::Kind::Joinery) { JoineryLabel(name, action, health); return; }
 		if (t.What == Target::Kind::Choice)
 		{
 			const StoryChoice& c = m_Story.Choice;
@@ -6280,7 +6423,7 @@ private:
 	}
 	static const char* TradeIcon(const std::string& kind)
 	{
-		return kind == "porter" ? "porter" : kind == "feller" ? "feller" : kind == "mason" ? "mason" : kind == "sawyer" ? "sawmill" : kind == "lamplighter" ? "lantern" : kind == "potter" ? "hearth" : "";
+		return kind == "porter" ? "porter" : kind == "feller" ? "feller" : kind == "mason" ? "mason" : kind == "sawyer" ? "sawmill" : kind == "lamplighter" ? "lantern" : kind == "potter" ? "hearth" : kind == "gardener" ? "sun" : "";
 	}
 	// "12 stones a minute · 36 coins a minute" (before it is measured: what its work alone would make)
 	std::string PaceText(const IncomeView::Trade& t) const
@@ -6471,6 +6614,16 @@ private:
 		}
 		else if (m_SwayMult > 1.01f && m_SawAge < 0.9f && m_Game.HeldTool().Role == "saw")
 			dl->AddText({ c.x + 24.0f * s, c.y - 8.0f * s }, Rgba(255, 226, 130), ("x" + m_Lang.Num(m_SwayMult, 2)).c_str());
+		if (m_Target.What == Target::Kind::Joinery && !m_Game.Carpentry.Piece.empty())
+		{
+			// the swing of the bench: the mark goes to and fro, gold in the middle is the moment for E
+			const CarpentryDef& d = m_Content.Carpentry;
+			const float wide = 170.0f * s, y0 = c.y + 30.0f * s, tall = 12.0f * s, x0 = c.x - 0.5f * wide, x = x0 + wide * m_Game.CarveMark();
+			const bool on = std::fabs(m_Game.CarveMark() - 0.5f) <= d.Window, rest = m_Game.Carpentry.Wait > 0.0f;
+			dl->AddRectFilled({ x0 - 3.0f * s, y0 - 3.0f * s }, { x0 + wide + 3.0f * s, y0 + tall + 3.0f * s }, Rgba(8, 26, 34, 190), 4.0f * s);
+			dl->AddRectFilled({ c.x - wide * d.Window, y0 }, { c.x + wide * d.Window, y0 + tall }, rest ? Rgba(150, 120, 60, 150) : on ? Rgba(255, 226, 130) : Holo::Amber, 2.0f * s);
+			dl->AddRectFilled({ x - 2.0f * s, y0 - 4.0f * s }, { x + 2.0f * s, y0 + tall + 4.0f * s }, rest ? Rgba(150, 190, 200, 160) : Rgba(240, 252, 255), 1.0f * s);
+		}
 		if (m_WeakAt.What == Target::Kind::None || m_WeakAt.What != m_Target.What || m_WeakAt.Index != m_Target.Index) return;
 		ImVec2 at;
 		if (!m_Holo.World(m_WeakAt.Point, at) || at.x < 0.0f || at.y < 0.0f || at.x > w || at.y > h) return;
@@ -6860,6 +7013,8 @@ private:
 		}
 		if (kind == m_Content.Clay.Bot)
 			return m_Lang.Text("Digs the clay of the vega, fires the kiln with prunings and sells the tiles: {0} clay a trip, {1} tiles a batch", g.PotterLoad(st), g.KilnMost());
+		if (kind == hand.Garden.Gardener)
+			return m_Lang.Text("Harvests the beds of the vega and sows them again with what you chose: {0} crops a trip to the box, and {1} of each kept at home for the kitchen", g.GardenerLoad(st), hand.Garden.GardenerKeep);
 		if (kind == m_Content.Hours.LanternBot)
 			return m_Lang.Text("Lights the {0} lanterns of the paths at dusk: with all of them the night pays +{1} % of the earnings",
 				g.LanternsOpen(), PctFine(m_Content.Hours.LanternShare * static_cast<float>(g.LanternsOpen())));
@@ -6985,7 +7140,7 @@ private:
 				std::string node;
 				for (const Perk& p : m_Content.Hand.Perks)
 					if (p.Effects.count(k.CapStat)) node = m_Lang.Name("perk", p.Id, p.Id);
-				status = k.Id == m_Content.Hours.LanternBot || k.Id == m_Content.Clay.Bot ? m_Lang.Text("Cap reached: one is enough") : k.Cap > 0 ? m_Lang.Text("Cap reached: one bench, one {0}", LowerFirst(m_Lang.Name("bot", k.Id, k.Id)))
+				status = k.Id == m_Content.Hours.LanternBot || k.Id == m_Content.Clay.Bot || k.Id == m_Content.Hand.Garden.Gardener ? m_Lang.Text("Cap reached: one is enough") : k.Cap > 0 ? m_Lang.Text("Cap reached: one bench, one {0}", LowerFirst(m_Lang.Name("bot", k.Id, k.Id)))
 					: node.empty() ? m_Lang.Text("Cap reached") : m_Lang.Text("Cap reached: {0} (in the tree) raises it", node);
 				colour = red;
 			}
@@ -8776,6 +8931,7 @@ private:
 	std::set<int> m_EldersHome;
 	bool m_ClayWasOpen = false;               // the kiln of the vega: told once it can be rebuilt, and when a firing ends
 	int m_ClayBurned = 0;
+	float m_JoineryAge = 9.0f;                // seconds since the last stroke at the carpenter's bench
 	int m_Mending = -1, m_OrdersAlone = 0;
 	int m_StagedTell = -1;                    // a capture's: listened to
 	int m_ElderStaged = -1;                   // a capture's: awake, or being mended, where it sat

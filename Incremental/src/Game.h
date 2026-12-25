@@ -542,7 +542,6 @@ namespace GB::Incremental
 		bool BedUsable(int bed) const;             // its zone open and the garden's gate there
 		BedState StateOf(int bed) const;
 		int StageOf(int bed) const;                // 0 sprout, 1 bush, 2 ripe (-1: empty)
-		float BedLeft(int bed) const;              // seconds to ripe (0: ripe or empty)
 		bool CanBuyBed(int bed) const;
 		bool BuyBed(int bed);
 		bool CanSow(int bed) const;
@@ -615,7 +614,23 @@ namespace GB::Incremental
 		float GrowSeconds(const Hands::Crop& crop) const;      // of a bed, with its pipes
 		int PotterLoad(const HandStats& s) const;
 		int TilesKept() const;                     // the tiles the next work asks for: the potter leaves them at home, and the box does not sell them
+
+		// The carpenter's bench (carpentry.json; Carpentry.cpp): a piece of furniture begun with its wood, then joined stroke by stroke.
+		float BedLeft(int bed) const;              // seconds to ripe (0: ripe or empty)
+		bool CarpentryOpen() const;
+		bool CarpenterBench(glm::vec2& at, float& yaw) const;   // where it stands (world), its yaw in degrees; false without its house
+		const FurnitureDesign* DesignNow() const;  // the piece on the bench, or the one E would begin
+		void CycleDesign();                        // the next one (not with a piece on the bench)
+		float CarveMark() const;                   // 0..1: where the mark is; 0.5 is the moment
+		CarveResult Carve();                       // begins the piece, or a stroke of it
+
+		int GardenerLoad(const HandStats& s) const;
 	private:
+		void TickCarpentry(float dt);
+		glm::vec2 BesideBed(int bed) const;        // where one stands to work it
+		int GardenerBed(const Bot& b) const;       // the bed that wants it, or -1
+		void DecideGardener(Bot& b);
+		void WorkGardener(Bot& b, float dt, const HandStats& s);
 		void TickClay(float dt);
 		int ClayNode() const;
 		int PotterJobNow() const;                  // -1: nothing
@@ -702,6 +717,8 @@ namespace GB::Incremental
 		// dishes cooked (the crops kept are in the stock under their ids)
 		EldersState Elders;                     // the old automatons mended (Elders.cpp; state to save)
 		ClayState Clay;                         // the kiln of the vega (Clay.cpp; state to save)
+		CarpentryState Carpentry;               // the furniture on the bench (Carpentry.cpp; state to save)
+		int BotHarvested = 0;                   // crops the gardener has picked
 		HoursState Hours;                       // the lanterns and the boat's order (Hours.cpp; state to save)
 		MineState Mine;                         // the mine (Mine.cpp; state to save: works, piles, the train's place and load, the counts)
 		std::vector<BedInstance> Beds;

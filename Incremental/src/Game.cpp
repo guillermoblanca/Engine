@@ -709,7 +709,7 @@ namespace GB::Incremental
 	bool Game::BotOpen(const std::string& kind) const
 	{
 		const Economy::BotKind* k = Data->Econ.FindBotKind(kind);
-		return k && GateOpen(k->After) && (kind != Data->Hours.LanternBot || !Hours.Lit.empty()) && (kind != Data->Clay.Bot || (Data->Clay.There && Clay.Built));
+		return k && GateOpen(k->After) && (kind != Data->Hours.LanternBot || !Hours.Lit.empty()) && (kind != Data->Clay.Bot || (Data->Clay.There && Clay.Built)) && (kind != Data->Hand.Garden.Gardener || (GardenOpen() && BedsOwned() > 0));
 	}
 
 	double Game::BotCost(const std::string& kind) const
@@ -839,6 +839,9 @@ namespace GB::Incremental
 
 	glm::vec2 Game::WaitSpot(const Bot& b, int self) const
 	{
+		// the gardener stays among its beds
+		if (b.Kind == Data->Hand.Garden.Gardener)
+			for (size_t i = 0; i < Beds.size(); ++i) if (BedUsable(static_cast<int>(i)) && Beds[i].Owned) return BesideBed(static_cast<int>(i));
 		// by the nearest built post of its trade (as the crow flies), a little behind its queue; else beside the station's queue
 		int best = 0;
 		float bestD = 1e9f;
@@ -856,6 +859,7 @@ namespace GB::Incremental
 		if (b.Kind == "sawyer") return BenchSite() >= 0;
 		if (b.Kind == Data->Hours.LanternBot) return LanternWork(static_cast<int>(&b - Bots.data()));
 		if (b.Kind == Data->Clay.Bot) return PotterJobNow() >= 0;
+		if (b.Kind == Data->Hand.Garden.Gardener) return GardenerBed(b) >= 0;
 		const bool porters = BotCount("porter") > 0;
 		for (const NodeInstance& n : Nodes)
 		{
@@ -1100,6 +1104,7 @@ namespace GB::Incremental
 			return;
 		}
 		if (b.Kind == Data->Clay.Bot) { DecidePotter(b); return; }
+		if (b.Kind == Data->Hand.Garden.Gardener) { DecideGardener(b); return; }
 		if (b.Kind == Data->Hours.LanternBot)
 		{
 			const int lantern = LanternFor(self);
@@ -1244,7 +1249,7 @@ namespace GB::Incremental
 				for (int k = 0; k < n; ++k) Sliding.push_back({ (c ? c->Seconds : 6.0f) + 0.3f * static_cast<float>(k), res, b.DropSite, true });
 				break;
 			}
-			case BotDrop::Box: SellAtBox(res, n, res == "stone" || res == Data->Clay.Output); break;
+			case BotDrop::Box: SellAtBox(res, n, res == "stone" || res == Data->Clay.Output || IsCrop(res)); break;
 			case BotDrop::Kiln:
 			{
 				// (what no longer fits goes to the clay kept at home)
@@ -1396,6 +1401,7 @@ namespace GB::Incremental
 					break;
 				}
 				if (b.Kind == Data->Clay.Bot) { WorkPotter(b, dt, s); break; }
+				if (b.Kind == Data->Hand.Garden.Gardener) { WorkGardener(b, dt, s); break; }
 				if (b.Kind == Data->Hours.LanternBot)
 				{
 					b.Timer += dt;
@@ -2021,6 +2027,7 @@ namespace GB::Incremental
 		TickHours(dt);
 		TickElders(dt);
 		TickClay(dt);
+		TickCarpentry(dt);
 		AdvanceSteps();
 		LyingIntegral += static_cast<double>(LyingLogs()) * static_cast<double>(dt);
 		const Hands& h = Data->Hand;

@@ -150,6 +150,7 @@
   {"box": [3.25, 3.0, 4.75, 5.3], "over": [4, 3], "height": [0.80, 0.06]}
  ],
  "soft": [
+  "real_chair", "real_chair_0", "real_chair_1", "real_tile_table", "real_tile_table_0", "real_tile_table_1", "real_chest", "real_chest_0", "real_chest_1", "real_joinery",
   "real_clay_heap", "real_tile_stack_0", "real_tile_stack_1", "real_tile_stack_2", "real_clay_pipes", "real_clay_wheel", "real_kiln_fire",
   "real_mastic", "real_mastic_big", "real_broom", "real_lavender", "real_drygrass", "real_ivy", "real_ferns", "real_wood_fern", "real_reeds", "real_canes", "real_crop", "real_sapling", "real_cabbages", "real_vines", "real_orange", "inc_pine_young", "real_mushrooms",
   "real_pebbles", "real_cones", "real_chips", "real_quarry_chips", "real_oranges", "real_soil", "real_tilled", "real_channel",
@@ -1093,7 +1094,8 @@
   "sawyer": "real_bot_sawyer_seated",
   "feller": "real_bot_feller_seated",
   "lamplighter": "real_bot_lamplighter_seated",
-  "potter": "real_bot_potter_seated"
+  "potter": "real_bot_potter_seated",
+  "gardener": "real_bot_gardener_seated"
  },
  "story": "story.json",
  "elders": true,

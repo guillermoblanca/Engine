@@ -1,0 +1,19 @@
+{
+  "_doc": "The carpenter's bench of the house (Carpentry.h): furniture for sale, made by hand. A branch of its own: no goal waits for it.",
+  "after": "house4",
+  "_bench": "where it is, from the house: metres to its right and in front of it, height of its top",
+  "bench": { "house": "house_f4", "x": 4.6, "z": -1.4, "top": 0.91, "width": 2.2 },
+  "_strokes": "the mark goes from one end to the other and back in `period` s; E with it within `window` of the middle joins `good` at once, anywhere else 1. rest: seconds between two strokes",
+  "strokes": { "period": 1.5, "window": 0.13, "good": 3, "rest": 0.45 },
+  "_order": "the most pieces of furniture the boat asks for at once",
+  "order": 4,
+  "_keep": "tiles the potter and the box leave at home once the bench is open, for the tables",
+  "keepTiles": 24,
+  "opened": "On the bench, a chair half made. A small one.",
+  "_designs": "joints: the strokes it takes; the price and the weight are economy.json's",
+  "designs": [
+    { "id": "chair", "joints": 9,  "cost": { "planed": 10 }, "model": "real_chair" },
+    { "id": "table", "joints": 12, "cost": { "planed": 14, "tile": 6 }, "model": "real_tile_table" },
+    { "id": "chest", "joints": 15, "cost": { "planed": 20, "native_copper": 4 }, "model": "real_chest" }
+  ]
+}
