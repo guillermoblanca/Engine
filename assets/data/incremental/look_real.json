@@ -150,7 +150,7 @@
   {"box": [3.25, 3.0, 4.75, 5.3], "over": [4, 3], "height": [0.80, 0.06]}
  ],
  "soft": [
-  "real_chair", "real_chair_0", "real_chair_1", "real_tile_table", "real_tile_table_0", "real_tile_table_1", "real_chest", "real_chest_0", "real_chest_1", "real_joinery",
+  "real_chair", "real_chair_0", "real_chair_1", "real_tile_table", "real_tile_table_0", "real_tile_table_1", "real_chest", "real_chest_0", "real_chest_1", "real_joinery", "real_zip_trolley", "real_zip_cable", "real_zip_fallen",
   "real_clay_heap", "real_tile_stack_0", "real_tile_stack_1", "real_tile_stack_2", "real_clay_pipes", "real_clay_wheel", "real_kiln_fire",
   "real_mastic", "real_mastic_big", "real_broom", "real_lavender", "real_drygrass", "real_ivy", "real_ferns", "real_wood_fern", "real_reeds", "real_canes", "real_crop", "real_sapling", "real_cabbages", "real_vines", "real_orange", "inc_pine_young", "real_mushrooms",
   "real_pebbles", "real_cones", "real_chips", "real_quarry_chips", "real_oranges", "real_soil", "real_tilled", "real_channel",
@@ -224,6 +224,9 @@
   "real_hut": [[0, 0, 3.6, 2.9, 2.4], [-1.35, 1.87, 0.6, 0, 0.75]],
   "real_kiln": [[0, 0, 2.3, 0, 2.5]],
   "real_kiln_ruin": [[0, 0, 2.3, 0, 1.5]],
+  "real_zip_tower": [[0, 0, 2.0, 2.0, 6.3], [0, -1.35, 0.6, 0.6, 3.6]],
+  "real_zip_mast": [[2.05, 0.9, 0.42, 0, 10.4], [-2.05, 0.9, 0.42, 0, 10.4], [2.05, -0.9, 0.42, 0, 10.4], [-2.05, -0.9, 0.42, 0, 10.4]],
+  "real_zip_end": [[0, 0, 1.6, 0.44, 3.8], [0.6, 0.45, 0.34, 1.1, 1.6], [-0.6, 0.45, 0.34, 1.1, 1.6], [0, 1.2, 0.2, 0, 0.5]],
   "real_kiln_small": [[0, 0, 1.66, 0, 1.8]],
   "real_clay_wheel_frame": [[0, 0, 1.0, 0.85, 1.7]],
   "real_hives": [[-0.85, 0.05, 0.55, 0, 0.9], [0, -0.08, 0.55, 0, 0.9], [0.82, 0.06, 0.55, 0, 0.9]],
@@ -410,6 +413,8 @@
   "real_cistern": [4.0, 3.0],
   "real_hut": [4.2, 4.6],
   "real_kiln": [3.2, 4.4],
+  "real_zip_tower": [1.5, 1.5],
+  "real_zip_end": [1.0, 1.1],
   "real_kiln_small": [2.2, 2.6],
   "real_clay_wheel_frame": [4.4, 1.4],
   "real_clay_pipes": [0.6, 14.4],

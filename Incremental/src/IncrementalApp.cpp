@@ -153,7 +153,7 @@ namespace
 	// What the crosshair is on.
 	struct Target
 	{
-		enum class Kind { None, Node, Site, Pile, Static, Hito, Furniture, Bed, Choice, Lantern, Order, Elder, ElderPart, Kiln, Joinery, MineGate, Vein, Wagon, Heap, Tip, Lamp, Points, Bell } What = Kind::None;   // Furniture: Index into hands.json house furniture; Bed: into Game::Beds; Lantern: into HoursDef::Lanterns; Elder, ElderPart: into EldersDef::List; Lamp: the stretch it would light; Vein, Heap: into mine.json veins, stops
+		enum class Kind { None, Node, Site, Pile, Static, Hito, Furniture, Bed, Choice, Lantern, Order, Elder, ElderPart, Kiln, Zip, Joinery, MineGate, Vein, Wagon, Heap, Tip, Lamp, Points, Bell } What = Kind::None;   // Furniture: Index into hands.json house furniture; Bed: into Game::Beds; Lantern: into HoursDef::Lanterns; Elder, ElderPart: into EldersDef::List; Lamp: the stretch it would light; Vein, Heap: into mine.json veins, stops
 		int Index = -1;
 		glm::vec3 Point{ 0.0f };   // where a strike lands (the chips)
 		glm::vec3 Centre{ 0.0f };  // of the thing, and its size: the HUD's marks round it
@@ -592,7 +592,8 @@ protected:
 		if (!InMine())
 		{
 			UpdateObstacles();
-			m_Player.Step(in, m_World, dt);
+			if (m_Ride.On()) UpdateRide(dt);
+			else m_Player.Step(in, m_World, dt);
 		}
 
 		const int sitesBuilt = BuiltCount();
@@ -601,6 +602,7 @@ protected:
 		UpdateStory(dt);
 		UpdateElders(dt);
 		UpdateClay(dt);
+		UpdateZip();
 		m_JoineryAge = std::min(9.0f, m_JoineryAge + dt);
 		UpdateHudData(dt);
 		AnnounceOrder();
@@ -617,7 +619,7 @@ protected:
 		{
 			UpdatePlacing(input);
 		}
-		else if (!m_Panel && !m_FixedCamera && m_Solo.empty())
+		else if (!m_Panel && !m_FixedCamera && m_Solo.empty() && !m_Ride.On())
 		{
 			if (m_Mending < 0) UpdateStrikes(input, dt);
 			UpdateSlots(input);
@@ -918,6 +920,8 @@ private:
 	{
 		if (!m_HasLook) return;
 		for (const DecorPiece& p : m_Look.Pieces)
+			if (const auto it = m_Look.Clears.find(p.Model); it != m_Look.Clears.end()) ground.Clear(p.At, it->second * p.Scale, p.Yaw);
+		for (const DecorPiece& p : ZipPieces())
 			if (const auto it = m_Look.Clears.find(p.Model); it != m_Look.Clears.end()) ground.Clear(p.At, it->second * p.Scale, p.Yaw);
 		for (const DecorPiece& p : ClayPieces(true))
 			if (const auto it = m_Look.Clears.find(p.Model); it != m_Look.Clears.end()) ground.Clear(p.At, it->second * p.Scale, p.Yaw);
@@ -1369,6 +1373,11 @@ private:
 		for (PassPiece& piece : m_PassPieces)
 			if (piece.Step >= 0 && piece.Hito >= 0) piece.Steps = stepCount[m_Game.Hitos[static_cast<size_t>(piece.Hito)].Def->Id];
 		if (m_Solo.empty()) m_FlumeRun = BuildFlumeRun(m_Content, [&](float x, float z) { return GroundAt({ x, z }); });
+		if (m_Solo.empty())
+		{
+			m_FlumeWay = FlumeRideLine(m_FlumeRun);
+			m_ZipWay = m_HasLook ? ZipRideLine(m_Content.Rides, [&](float x, float z) { return GroundAt({ x, z }); }) : RideLine{};
+		}
 		if (!m_Solo.empty()) m_Game.Data = &m_Content;   // (an element alone: no loop is started, but its rules are read)
 		if (m_Solo.empty()) m_Placements = placements;   // what the player bumps into follows them (UpdateObstacles)
 		BuildDecor(placements);
@@ -1378,6 +1387,7 @@ private:
 			if (m_HasLook) AddDecorSolids(m_Look, m_DecorSolid, [](const std::string&) { return true; }, solids);
 			if (m_HasLook) AddDecorSolids(m_Look, ElderSolids(true), [](const std::string&) { return true; }, solids);
 			if (m_HasLook) AddDecorSolids(m_Look, ClayPieces(true), [](const std::string&) { return true; }, solids);
+			if (m_HasLook) AddDecorSolids(m_Look, ZipPieces(), [](const std::string&) { return true; }, solids);
 			AddScenerySolids(m_Content, placements, m_Colliders, [this](float x, float z) { return GroundAt({ x, z }); }, solids);
 			m_Game.Nav->SetSolids(solids);
 		}
@@ -1510,6 +1520,46 @@ private:
 				const glm::vec2 stand = at + from;
 				m_Yaw = std::atan2(from.x, from.y);
 				m_Pitch = std::atan2(GroundAt(at) + (state == "clay_pit" ? 0.2f : 1.0f) - GroundAt(stand) - 1.7f, glm::length(from));
+				UpdateObstacles();
+				m_Player.SetPosition(m_World, stand.x, stand.y, m_Yaw);
+			}
+		}
+		else if (state.rfind("zip", 0) == 0 || state.rfind("ride", 0) == 0)
+		{
+			// the ways down (rides.json): zip_old, the tower before its cable is bought; zip, with it; zip_go:<share>, ride:<share>, on the zip line or on a log
+			// in the flume, that share of the way done (0 .. 1)
+			for (SiteInstance& st : g.Sites)
+			{
+				st.Built = true;
+				st.Delivered = st.Target->Amount;
+				for (const auto& [res, n] : st.Target->Materials) st.Given[res] = n;
+				if (st.Target->Id == "house4") break;
+			}
+			for (HitoInstance& h : g.Hitos) if (h.Def->Id == "hito1") { h.Paid = h.Open = true; g.HitosOpened = 1; }
+			for (const char* tool : { "axe", "hand_saw", "pick" }) g.Owned.insert(tool);
+			g.ToolId = "hands";
+			g.StepsDone = 24;
+			g.Stock["coin"] = 520000;
+			g.Stock["iron_ore"] = 46;
+			g.ZipBuilt = state != "zip_old";
+			const size_t cut = state.find(':');
+			if (cut != std::string::npos)
+			{
+				const bool zip = state[0] == 'z';
+				g.Carried[zip ? "iron_ore" : "stone"] = 6;
+				if (!zip) g.Floating = { 2.0f, 5.0f };
+				StartRide(zip ? Ride::Kind::Zip : Ride::Kind::Flume);
+				const float share = std::clamp(static_cast<float>(std::atof(state.c_str() + cut + 1)), 0.0f, 0.99f);
+				for (int k = 0; k < 4000 && m_Ride.On() && m_Ride.Now != Ride::Phase::Leave && (m_Ride.Now == Ride::Phase::Board || m_Ride.Share() < share); ++k) m_Ride.Step(0.01f);
+				m_Yaw = m_Ride.Yaw();
+				m_Pitch = zip ? 0.02f : -0.22f;
+				m_RideStaged = true;
+			}
+			else if (!m_FixedCamera)
+			{
+				const glm::vec2 at = m_Content.Rides.Posts.front().At, stand = at + glm::vec2(1.4f, -3.4f), look = at - stand;
+				m_Yaw = std::atan2(-look.x, -look.y);
+				m_Pitch = 0.12f;
 				UpdateObstacles();
 				m_Player.SetPosition(m_World, stand.x, stand.y, m_Yaw);
 			}
@@ -2727,7 +2777,7 @@ private:
 		for (const DecorPiece& p : m_DecorWaiting) if (m_Game.Built(p.Needs)) AddDecor(p);
 		if (m_ArrivalClock >= 0.0f) m_VisualCache->AddModel("real_llaut_sail", 1.0f, 0, m_ArrivalBoat, m_Scene);
 		DrawLanterns();
-		if (m_HasLook) { DrawStoryProps(m_Scene, false); DrawElders(); DrawClay(); DrawJoinery(); m_Ruins.Draw(*m_VisualCache, m_Scene, m_Time); m_Life.Draw(*m_VisualCache, m_Scene); }
+		if (m_HasLook) { DrawStoryProps(m_Scene, false); DrawElders(); DrawClay(); DrawZip(); DrawJoinery(); m_Ruins.Draw(*m_VisualCache, m_Scene, m_Time); m_Life.Draw(*m_VisualCache, m_Scene); }
 
 		const Hands& hands = m_Content.Hand;
 		for (size_t ni = 0; ni < m_Game.Nodes.size(); ++ni)
@@ -2923,6 +2973,7 @@ private:
 	// The hand in first person (instrucciones 6: a rigid piece animated by curves): the fist, or the tool in it, swinging with each strike.
 	void AddHand()
 	{
+		if (m_Ride.On()) { AddRide(); return; }
 		const glm::vec3 f = ViewDirection();   // (the hand rides the camera's shake)
 		const glm::vec3 r = glm::normalize(glm::cross(f, glm::vec3(0, 1, 0)));
 		const glm::vec3 u = glm::cross(r, f);
@@ -3064,6 +3115,7 @@ private:
 			if (m_HasLook) AddDecorSolids(m_Look, m_DecorSolid, [this](const std::string& goal) { return m_Game.Built(goal); }, m_World.Solids);
 			if (m_HasLook) AddDecorSolids(m_Look, ElderSolids(false), [](const std::string&) { return true; }, m_World.Solids);
 			if (m_HasLook) AddDecorSolids(m_Look, ClayPieces(false), [](const std::string&) { return true; }, m_World.Solids);
+			if (m_HasLook) AddDecorSolids(m_Look, ZipPieces(), [](const std::string&) { return true; }, m_World.Solids);
 			m_YardSolid = -1;
 			if (m_YardLine.Length() > 0.0f) { m_YardSolid = static_cast<int>(m_World.Solids.size()); m_World.Solids.push_back(YardSolid()); }
 			return;
@@ -3420,6 +3472,172 @@ private:
 		for (const ClayWork& w : d.Works)
 			if (all || m_Game.Clay.Works.count(w.Id)) for (const ClayPiece& c : w.Pieces) add(c.Model, c.At, c.Yaw, c.Scale, c.Lift);
 		return list;
+	}
+
+	// ---- the ways down (rides.json; Rides.h): the zip line's posts, cable and trolley, and who rides it or a log in the flume
+	std::vector<DecorPiece> ZipPieces() const
+	{
+		std::vector<DecorPiece> list;
+		const RidesDef& d = m_Content.Rides;
+		if (!d.There) return list;
+		for (size_t i = 0; i < d.Posts.size(); ++i)
+		{
+			DecorPiece p;
+			p.Model = d.Posts[i].Model;
+			p.At = d.Posts[i].At;
+			p.Yaw = PostYaw(d, i);
+			p.Height = GroundAt(p.At);
+			p.Hand = true;
+			list.push_back(p);
+		}
+		return list;
+	}
+
+	// A thing on a line: at `s` metres of it, its +z down the line.
+	static glm::mat4 OnLine(const RideLine& line, float s)
+	{
+		const glm::vec3 at = line.At(s), d = line.Dir(s);
+		const glm::mat4 m = glm::rotate(glm::translate(glm::mat4(1.0f), at), std::atan2(d.x, d.z), glm::vec3(0, 1, 0));
+		return glm::rotate(m, -std::asin(std::clamp(d.y, -1.0f, 1.0f)), glm::vec3(1, 0, 0));
+	}
+
+	void DrawZip()
+	{
+		if (!m_Content.Rides.There || m_ZipWay.Points.size() < 2) return;
+		const std::vector<DecorPiece> posts = ZipPieces();
+		for (const DecorPiece& p : posts) m_VisualCache->AddModel(p.Model, 1.0f, 0, ElementMatrix(glm::vec3(p.At.x, p.Height, p.At.y), p.Yaw, 1.0f), m_Scene, 220.0f);
+		if (!m_Game.ZipBuilt)
+		{
+			const DecorPiece& p = posts.front();
+			m_VisualCache->AddModel("real_zip_fallen", 1.0f, 0, ElementMatrix(glm::vec3(p.At.x, p.Height, p.At.y), p.Yaw, 1.0f), m_Scene, 60.0f);
+			return;
+		}
+		for (size_t i = 1; i < m_ZipWay.Points.size(); ++i)
+		{
+			const glm::vec3 a = m_ZipWay.Points[i - 1], d = m_ZipWay.Points[i] - a;
+			glm::mat4 m = glm::rotate(glm::translate(glm::mat4(1.0f), a), std::atan2(d.x, d.z), glm::vec3(0, 1, 0));
+			m = glm::rotate(m, -std::atan2(d.y, glm::length(glm::vec2(d.x, d.z))), glm::vec3(1, 0, 0));
+			m_VisualCache->AddModel("real_zip_cable", 1.0f, 0, glm::scale(m, glm::vec3(1.0f, 1.0f, glm::length(d) * 1.01f)), m_Scene, 120.0f);
+		}
+		if (m_Ride.What != Ride::Kind::Zip) m_VisualCache->AddModel("real_zip_trolley", 1.0f, 0, OnLine(m_ZipWay, m_Content.Rides.Zip.From + m_Content.Rides.Zip.Ahead), m_Scene, 60.0f);
+	}
+
+	// What the rider sees of the ride: both hands on the trolley's bar, or the log under them.
+	void AddRide()
+	{
+		const RideDef& d = m_Ride.What == Ride::Kind::Zip ? m_Content.Rides.Zip : m_Content.Rides.Flume;
+		if (m_Ride.What == Ride::Kind::Flume)
+		{
+			const glm::mat4 log = glm::translate(OnLine(m_FlumeWay, m_Ride.S()), glm::vec3(0.0f, 0.22f + m_RideShake, 1.0f));
+			AddElement("log_lying", log);
+			return;
+		}
+		if (m_Ride.Now == Ride::Phase::Leave) { m_VisualCache->AddModel("real_zip_trolley", 1.0f, 0, OnLine(m_ZipWay, m_Ride.S() + d.Ahead), *m_Draw); return; }
+		const glm::mat4 trolley = OnLine(m_ZipWay, m_Ride.S() + d.Ahead);
+		m_VisualCache->AddModel("real_zip_trolley", 1.0f, 0, trolley, *m_Draw);
+		if (m_Ride.Now != Ride::Phase::Go) return;
+		for (const float x : { -0.2f, 0.2f })
+		{
+			glm::mat4 hand = glm::translate(trolley, glm::vec3(x, -0.45f, 0.0f));
+			hand = glm::rotate(hand, kPi, glm::vec3(0, 1, 0));   // (the fist is made for a hand that looks to -z)
+			m_VisualCache->AddModel("inc_hand", 1.0f, 0, glm::scale(hand, glm::vec3(x > 0.0f ? -0.8f : 0.8f, 0.8f, 0.8f)), *m_Draw);
+		}
+	}
+
+	void StartRide(Ride::Kind kind)
+	{
+		const bool zip = kind == Ride::Kind::Zip;
+		const RideLine& line = zip ? m_ZipWay : m_FlumeWay;
+		const RideDef& d = zip ? m_Content.Rides.Zip : m_Content.Rides.Flume;
+		if (m_Ride.On() || line.Points.size() < 2) return;
+		m_Ride.Begin(kind, d, line, m_Player.GetPosition(), GroundAt(d.Land));
+		m_RideTurn = 100.0f;
+		m_RideShake = 0.0f;
+		m_RideClock = 0.0f;
+		m_Charge = -1.0f;
+		m_SwingTime = 1e9f;
+		PlaySound("step_wood", zip ? 0.8f : 0.6f, 0.7f);
+	}
+
+	void StopRide()
+	{
+		m_Ride.Cancel();
+		m_RideShake = 0.0f;
+		if (m_Audio && m_RideVoice != 0) m_Audio->Mixer().Stop(m_RideVoice, 0.35f);
+		m_RideVoice = 0;
+	}
+
+	// Down the line instead of on foot: the player goes with it, the view turns as it turns, the load stays in the arms.
+	void UpdateRide(float dt)
+	{
+		const Ride::Phase before = m_Ride.Now;
+		const bool zip = m_Ride.What == Ride::Kind::Zip, on = m_Ride.Step(std::min(dt, 0.25f));
+		const glm::vec3 feet = m_Ride.Feet();
+		if (!on)
+		{
+			StopRide();
+			m_Player.SetPosition(m_World, feet.x, feet.z, m_Yaw);
+			PlaySound(zip ? "step_stone" : "step_wood", 0.7f, 0.9f);
+			m_Trauma = std::min(1.0f, m_Trauma + 0.15f);
+			return;
+		}
+		const float yaw = m_Ride.Yaw();
+		if (m_Ride.Now == Ride::Phase::Board) m_Yaw += std::remainder(yaw - m_Yaw, 2.0f * kPi) * std::min(1.0f, 4.0f * dt);   // (turned to where it goes)
+		else if (m_RideTurn < 10.0f) m_Yaw += std::remainder(yaw - m_RideTurn, 2.0f * kPi);
+		m_RideTurn = yaw;
+		m_RideWorld.GroundHeight = [y = feet.y](float, float) { return y; };
+		m_Player.SetPosition(m_RideWorld, feet.x, feet.z, m_Yaw);
+		const float pace = m_Ride.Now == Ride::Phase::Board ? 0.0f : m_Ride.V / 10.0f;
+		m_RideShake = zip ? 0.012f * pace * std::sin(m_Time * 31.0f) : 0.045f * pace * std::sin(m_Time * 9.0f) + 0.012f * pace * std::sin(m_Time * 23.0f);
+		if (!zip && m_Ride.Now == Ride::Phase::Go) m_Game.PushFloating(m_Ride.Share(), 2.4f / std::max(m_FlumeWay.Length(), 1.0f));
+		if (m_Ride.Now == Ride::Phase::Go && before == Ride::Phase::Board && m_Audio && m_Audio->HasDevice())
+		{
+			GB::PlayParams rush;
+			rush.BusId = GB::Bus::Ambient;
+			rush.Loop = true;
+			rush.Volume = zip ? 0.5f : 0.4f;
+			rush.Pitch = zip ? 1.5f : 1.15f;
+			rush.FadeIn = 0.8f;
+			m_RideVoice = m_Audio->Play(zip ? "wind" : "river", rush);
+		}
+		if (m_Ride.Now == Ride::Phase::Go && (m_RideClock -= dt) <= 0.0f)
+		{
+			// the wheels on the cable; the log against the boards
+			m_RideClock = zip ? 0.28f : 0.55f;
+			if (zip) PlaySfx("squeal", 0.03f + 0.05f * pace, 0.05f);
+			else PlaySound("step_wood", 0.55f + 0.2f * pace, 0.35f);
+		}
+	}
+
+	// E at the tower's foot: its cable, once; then down.
+	void UseZip()
+	{
+		Game& g = m_Game;
+		const RidesDef& d = m_Content.Rides;
+		if (g.ZipBuilt) { StartRide(Ride::Kind::Zip); return; }
+		if (!g.BuyZip()) { PlaySfx("tick", 0.4f); return; }
+		for (const auto& [res, n] : d.Cost) AddFloater("-" + Big(n) + " " + ResourceName(res, n), Rgba(230, 180, 120), false);
+		AddFloater(m_Lang.Text("The zip line has its cable again"), Rgba(255, 220, 140), true);
+		PlaySfx("built", 0.7f);
+		m_StoryLine = m_Lang.Text(d.Opened);
+		m_StoryAge = -1.5f;
+		OnBought();
+		SaveNow();
+	}
+
+	void ZipLabel(std::string& name, std::string& action) const
+	{
+		const RidesDef& d = m_Content.Rides;
+		name = m_Lang.Text(m_Game.ZipBuilt ? "The zip line to the cove" : "An old zip line without its cable");
+		if (m_Game.ZipBuilt) { action = m_Lang.Text("[E] down to the sale box, with all you carry"); return; }
+		action = (m_Game.CanAfford(d.Cost) ? m_Lang.Text("[E] put the cable up: {0}", CostText(d.Cost)) : m_Lang.Text("To put the cable up: {0}", CostText(d.Cost))) + "\n" + m_Lang.Text("Bought once: from the mine to the sale box, with all you carry");
+	}
+
+	void UpdateZip()
+	{
+		const bool open = m_Game.ZipOpen();
+		if (open && !m_ZipWasOpen && !m_Game.ZipBuilt) AddFloater(m_Lang.Text("In the mine's yard there is an old zip line down to the cove: it only lacks its cable"), Rgba(255, 220, 140), true);
+		m_ZipWasOpen = open;
 	}
 
 	float Flame() const { return 0.86f + 0.09f * std::sin(m_Time * 11.3f) + 0.07f * std::sin(m_Time * 17.9f + 1.3f); }
@@ -3906,7 +4124,7 @@ private:
 
 	glm::vec3 EyePosition() const
 	{
-		return m_FixedCamera ? m_FixedPos : m_Title ? m_TitleEye : m_ArrivalClock >= 0.0f ? m_ArrivalEye : m_Player.GetPosition() + glm::vec3(0.0f, kEyeHeight - (m_Game.Mine.Train.Aboard ? 0.2f : 0.0f), 0.0f);
+		return m_FixedCamera ? m_FixedPos : m_Title ? m_TitleEye : m_ArrivalClock >= 0.0f ? m_ArrivalEye : m_Player.GetPosition() + glm::vec3(0.0f, (m_Ride.On() ? m_Ride.EyeHeight(kEyeHeight) + m_RideShake : kEyeHeight - (m_Game.Mine.Train.Aboard ? 0.2f : 0.0f)), 0.0f);
 	}
 
 	GB::Camera BuildCamera() const
@@ -3946,6 +4164,7 @@ private:
 			best = along;
 			m_Target = { kind, index, eye + dir * std::max(0.2f, along - radius * 0.5f), centre, radius };
 		};
+		if (m_Ride.On()) return;   // (the hands are busy)
 		if (InMine()) { LookAtMine(consider); return; }
 		if (const StoryProp* p = m_HasLook ? m_Story.FindProp(m_Story.Choice.At) : nullptr) consider(Target::Kind::Choice, 0, glm::vec3(StoryMatrix(*p) * glm::vec4(p->Eye, 1.0f)), 0.9f);
 		if (m_HasLook && m_Content.Elders.There)
@@ -3959,6 +4178,11 @@ private:
 			}
 		float benchYaw = 0.0f;
 		if (glm::vec2 bench; m_Game.CarpentryOpen() && m_Game.CarpenterBench(bench, benchYaw)) consider(Target::Kind::Joinery, 0, glm::vec3(bench.x, GroundAt(bench) + m_Content.Carpentry.Top, bench.y), 0.32f * m_Content.Carpentry.Width);
+		if (m_HasLook && m_Game.ZipOpen())
+		{
+			const RidesDef::Post& foot = m_Content.Rides.Posts.front();
+			consider(Target::Kind::Zip, 0, glm::vec3(foot.At.x, GroundAt(foot.At) + 1.4f, foot.At.y), 1.2f);
+		}
 		if (m_Game.ClayOpen()) consider(Target::Kind::Kiln, 0, glm::vec3(m_Content.Clay.KilnAt.x, GroundAt(m_Content.Clay.KilnAt) + 1.0f, m_Content.Clay.KilnAt.y), 1.15f);
 		if (glm::vec3 mouth; m_Game.MineOpen() && MineMouth(mouth)) consider(Target::Kind::MineGate, 0, mouth, 1.7f);
 		for (size_t i = 0; i < m_Game.Nodes.size(); ++i)
@@ -4269,7 +4493,7 @@ private:
 	void DoSkill(const std::string& id)
 	{
 		Game& g = m_Game;
-		if (!g.SkillOpen(id) || g.Mine.Train.Aboard) return;
+		if (!g.SkillOpen(id) || g.Mine.Train.Aboard || m_Ride.On()) return;
 		if (g.SkillWait(id) > 0.0f) { PlaySfx("tick", 0.3f); return; }
 		const std::string name = m_Lang.Name("skill", id, id);
 		if (id == "sweep")
@@ -4382,6 +4606,7 @@ private:
 		if (t.What == Target::Kind::Choice) { ChooseEnd(0); return; }
 		if (t.What == Target::Kind::Elder || t.What == Target::Kind::ElderPart) { UseElder(t); return; }
 		if (t.What == Target::Kind::Kiln) { UseKiln(); return; }
+		if (t.What == Target::Kind::Zip) { UseZip(); return; }
 		if (t.What == Target::Kind::Joinery) { UseJoinery(); return; }
 		if (t.What == Target::Kind::Lantern)
 		{
@@ -4425,6 +4650,7 @@ private:
 				PlaySound("step_wood", 0.5f, 0.8f);
 				return;
 			}
+			if (g.CanRideFlume() && g.Sites[static_cast<size_t>(t.Index)].Def->Id == m_Content.Hand.Flume.Element) { StartRide(Ride::Kind::Flume); return; }
 			if (const Hands::ChuteDef* cd = g.ChuteOf(t.Index); cd && !cd->Logs())
 			{
 				// T2, T3: what went in, and what it will make at the box
@@ -5111,6 +5337,7 @@ private:
 		for (const Economy::BotKind& k : m_Content.Econ.BotKinds)
 			if (k.After == goal.Id) list += (list.empty() ? "" : ", ") + m_Lang.Name("bot", k.Id, k.Id);
 		if (m_Content.Clay.There && m_Content.Clay.After == goal.Id) list += (list.empty() ? "" : ", ") + m_Lang.Text("the old kiln of the vega");
+		if (m_Content.Rides.There && m_Content.Rides.After == goal.Id) list += (list.empty() ? "" : ", ") + m_Lang.Text("the zip line of the mine");
 		if (const auto it = goal.Provides.find("battery"); it != goal.Provides.end())
 			list += (list.empty() ? "" : ", ") + m_Lang.Text("batteries of {0} s", m_Lang.Num(it->second, 0));
 		if (const auto it = goal.Provides.find("chargerSlots"); it != goal.Provides.end())
@@ -5294,7 +5521,8 @@ private:
 			{
 				// the flume's mouth: what dropping the logs does, and that without the water saw they wait on its pile
 				const bool saw = g.Built(fl.To);
-				action = g.CarriedLogs > 0 ? m_Lang.Text("[E] drop the logs in the flume") : saw ? m_Lang.Text("Logs dropped here float down to the water saw") : "";
+				action = g.CarriedLogs > 0 ? m_Lang.Text("[E] drop the logs in the flume") : m_Lang.Text("[E] ride a log down to the sawmill");
+				if (g.CarriedLogs == 0 && saw) action += "\n" + m_Lang.Text("Logs dropped here float down to the water saw");
 				if (!saw) action += (action.empty() ? "" : "   ") + m_Lang.Text("Without the water saw the logs stay on its pile");
 				if (!g.Floating.empty()) name += " - " + m_Lang.Text("{0} floating", g.Floating.size());
 				return;
@@ -5467,6 +5695,7 @@ private:
 		}
 		if (t.What == Target::Kind::Elder || t.What == Target::Kind::ElderPart) { ElderLabel(t, name, action); return; }
 		if (t.What == Target::Kind::Kiln) { KilnLabel(name, action); return; }
+		if (t.What == Target::Kind::Zip) { ZipLabel(name, action); return; }
 		if (t.What == Target::Kind::Joinery) { JoineryLabel(name, action, health); return; }
 		if (t.What == Target::Kind::Choice)
 		{
@@ -7469,6 +7698,9 @@ private:
 		m_Mending = -1;
 		m_OrdersAlone = m_Game.Elders.Filled;
 		m_ClayWasOpen = m_Game.ClayOpen();
+		m_ZipWasOpen = m_Game.ZipOpen();
+		if (!m_RideStaged) StopRide();
+		m_RideStaged = false;
 		m_ClayBurned = m_Game.Clay.Burning;
 		for (size_t i = 0; i < m_Content.Elders.List.size(); ++i) if (m_Game.ElderAwake(static_cast<int>(i))) m_EldersHome.insert(static_cast<int>(i));
 		if (m_ElderStaged >= 0) { m_EldersHome.erase(m_ElderStaged); if (m_StagedMending) { m_Mending = m_ElderStaged; m_MendClock = 1.4f; } m_ElderStaged = -1; }
@@ -7502,6 +7734,11 @@ private:
 		SaveFile f;
 		f.SavedAt = WallClockNow();
 		f.Player = { true, m_Player.GetPosition(), m_Yaw, m_Pitch };
+		if (m_Ride.On())   // (on the way: found at its end)
+		{
+			const glm::vec2 land = (m_Ride.What == Ride::Kind::Zip ? m_Content.Rides.Zip : m_Content.Rides.Flume).Land;
+			f.Player.Position = { land.x, GroundAt(land), land.y };
+		}
 		f.Income = m_Income;
 		if (m_Seen.Count() > 0) f.Map = m_Seen.Text();
 		f.Unknown = m_SaveUnknown;
@@ -8929,6 +9166,12 @@ private:
 	std::string m_StoryLine;
 	// the old automatons (Elders.cpp): those at their posts, the one being mended, the next thing each one tells, how their heads are turned
 	std::set<int> m_EldersHome;
+	Ride m_Ride;                              // down the flume or the zip line (Rides.h)
+	RideLine m_FlumeWay, m_ZipWay;
+	GB::CharacterWorld m_RideWorld;           // its ground is the ride's feet
+	float m_RideTurn = 100.0f, m_RideShake = 0.0f, m_RideClock = 0.0f;   // its heading at the last frame (100: none), the eyes' tremble, the sounds' pace
+	GB::VoiceId m_RideVoice = 0;
+	bool m_ZipWasOpen = false, m_RideStaged = false;
 	bool m_ClayWasOpen = false;               // the kiln of the vega: told once it can be rebuilt, and when a firing ends
 	int m_ClayBurned = 0;
 	float m_JoineryAge = 9.0f;                // seconds since the last stroke at the carpenter's bench

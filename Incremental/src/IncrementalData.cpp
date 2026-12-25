@@ -799,6 +799,12 @@ namespace GB::Incremental
 				for (const ClayWork& w : Clay.Works) if (!known(w.Cost, "")) return "clay.json: " + w.Id + " costs nothing";
 			}
 		}
+		if (std::string e = Rides.Load(dir); !e.empty()) return e;
+		if (!Rides.Posts.empty())
+		{
+			if (!Econ.FindGoal(Rides.After)) return "rides.json: the zip line waits for no known goal";
+			for (const auto& [res, n] : Rides.Cost) if (n <= 0) return "rides.json: the zip line costs nothing of " + res;
+		}
 		if (std::string e = Carpentry.Load(dir); !e.empty()) return e;
 		if (!Carpentry.Designs.empty())
 		{

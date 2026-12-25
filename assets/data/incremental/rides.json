@@ -1,0 +1,16 @@
+{
+  "_doc": "The two ways down (Rides.h): quick, only downhill, with whatever one carries. The flume's: astride a log down its trough, there with the flume and free. The zip line: from the mine's yard to the cove, its posts standing since before and its cable bought once, after `after`. Nothing waits for them and no earlier price changes. posts: plan x, y, `height` of the cable over their ground, and their model (its front looks down the line). sag: how far the cable hangs, as a share of each stretch. hang: metres from the line down to the rider's feet (negative: over it). eye: the eyes over the feet. ahead: the trolley goes that far before the eyes. start, speed, gather: metres a second when it leaves, the most, and how fast it gathers it; brake: how fast it slows for the end. board, leave: seconds to get on and off. from, short: metres of the line left out at its start and its end. land: plan x, y where one is left, on foot",
+  "flume": { "hang": -0.35, "eye": 1.0, "ahead": 0, "start": 2.5, "speed": 8.5, "gather": 2.4, "brake": 6, "board": 0.7, "leave": 0.8, "from": 0.8, "short": 4, "land": { "x": -23, "y": 77 } },
+  "zip": {
+    "after": "house4",
+    "cost": { "coin": 400000, "iron_ore": 40 },
+    "posts": [
+      { "x": 38, "y": 108, "height": 6, "model": "real_zip_tower" },
+      { "x": 25, "y": 54, "height": 10, "model": "real_zip_mast" },
+      { "x": 11.75, "y": 8, "height": 3.4, "model": "real_zip_end" }
+    ],
+    "sag": 0.02, "hang": 2.4, "eye": 1.7, "ahead": 0.75, "start": 1.5, "speed": 13, "gather": 3, "brake": 5, "board": 1.5, "leave": 0.6, "from": 0.7, "short": 2,
+    "land": { "x": 12.2, "y": 9.7 },
+    "opened": "The posts were still standing. Only the cable was missing."
+  }
+}

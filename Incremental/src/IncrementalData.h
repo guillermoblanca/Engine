@@ -3,6 +3,7 @@
 #include "Elements.h"
 #include "Hours.h"
 #include "Carpentry.h"
+#include "Rides.h"
 #include "Clay.h"
 #include "Elders.h"
 #include "MineData.h"
@@ -513,6 +514,7 @@ namespace GB::Incremental
 		std::map<std::string, Element> Elements;      // elements.json
 		std::map<std::string, std::string> Palette;   // elements.json "palette": hex -> name (diseno-elementos.md 2)
 		CarpentryDef Carpentry;                       // carpentry.json
+		RidesDef Rides;                               // rides.json
 		ClayDef Clay;                                 // clay.json; whether it is there is the look's
 		EldersDef Elders;                             // elders.json; whether they are there is the look's
 		HoursDef Hours;                               // hours.json; where its lanterns and its slate stand comes from the look

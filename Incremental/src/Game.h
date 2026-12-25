@@ -618,6 +618,12 @@ namespace GB::Incremental
 		// The carpenter's bench (carpentry.json; Carpentry.cpp): a piece of furniture begun with its wood, then joined stroke by stroke.
 		float BedLeft(int bed) const;              // seconds to ripe (0: ripe or empty)
 		bool CarpentryOpen() const;
+		// The ways down (rides.json; Rides.cpp): the zip line's cable, bought once, and the logs a rider pushes before them in the flume (`share` of
+		// the way done, `gap` between two, as shares too).
+		bool ZipOpen() const;
+		bool BuyZip();
+		bool CanRideFlume() const;
+		void PushFloating(float share, float gap);
 		bool CarpenterBench(glm::vec2& at, float& yaw) const;   // where it stands (world), its yaw in degrees; false without its house
 		const FurnitureDesign* DesignNow() const;  // the piece on the bench, or the one E would begin
 		void CycleDesign();                        // the next one (not with a piece on the bench)
@@ -719,6 +725,7 @@ namespace GB::Incremental
 		ClayState Clay;                         // the kiln of the vega (Clay.cpp; state to save)
 		CarpentryState Carpentry;               // the furniture on the bench (Carpentry.cpp; state to save)
 		int BotHarvested = 0;                   // crops the gardener has picked
+		bool ZipBuilt = false;                  // the zip line has its cable (Rides.cpp; state to save)
 		HoursState Hours;                       // the lanterns and the boat's order (Hours.cpp; state to save)
 		MineState Mine;                         // the mine (Mine.cpp; state to save: works, piles, the train's place and load, the counts)
 		std::vector<BedInstance> Beds;

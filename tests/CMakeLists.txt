@@ -401,6 +401,7 @@ if(TARGET IncrementalCore)
     gb_test(incremental_data incremental_data_test.cpp POOL GBRenderTests LINK GB::Render IncrementalCore LABELS rapido)
 gb_test(incremental_loop incremental_loop_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido)
 # the player's feet on the island: every path walked, the terraces' cliffs not climbed, the house, the station, the stall and the chutes solid
+gb_test(incremental_rides incremental_rides_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido)
 gb_test(incremental_walk incremental_walk_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido)
 # the saved game: a stretch played, saved, loaded and compared field by field; unknown and missing blocks, orphan ids, a corrupt file
 gb_test(incremental_save incremental_save_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido)

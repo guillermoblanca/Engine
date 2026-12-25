@@ -187,6 +187,25 @@ Con la Casa F4 se abre el banco del cobertizo, al este de la casa. Es otra rama 
 - Se guarda en el bloque `carpentry`; una partida anterior carga con el banco vacío. Modelos: `tools/realistic/fuster.py`. Capturas: `--state=joinery`, `joinery_chair`,
   `joinery_table`, `joinery_chest`, `joinery_done` y `gardener`. Test `incremental_carpentry`.
 
+### Las bajadas: el canal y la tirolina (`rides.json`; reglas en `Incremental/src/Rides.cpp`)
+
+Dos atajos para no repetir el camino de vuelta. Solo bajan y se va con la carga puesta; subir sigue siendo a pie. No hay menú de viaje.
+
+- **El canal**, del bosque grande a la serrería: con el canal hecho, **E** en su boca sin troncos en los brazos monta en uno (con troncos, los echa como siempre). Empuja los
+  troncos que lleve delante (`Game::PushFloating`).
+- **La tirolina**, de la explanada de la mina a la cala: la torre, el mástil y el poste de abajo están en pie desde siempre; falta el cable, que se compra una vez desde que abre la mina
+  (F4): 400.000 monedas y 40 de mineral de hierro. Ningún objetivo espera por ella y no cambia ningún precio anterior.
+- | Bajada | Montado | A pie, el mismo viaje | Corriendo | Cargado |
+  |---|---|---|---|---|
+  | Bosque → serrería | 8 s | 146 m | 19 s | 35 s |
+  | Mina → caja | 12 s y 18 m a pie | 158 m | 21 s | 38 s |
+
+  (medido por `incremental_rides` con el paso sin mejoras)
+- Los datos de cada una: `hang`, `eye` (cómo se va), `start`, `speed`, `gather`, `brake`, `from`, `short` y `land` (dónde se baja). Los postes se dibujan desde `rides.json` y chocan por
+  `solids`. El test comprueba que el cuerpo no toca suelo, casas, pinos ni riscos en todo el trayecto y que se aterriza en sitio libre: pasarlo al mover un poste.
+- Mientras se baja no se golpea ni se usan habilidades. Una partida guardada a medio camino se retoma en el sitio de llegada. Se guarda en el bloque `rides`; una partida anterior carga sin
+  cable. Modelos: `tools/realistic/tirolina.py`. Capturas: `--state=zip_old`, `zip`, `zip_go:<parte>` y `ride:<parte>` (0 a 1). El simulador de ritmo no las usa.
+
 ### La arcilla y el horno viejo (`clay.json`; reglas en `Incremental/src/Clay.cpp`)
 
 Con el canal de troncos (`log_flume`) en pie se puede levantar el horno en ruinas de la vega, junto al puente (solo con el aspecto que lo tiene: `"clay": true` en
@@ -586,6 +605,7 @@ Los modelos y la colocación se generan: `python -I Incremental/tools/phase1_mod
 | `Incremental/tools/element_sheet.py` | Capturas de validación de cada elemento y hoja de contacto |
 | `tests/incremental_data_test.cpp` | Comprueba el contenido, las fórmulas, la isla v2 (perfil, pendientes, vistas, primer viaje) y los presupuestos de los visuales. Etiqueta `rapido` |
 | `tests/incremental_loop_test.cpp` | Las reglas deterministas sobre partidas nuevas: golpes por material y herramienta, el árbol, la suerte, el rebrote, toboganes, recetas, la casa y sus fases, los oficios de autómatas (precios, topes, puertas, batería y cola del cargador, el porteador primero con tus troncos, el leñador solo, los canteros en la casa), sus caminos (ningún tramo más empinado que el camino más empinado: no cruzan cantiles), la rueda de la sierra de agua y dormir. Ya no juega la partida con un bot frente al modelo (el director, 22-12). Etiqueta `rapido` |
+| `Incremental/src/Rides.*` | Las bajadas: el canal montado en un tronco y la tirolina. CPU; test `incremental_rides` |
 | `Incremental/src/Carpentry.*` | El banco de carpintero: diseños, golpes y muebles. CPU; test `incremental_carpentry` (también el jardinero de `Garden.cpp`) |
 | `Incremental/src/Clay.*` | La arcilla: el horno, su carga y su fuego, lo que se hace con tejas y el alfarero. CPU; test `incremental_clay` |
 | `Incremental/src/Elders.*` | Los autómatas viejos: la llave inglesa, las piezas, repararlos y lo que da cada uno. CPU; test `incremental_elders` |

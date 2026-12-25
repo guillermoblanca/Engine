@@ -808,6 +808,10 @@ namespace GB::Incremental
 			if (!g.Data->Carpentry.Find(k.Piece)) { k.Piece.clear(); k.Joined = 0; }
 		}
 
+		// ---- rides: the zip line's cable (Rides.h)
+		void WriteRides(const Game& g, const SaveFile&, json& b) { b = { { "zip", g.ZipBuilt } }; }
+		void ReadRides(Game& g, SaveFile&, const json& b, Ctx& c) { Get(b, "zip", g.ZipBuilt, c); }
+
 		// ---- hours: the lanterns that burn (by their place, a look may move them in its list) and the boat's order
 		void WriteHours(const Game& g, const SaveFile&, json& b)
 		{
@@ -872,6 +876,7 @@ namespace GB::Incremental
 				{ "elders", WriteElders, ReadElders },
 				{ "clay", WriteClay, ReadClay },
 				{ "carpentry", WriteCarpentry, ReadCarpentry },
+				{ "rides", WriteRides, ReadRides },
 				{ "ground", WriteGround, ReadGround },
 				{ "bots", WriteBots, ReadBots },
 				{ "chargers", WriteChargers, ReadChargers },

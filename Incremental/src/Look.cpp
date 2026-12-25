@@ -143,6 +143,7 @@ namespace GB::Incremental
 	{
 		content.Elders.There = look.Elders;
 		content.Clay.There = look.Clay;
+		content.Rides.There = look.Clay;   // (its posts come with the same look)
 		for (const DecorPiece& p : look.Pieces)
 		{
 			if (!look.HandLantern.empty() && p.Model == look.HandLantern) content.Hours.Lanterns.push_back(p.At);
