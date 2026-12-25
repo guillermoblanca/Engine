@@ -88,7 +88,7 @@ def slope(mesh, x0, x1, back, front, rng, gone=lambda x, z: False):
             if low < 0.12 or gone(x, (top + down * (low + high) / 2)[2]): continue
             lift = 0.012 * (k % 2) + rng.normal(0, 0.004)
             base = top + across * (x + pitch / 2)
-            barrel(mesh, base + down * (low - 0.05) + up * 0.075, base + down * high + up * 0.085, across, -up, 0.098, 0.105, rng, 3)
+            barrel(mesh, base + down * (low - 0.05) + up * 0.108, base + down * high + up * 0.113, across, -up, 0.098, 0.105, rng, 3)
             base = top + across * x
             barrel(mesh, base + down * low + up * (0.052 + lift), base + down * high + up * (0.034 + lift), across, up, 0.093, 0.076, rng, 5)
 

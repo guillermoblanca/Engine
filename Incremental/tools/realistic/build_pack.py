@@ -66,5 +66,8 @@ def main():
     if "mountains" in steps: say(f"mountains (triangles): {mountains.build(models, tex, '../tex')}")
     if "scans" in steps: say(f"scans (triangles, size): {scans.build({a: textures.scan(cache, a) for a in textures.SCANS}, models, tex, '../tex')}")
 
+    import subprocess
+    if steps & {"plants", "props", "scans"}: subprocess.run([sys.executable, str(HERE / "faces.py"), "--fix", "--models", str(models)], check=True, stdout=subprocess.DEVNULL); say("the faces turned and the open parts double sided")
+
 
 if __name__ == "__main__": main()

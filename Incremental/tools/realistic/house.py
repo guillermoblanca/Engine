@@ -103,7 +103,7 @@ def tiled_roof(width=8.9, middle=-1.5, ridge=4.36, slope=24.0, length=3.98):
                 yaw = rng.normal(0, 0.008)
                 # the pan (hollow up: seen between the covers) and the cover over the joint
                 base = top + across * (x + pitch / 2)
-                barrel(mesh, base + down * (low - 0.05) + up * 0.075, base + down * high + up * 0.085, across, -up, 0.098, 0.105, rng, 3)
+                barrel(mesh, base + down * (low - 0.05) + up * 0.108, base + down * high + up * 0.113, across, -up, 0.098, 0.105, rng, 3)
                 base = top + across * (x + yaw)
                 barrel(mesh, base + down * low + up * (0.052 + lift), base + across * yaw + down * high + up * (0.034 + lift), across, up, 0.093, 0.076, rng, 5)
     for i in range(int(width / 0.36) + 1):
@@ -129,6 +129,96 @@ def chimney_top():
             foot = c + [x, 5.31, 0.4 * s]
             barrel(mesh, foot, foot + d * 0.44, np.array([1.0, 0, 0]), unit(np.cross(d, [1.0, 0, 0])) * -s if np.cross(d, [1.0, 0, 0])[1] * -s > 0 else unit(np.cross(d, [1.0, 0, 0])) * s, 0.14, 0.12, rng, 5)
     barrel(mesh, c + [-0.46, 5.5, 0], c + [0.46, 5.5, 0], np.array([0, 0, 1.0]), UP, 0.12, 0.12, rng, 6)
+    return mesh
+
+
+def upper_floor():
+    """The first floor of the house (inc_house_upper's place: 8.0 x 6.5 over the walls of 2.8 m, under the roof 2.3 m higher): thick whitewashed walls with
+    their gables up to the boards of the roof, windows with their shutters open, and the balcony on its brackets with a rail of turned bars."""
+    mesh, rng = Mesh(), np.random.default_rng(97)
+    x0, x1, zz, low, thick = -5.5, 2.5, 3.25, 2.79, 0.4
+    slope = math.tan(math.radians(24.0))
+    eave, crest = 6.6 - slope * zz, 6.6
+
+    def panel(axis, a, b, y0, y1, z0, z1):   # a block of wall: a..b along the wall, z0..z1 through it
+        c, s = [(a + b) / 2, (y0 + y1) / 2, (z0 + z1) / 2], [b - a, y1 - y0, z1 - z0]
+        if axis == 2: c, s = [c[2], c[1], c[0]], [s[2], s[1], s[0]]
+        for i in range(3):
+            j, k = (i + 1) % 3, (i + 2) % 3
+            for sign in (-1, 1):
+                n = np.zeros(3); n[i] = sign
+                p = []
+                for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                    q = np.array(c, float); q[i] += sign * s[i] / 2; q[j] += u * s[j] / 2; q[k] += v * s[k] / 2
+                    p.append(q)
+                flat = [m for m in (0, 2) if m != i] if i != 1 else [0, 2]
+                uv = [(q[flat[0]] * 0.45, (q[1] if i != 1 else q[flat[1]]) * 0.45) for q in p]
+                mesh.add("lime_wall", p, [n] * 4, uv, [0, 1, 2, 0, 2, 3] if sign > 0 else [0, 2, 1, 0, 3, 2])
+
+    def wall(axis, a, b, z0, z1, holes):   # from a to b, round its openings (from, to, foot, head)
+        at = a
+        for h0, h1, y0, y1 in sorted(holes):
+            panel(axis, at, h0, low, eave, z0, z1)
+            if y0 > low + 0.01: panel(axis, h0, h1, low, y0, z0, z1)
+            panel(axis, h0, h1, y1, eave, z0, z1)
+            at = h1
+        panel(axis, at, b, low, eave, z0, z1)
+    door, windows = (-1.15, -0.15, 2.92, 4.86), [(-4.3, -3.5, 3.55, 4.65), (0.9, 1.7, 3.55, 4.65)]
+    wall(0, x0, x1, zz - thick, zz, [door] + windows)
+    wall(0, x0, x1, -zz, -zz + thick, [(-1.9, -1.1, 3.55, 4.65)])
+    wall(2, -zz + thick, zz - thick, x0, x0 + thick, [])
+    wall(2, -zz + thick, zz - thick, x1 - thick, x1, [(-0.4, 0.4, 4.25, 5.15)])
+    for a, b in ((x0, x0 + thick), (x1 - thick, x1)):   # the gables
+        for x, s in ((a, -1), (b, 1)):
+            p = [(x, eave, -zz), (x, eave, zz), (x, crest, 0)]
+            mesh.add("lime_wall", p, [(s, 0, 0)] * 3, [(q[2] * 0.45, q[1] * 0.45) for q in p], [0, 2, 1] if s > 0 else [0, 1, 2])
+
+    def opening(face, out, a, b, y0, y1, leaves):
+        """What fills an opening of the wall whose face passes by `face`, looking `out`: its frame and glass, its sill, and its shutters open on the wall."""
+        out, side = np.asarray(out, float), np.array([abs(out[2]), 0, abs(out[0])], float)
+        axes = (side, UP, np.cross(side, UP))
+        def put(material, u, y, d, w, h, t, turn=axes): box(mesh, material, np.asarray(face, float) + side * u + UP * y + out * d, (w, h, t), turn, 1.0, rng)
+        w, h, m = b - a, y1 - y0, (a + b) / 2
+        put("glass", m, (y0 + y1) / 2, -0.17, w, h, 0.02)
+        for u in (a + 0.035, m, b - 0.035): put("shutter", u, (y0 + y1) / 2, -0.15, 0.07, h, 0.06)
+        for y in (y0 + 0.035, (y0 + y1) / 2, y1 - 0.035): put("shutter", m, y, -0.15, w, 0.06, 0.055)
+        put("stone_warm", m, y1 + 0.078, -0.02, w + 0.42, 0.18, 0.1)
+        if leaves:
+            put("stone_warm", m, y0 - 0.045, 0.02, w + 0.24, 0.09, 0.2)
+            for s in (-1, 1):
+                u = m + s * (w / 2 + w / 4 + 0.03)
+                for k in range(4): put("shutter", u + (k - 1.5) * w / 8, (y0 + y1) / 2, 0.035, w / 8 - 0.006, h - 0.02 + rng.normal(0, 0.004), 0.028)
+                for y in (y0 + 0.17, y1 - 0.17): put("shutter", u, y, 0.06, w / 2 - 0.03, 0.075, 0.025)
+        else:
+            for s in (-1, 1):
+                for k in range(3): put("stone_warm", m + s * (w / 2 + 0.098 + 0.03 * (k % 2)), y0 + (k + 0.5) * h / 3, -0.02, 0.22 + 0.06 * (k % 2), h / 3 - 0.012, 0.09)
+                for y0b, y1b in ((y0 + 0.07, y0 + 0.72),):
+                    for k in range(3): put("shutter", m + s * (0.09 + 0.14 * k), (y0b + y1b) / 2, -0.135, 0.134, y1b - y0b, 0.045)
+    opening((0, 0, zz), (0, 0, 1), *door, False)
+    for q in windows: opening((0, 0, zz), (0, 0, 1), *q, True)
+    opening((0, 0, -zz), (0, 0, -1), -1.9, -1.1, 3.55, 4.65, True)
+    opening((x1, 0, 0), (1, 0, 0), -0.4, 0.4, 4.25, 5.15, True)   # (over the point of the old gable)
+    # its floor, the ceiling of the rooms under it: boards on beams
+    for k in range(29): box(mesh, "wood", (-5.0 + 0.25 * k, 2.86, 0), (0.244, 0.04, 5.7), rng=rng)
+    for k in range(8): box(mesh, "beam", (-4.55 + 0.87 * k, 2.765, 0), (0.13, 0.15, 5.7), rng=rng)
+    # the balcony
+    a, b, front, deck = -2.15, 0.85, zz + 1.05, 2.86
+    for k in range(8): box(mesh, "wood", ((a + b) / 2, deck, zz + 0.07 + 0.133 * k), (b - a + rng.normal(0, 0.01), 0.045, 0.127), rng=rng)
+    for x in (a + 0.12, (a + b) / 2, b - 0.12):
+        box(mesh, "beam", (x, deck - 0.085, zz + 0.5), (0.11, 0.12, 1.1), rng=rng)
+        d = unit(np.array([0, 0.5, 0.7]))
+        box(mesh, "beam", (x, deck - 0.4, zz + 0.33), (0.08, 0.08, 0.86), (np.array([1.0, 0, 0]), np.cross(d, [1.0, 0, 0]), d), rng=rng)
+    def rail(p, q):
+        p, q = np.asarray(p, float), np.asarray(q, float)
+        d, n = unit(q - p), max(int(np.linalg.norm(q - p) / 0.15), 2)
+        axes = (d, UP, np.cross(d, UP))
+        box(mesh, "beam", (p + q) / 2 + UP * 0.93, (np.linalg.norm(q - p) + 0.08, 0.06, 0.09), axes, rng=rng)
+        box(mesh, "beam", (p + q) / 2 + UP * 0.12, (np.linalg.norm(q - p), 0.05, 0.06), axes, rng=rng)
+        for k in range(1, n): lathe(mesh, "wood", p + (q - p) * k / n + UP * 0.14, [(0.018, 0), (0.018, 0.1), (0.028, 0.2), (0.016, 0.34), (0.026, 0.52), (0.018, 0.66), (0.018, 0.77)], 8, 0.4)
+    rail((a + 0.05, deck, front - 0.06), (b - 0.05, deck, front - 0.06))
+    for x in (a + 0.05, b - 0.05):
+        rail((x, deck, zz), (x, deck, front - 0.06))
+        box(mesh, "beam", (x, deck + 0.48, front - 0.06), (0.09, 1.02, 0.09), rng=rng)
     return mesh
 
 
@@ -214,7 +304,7 @@ def pergola(width=8.6, depth=2.9, height=2.36):
         x = width * (i / 16 - 0.5) + rng.normal(0, 0.05)
         pole(wood, (x, height + 0.2, back + 0.02), (x + rng.normal(0, 0.08), height + 0.17, front + rng.uniform(0.1, 0.45)), rng.uniform(0.032, 0.055), 440 + i, 0.6, 7)
     # the vine: its trunk up the west post, its leaves thinning toward the door
-    tube(wood, "bark", curve((-0.46 * width + 0.16, -0.1, front + 0.05), (-0.42 * width, height + 0.2, front - 0.3), (0.2, 1, 0.1), rng, 8, 0.12), [0.05 - 0.004 * i for i in range(9)], 7, 0.5, 7)
+    tube(wood, "bark", curve((-0.46 * width - 0.17, -0.1, front + 0.02), (-0.47 * width, height + 0.2, front - 0.3), (0.2, 1, 0.1), rng, 8, 0.12), [0.05 - 0.004 * i for i in range(9)], 7, 0.5, 7)
     for _ in range(150):
         t = rng.uniform() ** 1.9
         at = np.array([(-0.54 + 1.0 * t) * width, height + rng.uniform(0.12, 0.36), rng.uniform(back + 0.5, front + 0.45)])
@@ -351,7 +441,7 @@ def build(out, tex):
     def maps(name, color=(1, 1, 1)): return {**{k: f"{tex}/{name}_{k}.jpg" for k in ("albedo", "normal", "arm")}, "color": list(color)}
 
     def card(name): return {"leaves": {"albedo": f"{tex}/card_{name}.png", "cutout": True}}
-    mats = {"wood": maps("wood"), "lime": maps("plaster", (0.95, 0.88, 0.78)), "bark": maps("bark", (1.0, 0.92, 0.8)), "cut": maps("clay", (1.0, 1.15, 1.2)), "stone": maps("stone"), "stone_grey": maps("stone", (0.74, 0.74, 0.74)),
+    mats = {"wood": maps("wood"), "beam": maps("wood", (0.62, 0.5, 0.4)), "shutter": maps("paint"), "glass": {"color": [0.05, 0.07, 0.08], "roughness": 0.12}, "lime_wall": maps("plaster", (1.0, 0.93, 0.82)), "lime": maps("plaster", (0.95, 0.88, 0.78)), "bark": maps("bark", (1.0, 0.92, 0.8)), "cut": maps("clay", (1.0, 1.15, 1.2)), "stone": maps("stone"), "stone_grey": maps("stone", (0.74, 0.74, 0.74)),
         "stone_warm": maps("stone", (0.92, 0.8, 0.64)), "clay": maps("clay", (1.0, 0.8, 0.66)), "clay_dark": maps("clay", (0.74, 0.52, 0.42)), "clay_pale": maps("clay", (1.0, 1.0, 0.9)),
         "wicker": maps("wood", (0.95, 0.72, 0.42)), "rope": maps("wood", (1.0, 0.86, 0.62)), "cane": maps("wood", (1.0, 0.82, 0.5)), "onion": maps("clay", (0.9, 0.62, 0.36)),
         "fruit": maps("clay", (1.0, 0.7, 0.16)), "bread": maps("clay", (0.9, 0.72, 0.42)), **{k: maps("clay", v) for k, v in TILES.items()}}
@@ -361,6 +451,7 @@ def build(out, tex):
         mesh.save(out / f"{name}.gltf", materials)
         count[name] = mesh.triangles()
     save("roof_tiles", tiled_roof())
+    save("house_upper", upper_floor())
     save("ruin", ruin())
     save("chimney_top", chimney_top())
     save("paving", paving())

@@ -465,9 +465,10 @@
     ]
    },
    "inc_house_roof_tiles": {"parts": [{"name": "Tiles", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/roof_tiles.gltf"}]},
+   "inc_house_upper": {"parts": [{"name": "Upper", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/house_upper.gltf"}]},
    "inc_house_chimney": {
     "parts": [
-     {"name": "Stack", "shape": "box", "pos": [-4.7, 2.48, -1.0], "size": [0.78, 4.96, 0.78], "material": "inc_lime"},
+     {"name": "Stack", "shape": "box", "pos": [-4.7, 1.33, -1.0], "size": [0.78, 7.26, 0.78], "material": "inc_lime"},
      {"name": "Top", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/chimney_top.gltf"}
     ]
    },

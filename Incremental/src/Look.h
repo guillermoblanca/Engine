@@ -218,6 +218,7 @@ namespace GB::Incremental
 		std::map<std::string, Seat> Seats;
 		std::set<std::string> Tilts;         // elements of the layout that lie along the ground's slope (a beached boat) instead of level
 		std::map<std::string, glm::vec2> Clears;
+		std::map<std::string, float> Spread;          // model -> how far what it is reaches from its middle, at scale 1: a piece put by a rule keeps that far from what is placed by hand
 		std::vector<LookLayer> Layers;
 		std::map<std::string, std::array<float, 3>> Tint;   // IslandDesc::Tint
 		std::vector<DecorRule> Rules;

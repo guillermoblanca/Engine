@@ -564,6 +564,8 @@ namespace GB::Incremental
 				}
 			if (const auto it = j.find("clear"); it != j.end())
 				for (const auto& [model, v] : it->items()) next.Clears[model] = { v.at(0).get<float>(), v.at(1).get<float>() };
+			if (const auto it = j.find("spread"); it != j.end())
+				for (const auto& [model, v] : it->items()) next.Spread[model] = v.get<float>();
 			if (const auto it = j.find("scatter"); it != j.end())
 				for (const Json& v : *it)
 				{
@@ -799,6 +801,31 @@ namespace GB::Incremental
 			else if (seat != look.Seats.end() && !p.AtSea) p.Height -= std::min(SeatGap(seat->second, terrain, p, base), 2.0f * seat->second.Most * p.Scale);   // (by hand: it was meant to be there)
 			out.push_back(p);
 		}
+		// what is placed by hand, whatever of it is there in a given game: nothing a rule grows goes through it
+		std::vector<GB::SolidObstacle> hand;
+		for (DecorPiece p : out)
+		{
+			if (p.AtSea) continue;
+			p.Needs.clear();
+			p.Until.clear();
+			AddDecorSolids(look, { p }, [](const std::string&) { return true; }, hand);
+			if (const auto it = look.Clears.find(p.Model); it != look.Clears.end())
+				hand.push_back({ p.At, it->second * p.Scale, glm::radians(p.Yaw), p.Height - 0.5f, p.Height + 0.5f, false });
+		}
+		const auto through = [&](const DecorPiece& p, const std::string& where)
+		{
+			const auto it = look.Spread.find(p.Model);
+			if (it == look.Spread.end() || where == "cliff" || where == "coast") return false;
+			const float reach = it->second * p.Scale;
+			for (int k = 0; k < 8; ++k)
+				if (const float a = 0.785398f * static_cast<float>(k); taken(p.At.x + 0.7f * reach * std::cos(a), p.At.y + 0.7f * reach * std::sin(a))) return true;
+			return std::any_of(hand.begin(), hand.end(), [&](const GB::SolidObstacle& o)
+			{
+				if (o.Bottom > p.Height + 1.5f || o.Top < p.Height - 0.5f) return false;
+				const glm::vec2 d = p.At - o.Center, own(std::cos(o.Yaw) * d.x - std::sin(o.Yaw) * d.y, std::sin(o.Yaw) * d.x + std::cos(o.Yaw) * d.y);
+				return o.Round ? glm::length(d) < o.HalfSize.x + reach : glm::length(glm::max(glm::abs(own) - o.HalfSize, glm::vec2(0.0f))) < reach;
+			});
+		};
 		const Heightmap& hm = terrain.GetHeightmap();
 		unsigned seed = 9001u;
 		for (const DecorRule& r : look.Rules)
@@ -858,6 +885,7 @@ namespace GB::Incremental
 							p.Height -= gap;
 						}
 					}
+					if (through(p, r.Where)) continue;
 					p.Reach = r.Reach;
 					p.Verge = r.Where == "verge";
 					out.push_back(p);

@@ -306,7 +306,7 @@ def hut():
             up_ = max(q - 0.45, 0.0)
             if q < 0.12: continue
             slip = rng.normal(0, 0.01)
-            barrel(mesh, top + [x + 0.112, 0, 0] + fall * (q - 0.04) + over * 0.09, top + [x + 0.112, 0, 0] + fall * up_ + over * 0.1, np.array([1.0, 0, 0]), -over, 0.095, 0.1, rng, 3)
+            barrel(mesh, top + [x + 0.112, 0, 0] + fall * (q - 0.04) + over * 0.122, top + [x + 0.112, 0, 0] + fall * up_ + over * 0.127, np.array([1.0, 0, 0]), -over, 0.095, 0.1, rng, 3)
             barrel(mesh, top + [x + slip, 0, 0] + fall * q + over * (0.07 + 0.012 * (k % 2)), top + [x, 0, 0] + fall * up_ + over * 0.052, np.array([1.0, 0, 0]), over, 0.09, 0.074, rng, 5)
     for x in np.arange(-w - 0.2, w + 0.2, 0.42): stone(mesh, top + np.array([x, 0.15, 0.1]), np.array([0.2, 0.05, 0.13]), rng, 0, 2)
     # what leans on it

@@ -166,7 +166,7 @@ def frame():
             if low < 0.12: continue
             lift, turn = 0.014 * (j % 2) + abs(rng.normal(0, 0.011)), rng.normal(0, 0.02)
             base = top + across * (x + pitch / 2)
-            barrel(mesh, base + down * (low - 0.05) + up * 0.075, base + down * high + up * 0.085, across, -up, 0.1, 0.107, rng, 3)
+            barrel(mesh, base + down * (low - 0.05) + up * 0.112, base + down * high + up * 0.117, across, -up, 0.1, 0.107, rng, 3)
             base = top + across * (x + sway)
             if not (j and rng.uniform() < 0.02): barrel(mesh, base + across * turn + down * low + up * (0.055 + lift), base - across * turn + down * high + up * (0.034 + lift), across, up, 0.096, 0.077, rng, 5)
     for i in range(int((EAST - WEST) / 0.36)): barrel(mesh, top + across * (WEST + i * 0.36) + up * (0.09 + rng.normal(0, 0.01)), top + across * (WEST + 0.44 + i * 0.36) + up * 0.075, np.array([0, 0, 1.0]), UP, 0.15, 0.13, rng, 7)

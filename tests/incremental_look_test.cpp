@@ -2,6 +2,7 @@
 // where its rule says, off the footprints and the paths, a broken file is refused whole, its crags and its coast leave the paths and the
 // ground under every element as they were, and a material's maps survive a save. CPU only; the pack is looked at only where it
 // is: no vertex of its models lies out of the bounds its file states.
+#include "Colliders.h"
 #include "Elements.h"
 #include "IncrementalData.h"
 #include "IslandGrass.h"
@@ -12,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -47,7 +49,7 @@ namespace
 	}
 }
 
-int GBTest_incremental_look(int, char**)
+int GBTest_incremental_look(int argc, char** argv)
 {
 	const std::string dir = DefaultContentDir();
 	Content content;
@@ -168,8 +170,25 @@ int GBTest_incremental_look(int, char**)
 		if (!p.Hand && (p.Model == "real_pine_big" || p.Model == "inc_cypress"))
 			for (const glm::vec3& o : look.Open) shut += glm::length(WorldToPlan(p.At.x, p.At.y) - glm::vec2(o)) < o.z - 0.01f ? 1 : 0;
 	Check(!look.Open.empty() && shut == 0, "no tree of a rule stands in an open view");
-	int inside = 0, onPath = 0, floating = 0, verge = 0;
 	glm::vec2 facingAt;
+	// nothing a rule grows goes through a wall or a floor placed by hand
+	{
+		std::vector<GB::SolidObstacle> hand;
+		for (DecorPiece p : a)
+			if (p.Hand && !p.AtSea) { p.Needs.clear(); p.Until.clear(); AddDecorSolids(look, { p }, [](const std::string&) { return true; }, hand); }
+		int through = 0;
+		for (const DecorPiece& p : a)
+			if (!p.Hand && !p.OnCrag && look.Spread.count(p.Model) && look.Spread.at(p.Model) > 0.0f && !DecorSpot("coast", terrain, content.Island, p.At, facingAt) && !DecorSpot("cliff", terrain, content.Island, p.At, facingAt))
+				for (const GB::SolidObstacle& o : hand)
+				{
+					const glm::vec2 d = p.At - o.Center;
+					const float u = std::cos(o.Yaw) * d.x - std::sin(o.Yaw) * d.y, v = std::sin(o.Yaw) * d.x + std::cos(o.Yaw) * d.y;
+					if (o.Bottom < p.Height + 1.0f && o.Top > p.Height && (o.Round ? glm::length(d) < o.HalfSize.x : std::abs(u) < o.HalfSize.x && std::abs(v) < o.HalfSize.y)) { ++through; std::printf("  %s in a wall at plan %.1f, %.1f\n", p.Model.c_str(), p.At.x, -p.At.y); break; }
+				}
+		Check(hand.size() > 200 && through == 0, "nothing scattered stands in what is placed by hand");
+		for (const auto& [model, reach] : look.Spread) Check(visuals.Models.count(model) == 1 && reach >= 0.0f, "spread names a model");
+	}
+	int inside = 0, onPath = 0, floating = 0, verge = 0;
 	int seated = 0, hanging = 0;
 	for (const DecorPiece& p : a)
 	{
@@ -261,6 +280,61 @@ int GBTest_incremental_look(int, char**)
 		for (const char* bush : { "real_mastic", "real_mastic_big", "real_broom", "real_lavender", "real_canes", "real_vines", "real_pots_1" }) Check(look.Soft.count(bush) == 1, "the bushes and the small things are walked through");
 	}
 	for (const auto& [model, size] : look.Clears) Check(visuals.Models.count(model) && size.x > 0.0f && size.y > 0.0f, "a floor's model exists");
+	if (argc > 1 && std::strcmp(argv[1], "overlaps") == 0)   // what stands in what: each pair, how deep, to look at
+	{
+		struct Thing { std::string Name, Needs, Until; bool Hand; std::vector<GB::SolidObstacle> Solids; };
+		std::vector<Thing> things;
+		for (DecorPiece p : a)
+		{
+			Thing t{ p.Model, p.Needs, p.Until, p.Hand, {} };
+			p.Needs.clear(); p.Until.clear();
+			AddDecorSolids(look, { p }, [](const std::string&) { return true; }, t.Solids);
+			if (!t.Solids.empty()) things.push_back(std::move(t));
+		}
+		ColliderSet colliders;
+		Check(LoadColliders(dir + "/colliders.json", colliders).empty(), "the colliders load");
+		ApplyLookSolids(look, colliders);
+		for (const std::vector<Placement>* list : std::initializer_list<const std::vector<Placement>*>{ &content.Layout, &features })
+			for (const Placement& p : *list)
+				if (const Element* e = content.FindElement(p.Element))
+				{
+					Thing t{ p.Element, "", "", true, {} };
+					AddElementSolids(colliders.Of(*e), { p.X, terrain.GetHeight(p.X, p.Z), p.Z }, p.Yaw, p.Scale, t.Solids);
+					if (!t.Solids.empty()) things.push_back(std::move(t));
+				}
+		const auto depth = [](const GB::SolidObstacle& o, const GB::SolidObstacle& q)   // how far one would have to move, flat (0: they do not touch)
+		{
+			if (std::min(o.Top, q.Top) - std::max(o.Bottom, q.Bottom) < 0.1f) return 0.0f;
+			float least = 1e9f;
+			const auto half = [](const GB::SolidObstacle& s, glm::vec2 d) { return s.Round ? s.HalfSize.x : s.HalfSize.x * std::abs(glm::dot(d, { std::cos(s.Yaw), -std::sin(s.Yaw) })) + s.HalfSize.y * std::abs(glm::dot(d, { std::sin(s.Yaw), std::cos(s.Yaw) })); };
+			for (const float yaw : { o.Yaw, o.Yaw + 1.5708f, q.Yaw, q.Yaw + 1.5708f })
+			{
+				const glm::vec2 d(std::cos(yaw), -std::sin(yaw));
+				least = std::min(least, half(o, d) + half(q, d) - std::abs(glm::dot(d, o.Center - q.Center)));
+			}
+			return std::max(least, 0.0f);
+		};
+		for (const DecorPiece& p : a)   // and the plants set by hand
+			if (const auto it = look.Spread.find(p.Model); p.Hand && it != look.Spread.end() && !look.Solids.count(p.Model))
+			{
+				const GB::SolidObstacle own{ p.At, glm::vec2(0.6f * it->second * p.Scale), 0.0f, p.Height, p.Height + 0.5f, true };
+				for (const Thing& t : things)
+					for (const auto& q : t.Solids)
+						if (const float v = depth(own, q); v > 0.12f) { std::printf("plant %.2f  %s  %s  at plan %.1f %.1f\n", v, p.Model.c_str(), t.Name.c_str(), p.At.x, -p.At.y); break; }
+			}
+		for (size_t i = 0; i < things.size(); ++i)
+			for (size_t k = i + 1; k < things.size(); ++k)
+			{
+				const Thing &x = things[i], &y = things[k];
+				if ((!x.Hand && !y.Hand) || (!x.Until.empty() && x.Until == y.Needs) || (!y.Until.empty() && y.Until == x.Needs)) continue;
+				float deep = 0.0f;
+				glm::vec2 at(0.0f);
+				for (const auto& o : x.Solids) for (const auto& q : y.Solids) if (const float v = depth(o, q); v > deep) { deep = v; at = 0.5f * (o.Center + q.Center); }
+				if (deep > 0.12f && !(x.Name == y.Name && x.Name == "real_drywall") && !(x.Name.rfind("house_f", 0) == 0 && y.Name.rfind("house_f", 0) == 0))   // (walls end to end, and the phases of the house)
+					std::printf("overlap %.2f  %s  %s  at plan %.1f %.1f\n", deep, x.Name.c_str(), y.Name.c_str(), at.x, -at.y);
+			}
+		return 0;
+	}
 	std::vector<GB::SolidObstacle> before, after;
 	AddDecorSolids(look, a, [](const std::string&) { return false; }, before);
 	AddDecorSolids(look, a, [](const std::string&) { return true; }, after);

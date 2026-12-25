@@ -54,3 +54,12 @@ De dónde sale cada cosa y con qué licencia:
   proxies; `LICENSE.md` del repositorio `makehuman`). Nada del programa MakeHuman, que sigue siendo AGPL, entra en el juego.
 - **Clips de andar, correr, saltar, sembrar, regar...**: de Mixamo (Adobe), pasados a este esqueleto. **No son CC0**: se pueden usar dentro de un juego, no repartir como colección
   (ver `packs/README.md`). Los de `clips.py` están hechos aquí.
+
+## Caras, solapes y musgo
+
+- `faces.py` mira cada modelo desde cuarenta direcciones: gira los triángulos que miran al revés que su normal y pone a dos caras los materiales de las piezas
+  abiertas (tejas, tubos, telas), que de otro modo salen como agujeros. `build_pack.py` acaba con él; tras rehacer un modelo suelto, `faces.py --fix <nombre>`.
+- `GBRenderTests incremental_look overlaps` lista qué está metido en qué (piezas sólidas y plantas puestas a mano). `spread` en `look_real.json` dice cuánto
+  ocupa cada modelo de `scatter`: se aparta esa distancia de lo puesto a mano.
+- El musgo (`bosque.mossed`) es una piel continua sobre las aristas, cortada por la curva donde se acaba, no por triángulos enteros.
+- La planta alta de la casa (`house_upper`) y sus hastiales salen de `house.upper_floor`.

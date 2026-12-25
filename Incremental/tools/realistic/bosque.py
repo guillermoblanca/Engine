@@ -36,21 +36,75 @@ def cards(out):
 
 
 # ------------------------------------------------------------------------------------------------ moss
+def finer(p, n, t, most, edge_of):
+    """The triangles with every edge longer than `most` that is near the patches' edge (`edge_of`: 0 there) cut in two (the same for the two triangles of an edge: no gap opens between them)."""
+    e = np.sort(np.stack([t, np.roll(t, -1, 1)], 2).reshape(-1, 2), axis=1)
+    edges, which = np.unique(e, axis=0, return_inverse=True)
+    long = np.linalg.norm(p[edges[:, 0]] - p[edges[:, 1]], axis=1) > most
+    m = edge_of(p, n)
+    long &= (np.abs(m[edges]).min(1) < 0.12) | (m[edges[:, 0]] * m[edges[:, 1]] < 0)
+    at = np.where(long, len(p) + np.cumsum(long) - 1, -1)
+    cut = edges[long]
+    p, n = np.concatenate([p, p[cut].mean(1)]), np.concatenate([n, n[cut].mean(1)])
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+    out = []
+    for (a, b, c), (x, y, z) in zip(t, at[which.reshape(-1)].reshape(-1, 3)):   # (x between a and b, y between b and c, z between c and a)
+        if x < 0 and y >= 0: a, b, c, x, y, z = b, c, a, y, z, x
+        if x < 0 and z >= 0: a, b, c, x, y, z = c, a, b, z, x, y
+        if x < 0: out += [(a, b, c)]
+        elif y >= 0 and z >= 0: out += [(a, x, z), (x, b, y), (z, y, c), (x, y, z)]
+        elif y >= 0: out += [(a, x, c), (x, b, y), (x, y, c)]
+        elif z >= 0: out += [(a, x, z), (x, b, z), (z, b, c)]
+        else: out += [(a, x, c), (x, b, c)]
+    return p, n, np.array(out)
+
+
 def mossed(mesh, source, seed, cover=0.35, thick=0.035, scale=0.55, up=UP, skip=("end", "cut", "leaves", "rope", "iron", "steel", "handle", "plank", "torn", "char", "sack")):
-    """A coat of moss over what faces `up` in `source`: the same skin pushed out where there is moss and drawn in where there is none, so its edge
-    is where the two cross, in patches. `cover`: -1 bare .. 1 all."""
+    """A coat of moss over what faces `up` in `source`: one soft skin over its edges, in patches that thin out to nothing and end in a curve on the
+    stone itself. `cover`: -1 bare .. 1 all."""
     up = unit(np.asarray(up, float))
     for name, (p, n, uv, idx, _) in list(source.parts.items()):
         if name in skip or name == "moss": continue
         p, n = np.concatenate(p).astype(float), np.concatenate(n).astype(float)
+        t = np.concatenate(idx).reshape(-1, 3)
+        # the corners of the faces that meet in a point are one, looking the way they look together
+        _, first, one = np.unique(np.round(p, 4), axis=0, return_index=True, return_inverse=True)
+        one = one.reshape(-1)
+        soft = np.stack([np.bincount(one, n[:, k], len(first)) for k in range(3)], 1)
+        p, n, t = p[first], soft / np.maximum(np.linalg.norm(soft, axis=1, keepdims=True), 1e-9), one[t]
+        t = t[(t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])]
+        thickness = lambda p, n: n @ up + 0.55 * noise(p, scale, seed) + 0.18 * noise(p, scale * 0.3, seed + 1) - (0.5 - cover)
+        t = t[(thickness(p, n)[t] > -0.45).any(1)]
+        for _ in range(2):
+            if len(t): p, n, t = finer(p, n, t, max(0.11, scale * 0.16), thickness)
+        if not len(t): continue
+        m = thickness(p, n)
+        # cut where it thins out to nothing
+        whole_, cut = (m[t] > 0).all(1), (m[t] > 0).any(1) & ~(m[t] > 0).all(1)
+        out, more, depth, count = [tuple(q) for q in t[whole_]], [], [], len(p)
+        between = {}
+        def edge(a, b):
+            key = (min(a, b), max(a, b))
+            if key not in between:
+                k = m[a] / (m[a] - m[b])
+                between[key] = count + len(more)
+                more.append((p[a] + (p[b] - p[a]) * k, n[a] + (n[b] - n[a]) * k))
+            return between[key]
+        for q in t[cut]:
+            while not (m[q[0]] > 0 and m[q[2]] <= 0): q = np.roll(q, -1)   # (the first is in, the last is out)
+            a, b, c = q
+            if m[b] > 0: x, y = edge(b, c), edge(a, c); out += [(a, b, x), (a, x, y)]
+            else: out += [(a, edge(a, b), edge(a, c))]
+        if not out: continue
+        if more: p, n, m = np.concatenate([p, [q for q, _ in more]]), np.concatenate([n, [q for _, q in more]]), np.concatenate([m, np.zeros(len(more))])
         n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
-        m = n @ up + 0.55 * noise(p, scale, seed) + 0.18 * noise(p, scale * 0.3, seed + 1) - (0.5 - cover)
-        lift = np.clip(m * 0.12, -0.03, thick)
+        out = np.array(out)
+        used, back = np.unique(out, return_inverse=True)
+        p, n, m = p[used], n[used], m[used]
+        lift = np.clip(0.003 + m * 0.12, 0.003, thick)
         major = np.abs(n).argmax(1)
         flat = np.stack([np.where(major == 0, p[:, 2], p[:, 0]), np.where(major == 1, p[:, 2], p[:, 1])], 1) / 0.42
-        t = np.concatenate(idx).reshape(-1, 3)
-        keep = (m[t] > -0.12).any(1)
-        if keep.any(): mesh.add("moss", p + n * lift[:, None], n, flat, t[keep].reshape(-1))
+        mesh.add("moss", p + n * lift[:, None], n, flat, back.reshape(-1))
 
 
 def whole(source, seed, cover, thick=0.035, scale=0.55, up=UP):
@@ -659,7 +713,7 @@ def build(out, tex):
         "wood": maps("wood"), "pale": maps("wood", (1.15, 1.02, 0.82)), "torn": maps("wood", (1.0, 0.72, 0.46)), "cut": maps("wood", (1.2, 1.0, 0.8)), "bark": maps("plates"), "end": {"albedo": f"{tex}/log_end_albedo.jpg"},
         "rope": maps("wood", (1.0, 0.86, 0.62)), "iron": maps("earth", (0.34, 0.33, 0.34)), "steel": {"color": [0.2, 0.185, 0.165], "roughness": 0.45}, "soil": maps("earth", (0.62, 0.47, 0.36)), "sack": maps("earth", (0.62, 0.68, 0.72)),
         "canvas": maps("earth", (1.05, 1.22, 1.4)), "blanket": maps("earth", (0.95, 0.32, 0.22)), "blanket_blue": maps("earth", (0.42, 0.55, 0.78)), "dust": maps("earth", (1.7, 1.25, 0.75)), "ash": maps("earth", (0.85, 0.85, 0.88)),
-        "char": maps("plates", (0.12, 0.11, 0.11)), "dark": {"color": [0.012, 0.010, 0.008]}, "black": {"color": [0.02, 0.016, 0.012]}, "moss": maps("moss"), "rock": maps("cliff", (0.5, 0.53, 0.56)),
+        "char": maps("plates", (0.12, 0.11, 0.11)), "dark": {"color": [0.012, 0.010, 0.008]}, "black": {"color": [0.02, 0.016, 0.012]}, "moss": maps("moss", (1.35, 1.25, 1.0)), "rock": maps("cliff", (0.5, 0.53, 0.56)),
         "stone": maps("stone"), "block": maps("sawn", (0.62, 0.6, 0.54)), "block_grey": maps("sawn", (0.5, 0.5, 0.47)), "block_warm": maps("sawn", (0.68, 0.61, 0.5)), "stone_grey": maps("stone", (0.74, 0.74, 0.74)), "stone_warm": maps("stone", (0.92, 0.8, 0.64)), "fungus": {"color": [0.42, 0.24, 0.11], "roughness": 0.85}, "fungus_pale": {"color": [0.72, 0.62, 0.46], "roughness": 0.9},
         "stem": {"color": [0.66, 0.52, 0.34], "roughness": 0.9}, "gills": {"color": [0.72, 0.42, 0.18], "roughness": 0.95}, "milkcap": {"color": [0.68, 0.24, 0.05], "roughness": 0.7}, "bolete": {"color": [0.24, 0.11, 0.045], "roughness": 0.55},
         "water": {"color": [0.022, 0.042, 0.034], "roughness": 0.16}, "foam": {"color": [0.2, 0.25, 0.25], "roughness": 0.3}, "cord": maps("earth", (0.42, 0.2, 0.17)), "brick": maps("clay", (0.78, 0.86, 0.84)), "earth": maps("earth", (0.95, 0.8, 0.64)),
