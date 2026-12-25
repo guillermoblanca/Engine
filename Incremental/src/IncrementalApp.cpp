@@ -7331,7 +7331,7 @@ private:
 		y = DrawFoods(dl, y + 4.0f * s, s);
 		m_ColumnFoot = y;
 		if (!InMine() && !asleep) DrawBotMarks(dl, w, h, s);
-		if (m_Party.On() && !asleep) DrawTogether(dl, w, s);
+		const bool together = m_Party.On() && !asleep && DrawTogether(dl, w, s);
 		if (g.PortersBehind())
 		{
 			// the fellers fell more than the porters take (economia-progresion-v3.md 5)
@@ -7355,7 +7355,7 @@ private:
 		{
 			const glm::vec3 at = stepMark ? stepAt : site ? glm::vec3(site->At.x, GroundAt(site->At) + site->Def->Height + 1.2f, site->At.y) : pillar->second + glm::vec3(0.0f, 2.9f, 0.0f);
 			const std::string label = stepMark ? stepName : site ? m_Lang.Name("goal", site->Target->Id, site->Target->Id) : HitoName(g.Hitos[static_cast<size_t>(meta.Index)]);
-			DrawGoalMark(dl, at, label, !costShown || stepMark);
+			if (!together) DrawGoalMark(dl, at, label, !costShown || stepMark);   // (it would fall over who is waited for)
 			DrawMap(dl, h, y, &at);
 		}
 		else if (!asleep) DrawMap(dl, h, y, nullptr);
@@ -8699,7 +8699,7 @@ private:
 		SaveNow();
 	}
 	// Who waits for whom, and for how long: under the notices.
-	void DrawTogether(ImDrawList* dl, float w, float s)
+	bool DrawTogether(ImDrawList* dl, float w, float s)   // true if there is something to say
 	{
 		const Together mine = m_Game.Me().Waits;
 		const auto who = [&](Together where, bool there)
@@ -8732,7 +8732,7 @@ private:
 			foot = m_Lang.Text("Lie down too, or the night comes in {0} s", left(Together::Bed));
 		}
 		else if (const std::string names = who(Together::Boat, true); !names.empty()) head = m_Lang.Text("Waiting in the boat: {0}", names);
-		if (head.empty()) return;
+		if (head.empty()) return false;
 		const ImVec2 a = ImGui::CalcTextSize(head.c_str()), b = foot.empty() ? ImVec2(0.0f, -4.0f * s) : ImGui::CalcTextSize(foot.c_str());
 		const float wide = std::max(a.x, b.x), y0 = 132.0f * s;
 		const ImVec2 p((w - wide) * 0.5f - 18.0f * s, y0), q((w + wide) * 0.5f + 18.0f * s, y0 + a.y + b.y + 22.0f * s);
@@ -8741,6 +8741,7 @@ private:
 		dl->AddText({ (w - a.x) * 0.5f, y0 + 9.0f * s }, Holo::Text, head.c_str());
 		if (!foot.empty()) dl->AddText({ (w - b.x) * 0.5f, y0 + 13.0f * s + a.y }, Holo::Amber, foot.c_str());
 		m_Holo.End();
+		return true;
 	}
 	// Each one's, in the map and over their heads.
 	static ImU32 PlayerColour(int player)
