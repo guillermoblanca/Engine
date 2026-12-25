@@ -173,9 +173,9 @@ namespace GB::Incremental
 		const std::string& res = Hours.Resource;
 		int left = r.Count;
 		const auto from = [&](int& have) { const int n = std::min(left, have); have -= n; left -= n; };
-		if (alone <= 0 && res == Data->Hand.CutResource) from(CarriedLogs);
-		if (alone <= 0 && res == Data->Hand.CutOutput) from(CarriedPlanks);
-		if (const auto it = Carried.find(res); alone <= 0 && it != Carried.end()) { from(it->second); if (it->second <= 0) Carried.erase(it); }
+		if (alone <= 0 && res == Data->Hand.CutResource) from(Me().CarriedLogs);
+		if (alone <= 0 && res == Data->Hand.CutOutput) from(Me().CarriedPlanks);
+		if (const auto it = Me().Carried.find(res); alone <= 0 && it != Me().Carried.end()) { from(it->second); if (it->second <= 0) Me().Carried.erase(it); }
 		if (left > 0) from(Stock[res]);
 		Hours.Given += r.Count;
 		r.Coins = std::llround(UnitPrice(res, Stats()) * r.Count);

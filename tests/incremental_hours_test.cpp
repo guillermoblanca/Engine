@@ -149,8 +149,8 @@ int GBTest_incremental_hours(int, char**)
 	b.Hours.Since = def.OrderRest;
 	At(b, 7.5f);
 	const std::string res = b.Hours.Resource;
-	b.CarriedLogs = b.CarriedPlanks = 0;
-	b.Carried.clear();
+	b.Me().CarriedLogs = b.Me().CarriedPlanks = 0;
+	b.Me().Carried.clear();
 	b.Stock.clear();
 	Check(b.OrderTakes() == 0 && b.GiveOrder().Count == 0, "nothing to give, nothing taken");
 	b.Stock[res] = b.Hours.Count + 5 + std::max(0, b.MaterialNeeded(b.CurrentSiteIndex(), res));

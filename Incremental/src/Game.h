@@ -1,6 +1,7 @@
 #pragma once
 #include "IncrementalData.h"
 #include "Nav.h"
+#include "Players.h"
 #include <map>
 #include <memory>
 #include <set>
@@ -201,13 +202,6 @@ namespace GB::Incremental
 		bool Weak = false;   // on the weak spot the stonecutter's eye shows: a sure critical
 	};
 
-	// The last use of the sell box: what went, the coins, and how many units sold lucky (x2) or jackpot (x10).
-	struct SaleResult
-	{
-		std::string Resource;
-		int Count = 0, Coins = 0, Lucky = 0, Jackpot = 0;
-	};
-
 	struct PerkOffer
 	{
 		const Perk* Def = nullptr;
@@ -233,6 +227,7 @@ namespace GB::Incremental
 			float S = 0.0f, V = 0.0f;                       // its first wagon along the line (metres from the tip's end; the others behind it, inwards), its speed
 			std::map<std::string, int> Load;
 			bool Aboard = false, Yours = true;              // ridden; the last to move it was the player (the coins of its load are theirs)
+			int Rider = 0;                                  // who drives it (Players)
 			float Throttle = 0.0f;                          // -1 out, 1 in
 			int Route = 0;                                  // 0 along the track, 1 by the side gallery (mine.json points)
 			float Called = -1.0f;                           // a bell rung: it comes to this place of the line (< 0: none)
@@ -262,13 +257,6 @@ namespace GB::Incremental
 		float Grown = 0.0f;     // seconds grown
 		int Ready = 0;          // ripe pieces waiting on the bed
 		std::string Choice;     // the crop E sows next
-	};
-
-	// A food's effect on one stat (walk, load, damage): its x(1 + Power) for Left seconds more; From: the crop, or "dish".
-	struct BuffState
-	{
-		float Power = 0.0f, Left = 0.0f;
-		std::string From;
 	};
 
 	// A piece of the house's furniture as the panel and its spot show it (hands.json house; propuesta-casa-y-dormir.md 4.1).
@@ -405,7 +393,6 @@ namespace GB::Incremental
 		int MaterialNeeded(int site, const std::string& resource) const;   // still owed of that material (0 none)
 		bool MaterialsIn(int site) const;
 		int Available(const std::string& resource) const;   // in the arms and in the stock
-		std::map<std::string, int> LastGiven;
 		bool CanCraft(const std::string& tool, int site) const;   // at that site's station, with what it costs
 		bool Craft(const std::string& tool, int site);
 		int ToolNeeds(const std::string& resource) const;   // what the tools that can be made still ask of it: the box does not take it
@@ -426,7 +413,6 @@ namespace GB::Incremental
 		// expected count rounded by the roll (one roll per lot, never more than the lot)
 		std::map<std::string, int> Sell(float luckyRoll = 1.0f, float jackpotRoll = 1.0f, bool carriedOnly = false, const Economy::Stall* at = nullptr);
 		double StallPrice(const std::string& resource, const Economy::Stall* at) const;   // coins each there
-		SaleResult LastSale;
 		bool Built(const std::string& goal) const;
 		void ToStump(int node);   // a node left bare: its stump, which grows back alone
 		// The finishing of a tree: it falls, its logs (and `extra` more) lie where it falls.
@@ -545,7 +531,8 @@ namespace GB::Incremental
 		int LoadTrain();                                      // the arms' ore into the wagons: how many
 		int TakeFromPile(int stop);                           // a stop's ore into the arms: how many
 		int TipArms();                                        // the arms' ore sold at the tip: the coins
-		void Board(bool on);
+		void Board(bool on);                                  // (nothing while another drives it)
+		bool Riding() const { return Mine.Train.Aboard && Mine.Train.Rider == Acting; }
 		double BedCost() const;                    // of the next bed taken (0: free; < 0: none left)
 		bool BedUsable(int bed) const;             // its zone open and the garden's gate there
 		BedState StateOf(int bed) const;
@@ -675,6 +662,7 @@ namespace GB::Incremental
 		void WorkPotter(Bot& b, float dt, const HandStats& s);
 		void StartHours();
 		void TickSkills(float dt);
+		void TickPlayers(float dt);
 		HandStats Whistled(HandStats stats) const;   // the automatons' while the whistle works
 		void NoteCrack(bool vein, int index);
 		void TickHours(float dt);
@@ -721,14 +709,20 @@ namespace GB::Incremental
 		// state (public: the app draws it and the tests look at it)
 		const Content* Data = nullptr;
 		std::map<std::string, int> Stock;      // the home piles and the pockets (seeds, flint)
-		int CarriedLogs = 0;
-		int CarriedPlanks = 0;                     // sawn where the pine fell
-		std::map<std::string, int> Carried;        // the rest in the arms: a vein's yield with a weight (the stones)
-		std::set<std::string> Owned{ "hands" };    // the tools made (kept)
+		// Who is on the island (Players.h). The first is the one whose game it is; the actions are those of the one acting (Me), whom the
+		// application changes for a moment (class As) to do what another asked for. The rest of the state is the island's: everybody's.
+		std::vector<PlayerState> Players = std::vector<PlayerState>(1);
+		int Acting = 0;
+		PlayerState& Me() { return Players[static_cast<size_t>(Acting)]; }
+		const PlayerState& Me() const { return Players[static_cast<size_t>(Acting)]; }
+		PlayerState& Host() { return Players.front(); }
+		const PlayerState& Host() const { return Players.front(); }
+		// Somebody arrives: their place (the one they had, if they were here before); -1, the island is full. They have the tools it has.
+		int Join(const std::string& name);
+		void Leave(int player);                    // what they carry stays on the pile
+		int PlayersHere() const;
+		std::set<std::string> Owned{ "hands" };    // the tools made (kept): one is made, and everybody has theirs
 		std::map<std::string, int> Tiers;          // the tiers bought of each tool (state to save)
-		std::map<std::string, float> SkillClock;   // seconds since each skill was used, while its wait lasts (state to save)
-		struct CrackState { bool Vein = false; int Index = -1, Count = 0; } Crack;   // the last rock picked
-		struct SwayState { bool Pull = false; int Count = 0; float Age = 1e9f; } Swaying;
 		struct CraftLine { int Queued = 0; float Progress = 0.0f; };
 		std::map<std::string, CraftLine> Lines;   // by output: the menu's queues
 		int Crafted = 0;                          // inputs worked from the queues
@@ -756,8 +750,7 @@ namespace GB::Incremental
 		// dishes cooked (the crops kept are in the stock under their ids)
 		EldersState Elders;                     // the old automatons mended (Elders.cpp; state to save)
 		ClayState Clay;                         // the kiln of the vega (Clay.cpp; state to save)
-		FishingState Fishing;                   // the line that is out, and the fish caught (Fishing.cpp; the catches are saved)
-		bool LightOn = true;                    // the hand lantern, once made (saved)
+		FishingState Fishing;                   // the fish caught (Fishing.cpp; saved)
 		CarpentryState Carpentry;               // the furniture on the bench (Carpentry.cpp; state to save)
 		int BotHarvested = 0;                   // crops the gardener has picked
 		std::set<std::string> Boxes;            // the small sale boxes set up (economy.json stalls with a cost; state to save)
@@ -766,7 +759,6 @@ namespace GB::Incremental
 		HoursState Hours;                       // the lanterns and the boat's order (Hours.cpp; state to save)
 		MineState Mine;                         // the mine (Mine.cpp; state to save: works, piles, the train's place and load, the counts)
 		std::vector<BedInstance> Beds;
-		std::map<std::string, BuffState> Buffs;
 		int Harvested = 0, Eaten = 0, Cooked = 0;
 		long long SoldByYou = 0, SoldAlone = 0;   // coins sold by you (box, stalls, golden strikes) and on their own (chutes, automatons)
 		std::shared_ptr<IslandNav> Nav;           // the automatons' ways (built at Start from the island)
@@ -783,7 +775,6 @@ namespace GB::Incremental
 		void AdvanceSteps();
 		std::map<std::string, float> AutoTimer;  // the built goals that work alone: seconds to the next piece
 		int AutoWorked = 0;
-		std::string ToolId = "hands";             // the active tool (a slot of Slots())
 		std::map<std::string, int> PerkLevel;
 		std::vector<NodeInstance> Nodes;
 		std::vector<SiteInstance> Sites;
@@ -793,7 +784,6 @@ namespace GB::Incremental
 		int FlumeArrived = 0;
 		int TotalStrikes = 0;
 		int CoinsEarned = 0;
-		int Streak = 0;                         // Golpe a tiempo: strikes on the beat in a row
 		std::vector<float> Rolling;             // the chute: seconds each log still rolls
 		int ChuteArrived = 0;
 		std::vector<Slide> Sliding;             // T2, T3: the pieces on their way to the box
@@ -805,6 +795,19 @@ namespace GB::Incremental
 		int BotFelled = 0, BotCarried = 0;
 		std::set<std::string> Told;                // the hidden story: its beats told (Story.h; state to save, nothing in the rules reads it)
 		float Clock = 0.0f;
+	};
+
+	// Whoever acts, for as long as this lives.
+	class As
+	{
+	public:
+		As(Game& game, int player) : m_Game(game), m_Before(game.Acting) { if (player >= 0 && player < static_cast<int>(game.Players.size())) game.Acting = player; }
+		~As() { m_Game.Acting = m_Before; }
+		As(const As&) = delete;
+		As& operator=(const As&) = delete;
+	private:
+		Game& m_Game;
+		int m_Before;
 	};
 
 	const char* NodeStateName(NodeState s);

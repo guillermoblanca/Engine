@@ -53,7 +53,7 @@ namespace
 			const FishingEvent e = g.TickFishing(1.0f / 30.0f, reel);
 			if (e == FishingEvent::Bite && hook) g.HookFish();
 			if (e == FishingEvent::Missed || e == FishingEvent::Landed || e == FishingEvent::Snapped) return e;
-			reel = greedy || (g.Fishing.Phase == FishingPhase::Fighting && !g.Fishing.Pulling && g.Fishing.Tension < 0.85f);
+			reel = greedy || (g.Me().Rod.Phase == FishingPhase::Fighting && !g.Me().Rod.Pulling && g.Me().Rod.Tension < 0.85f);
 		}
 		return FishingEvent::None;
 	}
@@ -159,7 +159,7 @@ int GBTest_incremental_fishing(int argc, char** argv)
 	int tuft = -1;
 	for (size_t i = 0; i < g.Nodes.size(); ++i) if (g.Nodes[i].Element == "esparto") { tuft = static_cast<int>(i); break; }
 	Check(tuft >= 0 && g.CanStrike(tuft), "the esparto can be cut then");
-	Check(g.Craft(sickle->Id, bench) && g.ToolId == sickle->Id && !g.CanCraft(sickle->Id, bench), "the sickle, once and into the hand");
+	Check(g.Craft(sickle->Id, bench) && g.Me().ToolId == sickle->Id && !g.CanCraft(sickle->Id, bench), "the sickle, once and into the hand");
 
 	// ---- the esparto: one stroke of the sickle takes the clump; the hand pulls one at a time; it grows back
 	g.Stock["esparto"] = 0;
@@ -173,19 +173,19 @@ int GBTest_incremental_fishing(int argc, char** argv)
 	for (float t = 0.0f; t < h.FindNode("esparto")->RegrowSeconds + 2.0f; t += 0.1f) g.Tick(0.1f);
 	g.Drop();
 	Check(g.CanStrike(tuft) && g.Nodes[static_cast<size_t>(tuft)].Scale == scale, "it grows back alone");
-	g.ToolId = "hands";
+	g.Me().ToolId = "hands";
 	Check(g.StrikesLeft(g.Nodes[static_cast<size_t>(tuft)]) > 1 && g.BestTool("grass") == sickle->Id, "by hand it takes longer");
 
 	// ---- the lantern takes no slot; the rod strikes nothing
-	g.Carried["esparto"] = 3;
+	g.Me().Carried["esparto"] = 3;
 	g.Stock["esparto"] = need - 3;
 	Check(!g.HandLight() && !g.ToggleLight(), "no lantern yet");
-	Check(g.Craft(lantern->Id, bench) && g.ToolId == "hands" && g.HandLight(), "the lantern lit, with the esparto of the arms too");
+	Check(g.Craft(lantern->Id, bench) && g.Me().ToolId == "hands" && g.HandLight(), "the lantern lit, with the esparto of the arms too");
 	Check(g.Slots() == std::vector<std::string>({ "hands", sickle->Id }) && !g.Select(lantern->Id), "it takes no slot");
 	Check(g.ToggleLight() && !g.HandLight() && g.ToggleLight() && g.HandLight(), "lit and put out");
-	Check(g.Craft(rod->Id, bench) && g.ToolId == rod->Id && !g.CanStrike(tuft), "the rod strikes nothing");
+	Check(g.Craft(rod->Id, bench) && g.Me().ToolId == rod->Id && !g.CanStrike(tuft), "the rod strikes nothing");
 	Check(g.Available("esparto") == 0 && g.ToolNeeds("esparto") == 0, "and then the box takes it");
-	g.Carried["esparto"] = 2;
+	g.Me().Carried["esparto"] = 2;
 	Check(g.SaleLot(true).first == "esparto" && !g.Sell(1.0f, 1.0f, true).empty(), "sold");
 
 	// ---- the beds: with the sickle, all that are ripe round one, and one more of each
@@ -197,11 +197,11 @@ int GBTest_incremental_fishing(int argc, char** argv)
 		BuildTo(k, "house3");
 		k.Owned.insert(sickle->Id);
 		ripe(k);
-		k.ToolId = "hands";
+		k.Me().ToolId = "hands";
 		Check(k.ReapBeds(0) == c.Yield, "by hand, a bed");
 		ripe(k);
-		k.Carried.clear();
-		k.ToolId = sickle->Id;
+		k.Me().Carried.clear();
+		k.Me().ToolId = sickle->Id;
 		const int room = k.Room(c.Id), got = k.ReapBeds(0);
 		Check(got == std::min(room, static_cast<int>(k.Beds.size()) * (c.Yield + sickle->ReapExtra)) && got > c.Yield && k.LoadNow() <= k.Stats().Load, "with the sickle, as many as fit");
 	}
@@ -213,26 +213,26 @@ int GBTest_incremental_fishing(int argc, char** argv)
 		Check(ground(at.At) < at.Level - 0.15f, "the " + at.Id + " has water in its middle (" + std::to_string(ground(at.At)) + ")");
 		BuildTo(g, "log_flume");
 		for (HitoInstance& o : g.Hitos) if (o.Def->Id == "hito1") o.Paid = o.Open = true;
-		g.LightOn = false;
+		g.Me().LightOn = false;
 		for (float hour = 0.0f; hour < 24.0f; hour += 0.5f)
 		{
 			At(g, hour);
 			Check(!g.FishNow(static_cast<int>(w)).empty(), at.Id + " has fish at " + std::to_string(hour));
 		}
-		g.LightOn = true;
+		g.Me().LightOn = true;
 	}
 	At(g, 23.0f);
 	const auto has = [&](const std::string& f) { const auto n = g.FishNow(0); return std::find(n.begin(), n.end(), f) != n.end(); };
 	Check(has("fish_squid"), "the squid comes to the light");
-	g.LightOn = false;
+	g.Me().LightOn = false;
 	Check(!has("fish_squid"), "and not without it");
-	g.LightOn = true;
+	g.Me().LightOn = true;
 	At(g, 12.0f);
 	Check(!has("fish_squid"), "nor by day");
 
 	// ---- a cast: missed, snapped, landed
-	g.Carried.clear();
-	Check(Fish(g, 0, false) == FishingEvent::Missed && g.Fishing.Phase == FishingPhase::Waiting, "not hooked, it goes and the float waits on");
+	g.Me().Carried.clear();
+	Check(Fish(g, 0, false) == FishingEvent::Missed && g.Me().Rod.Phase == FishingPhase::Waiting, "not hooked, it goes and the float waits on");
 	g.StopFishing();
 	Check(!g.HookFish(), "nothing to hook");
 	int landed = 0, snapped = 0;
@@ -241,34 +241,34 @@ int GBTest_incremental_fishing(int argc, char** argv)
 	for (int k = 0; k < 240; ++k)
 	{
 		At(g, static_cast<float>(k % 24));
-		g.Carried.clear();
+		g.Me().Carried.clear();
 		const FishingEvent e = Fish(g, k % static_cast<int>(d.Waters.size()));
-		if (e == FishingEvent::Landed) { ++landed; kinds.insert(g.Fishing.Fish); Check(g.Carried[g.Fishing.Fish] == 1, "into the arms"); seconds += g.Fishing.Clock; }
+		if (e == FishingEvent::Landed) { ++landed; kinds.insert(g.Me().Rod.Fish); Check(g.Me().Carried[g.Me().Rod.Fish] == 1, "into the arms"); seconds += g.Me().Rod.Clock; }
 		snapped += e == FishingEvent::Snapped;
 	}
 	Check(landed == 240 && kinds.size() == d.Fish.size(), "with care every fish comes in, and every kind");
 	int lost = 0;
-	for (int k = 0; k < 60; ++k) { At(g, 7.0f); g.Carried.clear(); lost += Fish(g, 0, true, true) == FishingEvent::Snapped; }
+	for (int k = 0; k < 60; ++k) { At(g, 7.0f); g.Me().Carried.clear(); lost += Fish(g, 0, true, true) == FishingEvent::Snapped; }
 	std::printf("landed %d of 240, %.1f s of fight on average; pulling without a rest %d of 60 lines snap\n", landed, seconds / static_cast<float>(landed), lost);
 	Check(lost > 20, "the line has to be eased");
-	g.Carried = { { "stone", 1000 } };
+	g.Me().Carried = { { "stone", 1000 } };
 	Check(!g.CanCast(0), "not with the arms full");
-	g.Carried.clear();
-	g.ToolId = "axe";
+	g.Me().Carried.clear();
+	g.Me().ToolId = "axe";
 	Check(!g.CanCast(0), "nor without the rod");
-	g.ToolId = rod->Id;
+	g.Me().ToolId = rod->Id;
 	g.Cast(0, d.Waters[0].At);
-	g.ToolId = "hands";
+	g.Me().ToolId = "hands";
 	g.TickFishing(0.1f, false);
-	Check(g.Fishing.Phase == FishingPhase::None, "the rod put away, the line is in");
+	Check(g.Me().Rod.Phase == FishingPhase::None, "the rod put away, the line is in");
 
 	// ---- kept
-	g.LightOn = false;
+	g.Me().LightOn = false;
 	g.Fishing.Used = true;
 	const std::string text = SaveToText(g, SaveFile{});
 	Game back;
 	back.Start(content, placements);
-	Check(LoadFromText(back, text).What == LoadResult::Status::Loaded && back.Fishing.Caught == g.Fishing.Caught && back.Fishing.Used && !back.LightOn && back.Owns(rod->Id), "the catches and the lantern are kept");
+	Check(LoadFromText(back, text).What == LoadResult::Status::Loaded && back.Fishing.Caught == g.Fishing.Caught && back.Fishing.Used && !back.Me().LightOn && back.Owns(rod->Id), "the catches and the lantern are kept");
 	nlohmann::json old = nlohmann::json::parse(text);
 	const auto strip = [](nlohmann::json& j) { j.erase("fishing"); if (j.contains("tools")) j["tools"].erase("light"); };
 	Check(text.find("\"fishing\"") != std::string::npos, "in a block of its own");
@@ -276,7 +276,7 @@ int GBTest_incremental_fishing(int argc, char** argv)
 	for (auto& [key, v] : old.items()) if (v.is_object()) strip(v);
 	Game before;
 	before.Start(content, placements);
-	Check(LoadFromText(before, old.dump()).What == LoadResult::Status::Loaded && before.Fishing.Caught.empty() && before.LightOn, "an older game loads without");
+	Check(LoadFromText(before, old.dump()).What == LoadResult::Status::Loaded && before.Fishing.Caught.empty() && before.Me().LightOn, "an older game loads without");
 	if (failures == 0) std::printf("the sickle, the lantern and the rod: ok\n");
 	return failures == 0 ? 0 : 1;
 }

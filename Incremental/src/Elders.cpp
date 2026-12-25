@@ -71,9 +71,9 @@ namespace GB::Incremental
 		{
 			int need = n;
 			const auto take = [&](int& from) { const int k = std::min(need, from); from -= k; need -= k; };
-			if (res == Data->Hand.CutResource) take(CarriedLogs);
-			if (res == Data->Hand.CutOutput) take(CarriedPlanks);
-			if (const auto it = Carried.find(res); it != Carried.end()) { take(it->second); if (it->second == 0) Carried.erase(it); }
+			if (res == Data->Hand.CutResource) take(Me().CarriedLogs);
+			if (res == Data->Hand.CutOutput) take(Me().CarriedPlanks);
+			if (const auto it = Me().Carried.find(res); it != Me().Carried.end()) { take(it->second); if (it->second == 0) Me().Carried.erase(it); }
 			take(Stock[res]);
 		}
 	}

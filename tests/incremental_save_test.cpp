@@ -58,16 +58,16 @@ namespace
 	{
 		std::vector<std::string> d;
 #define GB_SAME(field) if (!(a.field == b.field)) d.push_back(#field)
-		GB_SAME(Stock); GB_SAME(CarriedLogs); GB_SAME(CarriedPlanks); GB_SAME(Carried); GB_SAME(Owned); GB_SAME(Crafted); GB_SAME(Felled);
+		GB_SAME(Stock); GB_SAME(Me().CarriedLogs); GB_SAME(Me().CarriedPlanks); GB_SAME(Me().Carried); GB_SAME(Owned); GB_SAME(Crafted); GB_SAME(Felled);
 		GB_SAME(StepsDone); GB_SAME(CoinFraction); GB_SAME(BotEarned); GB_SAME(BotEarnedFraction); GB_SAME(BotLogShare); GB_SAME(BotStones);
 		GB_SAME(BotStonesFed); GB_SAME(SawyerLogs); GB_SAME(LyingIntegral); GB_SAME(AutoLevel); GB_SAME(Day); GB_SAME(ChargeQueue); GB_SAME(SlotBot);
-		GB_SAME(AutoTimer); GB_SAME(AutoWorked); GB_SAME(ToolId); GB_SAME(PerkLevel); GB_SAME(HitosOpened); GB_SAME(Floating); GB_SAME(FlumeArrived);
-		GB_SAME(TotalStrikes); GB_SAME(CoinsEarned); GB_SAME(Streak); GB_SAME(Rolling); GB_SAME(ChuteArrived); GB_SAME(SlideSold); GB_SAME(SlideFed);
+		GB_SAME(AutoTimer); GB_SAME(AutoWorked); GB_SAME(Me().ToolId); GB_SAME(PerkLevel); GB_SAME(HitosOpened); GB_SAME(Floating); GB_SAME(FlumeArrived);
+		GB_SAME(TotalStrikes); GB_SAME(CoinsEarned); GB_SAME(Me().Streak); GB_SAME(Rolling); GB_SAME(ChuteArrived); GB_SAME(SlideSold); GB_SAME(SlideFed);
 		GB_SAME(SlideCoins); GB_SAME(ChainFelled); GB_SAME(BotFelled); GB_SAME(BotCarried); GB_SAME(Clock);
 		GB_SAME(DayTime); GB_SAME(DayStart.Clock); GB_SAME(DayStart.Coins); GB_SAME(DayStart.BotCoins); GB_SAME(DayStart.Felled); GB_SAME(DayStart.BotFelled);
 		GB_SAME(DayStart.Stones); GB_SAME(DayStart.Built); GB_SAME(DayStart.SoldByYou); GB_SAME(DayStart.SoldAlone);
 		GB_SAME(Furniture); GB_SAME(Told); GB_SAME(NightBase); GB_SAME(SoldByYou); GB_SAME(SoldAlone);
-		GB_SAME(Harvested); GB_SAME(Eaten); GB_SAME(Cooked); GB_SAME(Beds.size()); GB_SAME(Buffs.size());
+		GB_SAME(Harvested); GB_SAME(Eaten); GB_SAME(Cooked); GB_SAME(Beds.size()); GB_SAME(Me().Buffs.size());
 		GB_SAME(Lines.size()); GB_SAME(Nodes.size()); GB_SAME(Sites.size()); GB_SAME(Hitos.size()); GB_SAME(Bots.size()); GB_SAME(Posts.size());
 		GB_SAME(Sliding.size());
 #undef GB_SAME
@@ -104,10 +104,10 @@ namespace
 			if (x.At != y.At || x.Zone != y.Zone || x.Owned != y.Owned || x.Crop != y.Crop || x.Grown != y.Grown || x.Ready != y.Ready || x.Choice != y.Choice)
 				d.push_back("Beds[" + std::to_string(i) + "]");
 		}
-		for (const auto& [stat, x] : a.Buffs)
+		for (const auto& [stat, x] : a.Me().Buffs)
 		{
-			const auto it = b.Buffs.find(stat);
-			if (it == b.Buffs.end() || it->second.Power != x.Power || it->second.Left != x.Left || it->second.From != x.From) d.push_back("Buffs[" + stat + "]");
+			const auto it = b.Me().Buffs.find(stat);
+			if (it == b.Me().Buffs.end() || it->second.Power != x.Power || it->second.Left != x.Left || it->second.From != x.From) d.push_back("Buffs[" + stat + "]");
 		}
 		for (size_t i = 0; i < a.Sliding.size() && i < b.Sliding.size(); ++i)
 		{
@@ -184,8 +184,8 @@ namespace
 			g.UseBed(0);
 			for (int k = 0; k < 400 && g.StateOf(0) != BedState::Ripe; ++k) g.Tick(0.25f);
 			g.UseBed(0);
-			g.Stock["veg_tomato"] += g.Carried["veg_tomato"];   // the tomatoes kept in the stock (dropped on a pile; the log in the arms stays)
-			g.Carried.erase("veg_tomato");
+			g.Stock["veg_tomato"] += g.Me().Carried["veg_tomato"];   // the tomatoes kept in the stock (dropped on a pile; the log in the arms stays)
+			g.Me().Carried.erase("veg_tomato");
 			g.BuyBed(1);
 			g.UseBed(1);
 			g.BuyBed(2);
@@ -243,7 +243,7 @@ int GBTest_incremental_save(int argc, char** argv)
 		int perks = 0;
 		for (const auto& [id, lv] : a.PerkLevel) perks += lv;
 		std::printf("played: %d works built, %d tree levels, %zu automatons (%d at work, %d charging), %d logs lying, %d in the arms, day %d, %.0f s\n",
-			built, perks, a.Bots.size(), working, charging, lying, a.CarriedLogs, a.Day, a.Clock);
+			built, perks, a.Bots.size(), working, charging, lying, a.Me().CarriedLogs, a.Day, a.Clock);
 		std::printf("house: %zu pieces bought, comfort %d, the night's pot %.0f coins (pays %lld), sold by you %lld, alone %lld; the automatons' %lld (today %lld)\n",
 			a.Furniture.size(), a.Stats().Comfort, a.NightBase, a.NightValue(), a.SoldByYou, a.SoldAlone, a.BotEarned, a.BotEarned - a.DayStart.BotCoins);
 		Expect(built >= 5 && perks >= 5 && a.Bots.size() >= 5 && a.Day == 2, "the stretch played: works, tree, automatons and a night");
@@ -251,8 +251,8 @@ int GBTest_incremental_save(int argc, char** argv)
 		int sown = 0, ripe = 0;
 		for (int i = 0; i < static_cast<int>(a.Beds.size()); ++i) { sown += a.StateOf(i) == BedState::Growing; ripe += a.StateOf(i) == BedState::Ripe; }
 		std::printf("garden: %d beds taken, %d growing, %d ripe, %d harvested, %d tomatoes kept, foods on %zu stats (walk %.0f s left)\n",
-			a.BedsOwned(), sown, ripe, a.Harvested, a.Count("veg_tomato"), a.Buffs.size(), a.Buffs.count("walk") ? a.Buffs.at("walk").Left : 0.0f);
-		Expect(a.BedsOwned() == 3 && sown >= 1 && ripe >= 1 && a.Harvested >= 3 && a.Count("veg_tomato") >= 1 && a.Buffs.count("walk") == 1,
+			a.BedsOwned(), sown, ripe, a.Harvested, a.Count("veg_tomato"), a.Me().Buffs.size(), a.Me().Buffs.count("walk") ? a.Me().Buffs.at("walk").Left : 0.0f);
+		Expect(a.BedsOwned() == 3 && sown >= 1 && ripe >= 1 && a.Harvested >= 3 && a.Count("veg_tomato") >= 1 && a.Me().Buffs.count("walk") == 1,
 			"the garden: beds taken, growing and ripe, a crop kept, a food working");
 	}
 	SaveFile file;
@@ -457,7 +457,7 @@ int GBTest_incremental_save(int argc, char** argv)
 		Expect(c.PerkLevel["cap_porter"] == content.Hand.FindPerk("cap_porter")->Levels && HasWarning(r, "cut to them"), "a level over the node's cut to its levels");
 		c.PerkLevel["cap_porter"] = saved.PerkLevel.count("cap_porter") ? saved.PerkLevel.at("cap_porter") : 0;
 		if (c.PerkLevel["cap_porter"] == 0) c.PerkLevel.erase("cap_porter");
-		Expect(!c.Owned.count("laser_saw") && c.ToolId == "hands" && HasWarning(r, "laser_saw"), "an unknown tool skipped, the hands in hand");
+		Expect(!c.Owned.count("laser_saw") && c.Me().ToolId == "hands" && HasWarning(r, "laser_saw"), "an unknown tool skipped, the hands in hand");
 		Expect(HasWarning(r, "space_elevator") && HasWarning(r, "hito9") && HasWarning(r, "moon_mill") && HasWarning(r, "robot_chef") && HasWarning(r, "furn_throne"),
 			"a goal, a hito, an auto level, a trade and a piece of furniture that are gone, named (" + Join(r.Warnings) + ")");
 		Expect(c.Furniture == saved.Furniture, "the furniture as saved, the gone piece left out");

@@ -198,10 +198,10 @@ int GBTest_incremental_loop(int argc, char** argv)
 		// the damage left over: two stones from one strike on the boulder, two more logs from a pine felled with lots to spare
 		const int rock = FindNode(p, "stone_rock");
 		const StrikeResult rs = p.Strike(rock, 0.99f);
-		Expect(rs.Finished && p.Carried["stone"] == 2 && rs.Overflow == 1, "a strike of 12.25 on a stone of 6: two stones (continuous overflow)");
-		p.Carried.clear();
+		Expect(rs.Finished && p.Me().Carried["stone"] == 2 && rs.Overflow == 1, "a strike of 12.25 on a stone of 6: two stones (continuous overflow)");
+		p.Me().Carried.clear();
 		p.Owned.insert("axe");
-		p.ToolId = "axe";
+		p.Me().ToolId = "axe";
 		const int pine = FindNode(p, "pine");
 		const StrikeResult ps = p.Strike(pine, 0.99f);
 		Expect(ps.Finished && ps.Overflow == 2 && p.Nodes[static_cast<size_t>(pine)].Lying == 4, "an axe strike of 49 on a pine of 8: +2 logs (the cap), 4 lying");
@@ -261,11 +261,11 @@ int GBTest_incremental_loop(int argc, char** argv)
 		s.PerkLevel["sale_lucky"] = 20;
 		s.PerkLevel["sale_jackpot"] = 10;
 		s.Sell(0.5f, 0.6f);
-		Expect(s.LastSale.Count == 10 && s.LastSale.Jackpot == 1 && s.LastSale.Lucky == 2 && s.LastSale.Coins == 15 * (7 + 2 * 2 + 10) && s.Count("plank") == 0,
+		Expect(s.Me().LastSale.Count == 10 && s.Me().LastSale.Jackpot == 1 && s.Me().LastSale.Lucky == 2 && s.Me().LastSale.Coins == 15 * (7 + 2 * 2 + 10) && s.Count("plank") == 0,
 			"a lucky lot: 1 plank at x10, 2 at x2 (the expected count rounded by the roll)");
 		s.Stock["plank"] = 10;
 		s.Sell();
-		Expect(s.LastSale.Lucky == 0 && s.LastSale.Jackpot == 0 && s.LastSale.Coins == 150, "without the rolls, no luck");
+		Expect(s.Me().LastSale.Lucky == 0 && s.Me().LastSale.Jackpot == 0 && s.Me().LastSale.Coins == 150, "without the rolls, no luck");
 		s.PerkLevel["sale_haggle"] = 30;
 		s.PerkLevel["sale_brand"] = 10;
 		s.Stock["plank"] = 1;
@@ -307,7 +307,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		m.Start(content, content.Layout);
 		BuildGoal(m, "workbench");
 		m.Stock["log"] = 2;
-		m.CarriedLogs = 1;
+		m.Me().CarriedLogs = 1;
 		Expect(m.Queue(content.Hand.CutOutput, -1) == 3 && m.Count("plank") == 9, "the workbench: three logs into nine planks at once");
 		BuildGoal(m, "better_saw_bench");
 		m.Stock["log"] = 1;
@@ -323,7 +323,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(m.Count("log") == 0 && m.Count("plank") == 8, "the water saw: a log every 3 s, 4 planks");
 		BuildGoal(m, "log_chute");
 		m.Sites[static_cast<size_t>(waterSaw)].Built = false;
-		m.CarriedLogs = 3;
+		m.Me().CarriedLogs = 3;
 		const int logs = m.Count("log");
 		Expect(m.Chute(chute) == 3 && m.Rolling.size() == 3, "three logs into the chute");
 		m.Tick(content.Hand.ChuteSeconds + 2.0f);
@@ -335,10 +335,10 @@ int GBTest_incremental_loop(int argc, char** argv)
 		t.Stock["coin"] = 119;
 		Expect(t.Slots() == std::vector<std::string>{ "hands" } && t.CraftableAt(workbench).empty(), "slots: the hand alone; 119 coins do not make the axe");
 		t.Stock["coin"] = 120;
-		Expect(t.CraftableAt(workbench) == "axe" && t.Craft("axe", workbench) && t.ToolId == "axe" && t.Count("coin") == 0, "the axe: 120 coins at the workbench, the active tool");
-		Expect(t.Slots() == std::vector<std::string>{ "hands", "axe" } && t.SelectSlot(0) && t.ToolId == "hands" && !t.SelectSlot(2), "slots: hand 1, axe 2");
+		Expect(t.CraftableAt(workbench) == "axe" && t.Craft("axe", workbench) && t.Me().ToolId == "axe" && t.Count("coin") == 0, "the axe: 120 coins at the workbench, the active tool");
+		Expect(t.Slots() == std::vector<std::string>{ "hands", "axe" } && t.SelectSlot(0) && t.Me().ToolId == "hands" && !t.SelectSlot(2), "slots: hand 1, axe 2");
 		t.CycleTool(1);
-		Expect(t.ToolId == "axe", "the wheel: the next slot");
+		Expect(t.Me().ToolId == "axe", "the wheel: the next slot");
 		BuildGoal(t, "better_saw_bench");
 		t.Stock["coin"] = 5000;
 		Expect(t.CraftableAt(better) == "hand_saw" && t.Craft("hand_saw", better) && t.BestTool("wood") == "axe", "the hand saw at the improved bench (5 K); the axe stays the best for felling");
@@ -356,7 +356,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(!t.CanSaw(fresh) && t.Select("hand_saw") && t.CanSaw(fresh), "the lying log is sawn only with a saw in hand");
 		int sawStrikes = 0;
 		while (t.CanSaw(fresh)) { ++sawStrikes; if (t.Saw(fresh, 0.99f).Finished) break; }
-		Expect(sawStrikes == 3 && t.CarriedPlanks == 5 && t.Nodes[static_cast<size_t>(fresh)].State == NodeState::Stump, "the hand saw: a log in 3 strikes, 5 planks in the arms");
+		Expect(sawStrikes == 3 && t.Me().CarriedPlanks == 5 && t.Nodes[static_cast<size_t>(fresh)].State == NodeState::Stump, "the hand saw: a log in 3 strikes, 5 planks in the arms");
 	}
 
 	// the house's phases (economia-progresion-v3.md 7, decisiones 2026-12-22): coins and stone, the stone in parts at its site, the coins whole;
@@ -376,7 +376,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(!hs.ZoneOpen("vega"), "the vega is closed before F2");
 		hs.Stock["stone"] = 25;
 		Expect(hs.SaleLot().first != "stone", "the box keeps the stone F2 still needs");
-		hs.Carried["stone"] = 10;
+		hs.Me().Carried["stone"] = 10;
 		Expect(hs.Deliver(f2) == 35 && hs.MaterialNeeded(f2, "stone") == 25 && !hs.Built("house2"), "35 stones delivered in parts, no coins yet");
 		hs.Stock["stone"] = 40;
 		Expect(hs.SaleLot() == std::pair<std::string, int>{ "stone", 15 }, "the box sells only the stone over what F2 needs");
@@ -402,24 +402,24 @@ int GBTest_incremental_loop(int argc, char** argv)
 		c.Start(content, content.Layout);
 		c.Stock["plank"] = 10;
 		c.Stock["planed"] = 2;
-		c.CarriedPlanks = 3;
+		c.Me().CarriedPlanks = 3;
 		Expect(!c.CanChute(plankChute) && !c.StallOpen("sawmill_stall"), "no T2 and no stall before T2 is built");
 		BuildGoal(c, "plank_chute");
 		Expect(c.StallOpen("sawmill_stall") && c.ChuteTakes(plankChute) == 15, "T2 built: its mouth takes the 3 planks carried, the 10 of the pile and the 2 planed");
 		const int coins = c.Count("coin");
-		Expect(c.Chute(plankChute) == 15 && c.Sliding.size() == 15 && c.Count("plank") == 0 && c.CarriedPlanks == 0, "15 pieces sliding down T2");
+		Expect(c.Chute(plankChute) == 15 && c.Sliding.size() == 15 && c.Count("plank") == 0 && c.Me().CarriedPlanks == 0, "15 pieces sliding down T2");
 		const float run = content.Hand.FindChute("plank_chute")->Seconds;
 		c.Tick(run - 0.5f);
 		Expect(c.Count("coin") == coins, "not yet at the box");
 		c.Tick(6.0f);
 		Expect(c.Sliding.empty() && c.Count("coin") == coins + 13 * 15 + 2 * 30 && c.SlideSold == 15, "sold on arrival: 13 planks at 15 and 2 planed at 30 (255 coins)");
 		c.Stock["plank"] = 4;
-		c.CarriedLogs = 2;
+		c.Me().CarriedLogs = 2;
 		Expect(c.SaleLot(true) == std::pair<std::string, int>{ "log", 2 } && c.Sell(1.0f, 1.0f, true).count("log") && c.Count("plank") == 4, "the stall sells the carried logs, never the pile");
 		Expect(!c.CanSell(true), "with empty arms the stall has nothing to sell");
 		// T3 feeds the house's F2, then sells
 		for (const std::string& id : { "workbench", "log_chute", "house1", "better_saw_bench", "stone_chute" }) BuildGoal(c, id);
-		c.Carried["stone"] = 70;
+		c.Me().Carried["stone"] = 70;
 		Expect(c.CurrentSiteIndex() == house[1] && c.Chute(stoneChute) == 70, "70 stones down T3 while F2 is the goal");
 		const int before = c.Count("coin");
 		c.Tick(content.Hand.FindChute("stone_chute")->Seconds + 6.0f);
@@ -1030,11 +1030,11 @@ int GBTest_incremental_loop(int argc, char** argv)
 		for (int k = 0; k < 60; ++k) g.Tick(1.0f);
 		Expect(g.StateOf(0) == BedState::Ripe && g.StageOf(0) == 2 && g.Beds[0].Ready == 3, "90 s: ripe, its 3 tomatoes waiting");
 		// harvested into the arms by weight; what does not fit waits on the bed
-		g.CarriedLogs = 2;   // the load full (2 logs of weight 3)
+		g.Me().CarriedLogs = 2;   // the load full (2 logs of weight 3)
 		Expect(!g.CanHarvest(0) && !g.UseBed(0), "a full load harvests nothing");
-		g.CarriedLogs = 1;
-		Expect(g.Harvest(0) == 3 && g.Carried["veg_tomato"] == 3 && g.StateOf(0) == BedState::Empty && g.Harvested == 3, "three tomatoes into the arms beside a log; the bed bare");
-		g.CarriedLogs = 0;
+		g.Me().CarriedLogs = 1;
+		Expect(g.Harvest(0) == 3 && g.Me().Carried["veg_tomato"] == 3 && g.StateOf(0) == BedState::Empty && g.Harvested == 3, "three tomatoes into the arms beside a log; the bed bare");
+		g.Me().CarriedLogs = 0;
 		// sold at its price, at the box and at a stall (what is carried)
 		{
 			Game box = g;
@@ -1042,9 +1042,9 @@ int GBTest_incremental_loop(int argc, char** argv)
 			Expect(res == "veg_tomato" && n == 3 && box.SaleCoins() == 360 && box.SaleCoins(true) == 360, "the box and the stalls sell the 3 tomatoes for 360");
 			const int before = box.Count("coin");
 			box.Sell();
-			Expect(box.Count("coin") == before + 360 && box.Carried.count("veg_tomato") == 0 && box.SoldByYou == 360, "sold: +360 coins, by you");
+			Expect(box.Count("coin") == before + 360 && box.Me().Carried.count("veg_tomato") == 0 && box.SoldByYou == 360, "sold: +360 coins, by you");
 			// kept: dropped on a pile it goes to the stock under its id, and the box does not sell it from there
-			box.Carried["veg_bean"] = 2;
+			box.Me().Carried["veg_bean"] = 2;
 			box.Drop();
 			box.Stock["plank"] = 0;
 			box.Stock["stone"] = 0;
@@ -1060,16 +1060,16 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(g.BuyBed(2) && g.BuyBed(3) && g.BedCost() < 0.0 && g.Count("coin") == 100000 - 7500, "the third and fourth beds: 2.5 K and 5 K; none left");
 		// eating: +30 % for 120 s, from the arms first; the same again renews the seconds, never adds; it wears off
 		const HandStats before = g.Stats();
-		Expect(g.EatChoice() == "veg_tomato" && g.Eat("veg_tomato") && g.Carried["veg_tomato"] == 2, "Q eats a tomato from the arms");
+		Expect(g.EatChoice() == "veg_tomato" && g.Eat("veg_tomato") && g.Me().Carried["veg_tomato"] == 2, "Q eats a tomato from the arms");
 		const HandStats fed = g.Stats();
 		Expect(Near(fed.Walk, before.Walk * 1.3f) && Near(fed.Run, before.Run * 1.3f) && Near(fed.Carry, before.Carry * 1.3f) && Near(fed.Damage, before.Damage),
 			"the tomato: +30 % walking, running and carrying");
-		Expect(g.Buffs.count("walk") && Near(g.Buffs["walk"].Left, 120.0f) && Near(g.Buffs["walk"].Power, 0.3f), "for 120 s");
+		Expect(g.Me().Buffs.count("walk") && Near(g.Me().Buffs["walk"].Left, 120.0f) && Near(g.Me().Buffs["walk"].Power, 0.3f), "for 120 s");
 		for (int k = 0; k < 60; ++k) g.Tick(1.0f);
-		Expect(Near(g.Buffs["walk"].Left, 60.0f) && g.CanEat("veg_tomato") && g.Eat("veg_tomato"), "a minute on: another tomato");
-		Expect(Near(g.Buffs["walk"].Left, 120.0f) && Near(g.Buffs["walk"].Power, 0.3f) && Near(g.Stats().Walk, before.Walk * 1.3f), "the same food renews its 120 s and does not add up");
+		Expect(Near(g.Me().Buffs["walk"].Left, 60.0f) && g.CanEat("veg_tomato") && g.Eat("veg_tomato"), "a minute on: another tomato");
+		Expect(Near(g.Me().Buffs["walk"].Left, 120.0f) && Near(g.Me().Buffs["walk"].Power, 0.3f) && Near(g.Stats().Walk, before.Walk * 1.3f), "the same food renews its 120 s and does not add up");
 		for (int k = 0; k < 121; ++k) g.Tick(1.0f);
-		Expect(g.Buffs.empty() && Near(g.Stats().Walk, before.Walk), "past its 120 s it wears off");
+		Expect(g.Me().Buffs.empty() && Near(g.Stats().Walk, before.Walk), "past its 120 s it wears off");
 		// the potato on the load (over the whole load) and the bean on the damage; the three add up; from the stock when the arms have none
 		g.Stock["veg_potato"] = 1;
 		g.Stock["veg_bean"] = 1;
@@ -1081,13 +1081,13 @@ int GBTest_incremental_loop(int argc, char** argv)
 		k.Start(content, content.Layout);
 		BuildGoal(k, "house1");
 		BuildGoal(k, "house2");
-		k.Carried["veg_tomato"] = 2;
+		k.Me().Carried["veg_tomato"] = 2;
 		Expect(!k.CanCook() && !k.Cook(), "one kind of crop: no dish");
 		k.Stock["veg_bean"] = 1;
-		Expect(k.CanCook() && k.Cook() && k.Carried["veg_tomato"] == 1 && k.Count("veg_bean") == 0 && k.Cooked == 1, "a tomato and a bean: a dish");
-		Expect(Near(k.BuffOn("walk"), gd.DishPower) && Near(k.BuffOn("damage"), gd.DishPower) && Near(k.Buffs["walk"].Left, 300.0f) && k.BuffOn("load") == 0.0f,
+		Expect(k.CanCook() && k.Cook() && k.Me().Carried["veg_tomato"] == 1 && k.Count("veg_bean") == 0 && k.Cooked == 1, "a tomato and a bean: a dish");
+		Expect(Near(k.BuffOn("walk"), gd.DishPower) && Near(k.BuffOn("damage"), gd.DishPower) && Near(k.Me().Buffs["walk"].Left, 300.0f) && k.BuffOn("load") == 0.0f,
 			"the dish: +50 % walking and damage for 300 s");
-		Expect(!k.CanEat("veg_tomato") && !k.Eat("veg_tomato") && k.Carried["veg_tomato"] == 1, "a raw tomato never shortens the dish: not eaten");
+		Expect(!k.CanEat("veg_tomato") && !k.Eat("veg_tomato") && k.Me().Carried["veg_tomato"] == 1, "a raw tomato never shortens the dish: not eaten");
 		// the table +10 points to every food, the jars +60 coins a crop, the kitchen complete +300 s a dish
 		k.Stock["coin"] = 20000;
 		Expect(Near(k.FoodBuff("veg_potato").Power, 0.3f) && k.BuyFurniture("furn_table") && Near(k.FoodBuff("veg_potato").Power, 0.4f), "the table: a food +30 % -> +40 %");
@@ -1095,11 +1095,11 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(Near(static_cast<float>(plain), 120.0f) && k.BuyFurniture("furn_jars") && Near(static_cast<float>(k.UnitPrice("veg_tomato", k.Stats())), 180.0f) &&
 			Near(static_cast<float>(k.UnitPrice("plank", k.Stats())), 15.0f), "the jars: a crop sold 120 -> 180 coins (a plank as it was)");
 		Expect(k.RoomComplete("kitchen") && Near(k.Stats().DishSeconds, 600.0f), "the kitchen complete: a dish lasts 600 s");
-		k.Carried["veg_tomato"] = 1;
-		k.Carried["veg_potato"] = 1;
-		Expect(k.Cook() && Near(k.Buffs["load"].Left, 600.0f) && Near(k.BuffOn("load"), 0.6f) && Near(k.Buffs["walk"].Left, 600.0f), "a dish now: +60 % for 600 s");
+		k.Me().Carried["veg_tomato"] = 1;
+		k.Me().Carried["veg_potato"] = 1;
+		Expect(k.Cook() && Near(k.Me().Buffs["load"].Left, 600.0f) && Near(k.BuffOn("load"), 0.6f) && Near(k.Me().Buffs["walk"].Left, 600.0f), "a dish now: +60 % for 600 s");
 		const int sale = k.SaleCoins();
-		k.Carried["veg_bean"] = 3;
+		k.Me().Carried["veg_bean"] = 3;
 		Expect(sale == 0 && k.SaleCoins() == 540, "3 beans sold with the jars: 540");
 		// the room left for later: a gardener trade and the hydroponics, data only
 		Expect(gd.Automation.size() == 1 && gd.Automation[0].After == "house5" && gd.Gardener == "gardener", "the automation of the garden: a gardener, and room for the hydroponics (F5)");

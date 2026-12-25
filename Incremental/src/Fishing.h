@@ -47,7 +47,11 @@ namespace GB::Incremental
 	{
 		std::map<std::string, int> Caught;    // by fish (saved)
 		bool Used = false;                    // its line has been told (saved)
-		// the cast that is out (not saved)
+	};
+
+	// The line somebody has out (Players.h; not saved).
+	struct FishingCast
+	{
 		FishingPhase Phase = FishingPhase::None;
 		int Water = -1;
 		glm::vec2 At{ 0.0f };

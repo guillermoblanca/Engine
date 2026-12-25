@@ -54,12 +54,12 @@ int GBTest_incremental_hud(int, char**)
 			const auto& [res, need] = *g.Sites[static_cast<size_t>(site)].Target->Materials.begin();
 			g.Sites[static_cast<size_t>(site)].Given[res] = need / 2;
 			g.Stock[res] = 1;
-			g.Carried[res] = 1;
+			g.Me().Carried[res] = 1;
 			const GoalView v = ViewOf(g, { Meta::Kind::Site, site });
 			const GoalView::Row* row = nullptr;
 			for (const GoalView::Row& r : v.Rows) if (r.Resource == res) row = &r;
 			Check(v.Rows.size() >= 2 && row && row->There == need / 2 && row->Have == need / 2 + 2 && row->Missing() == need - need / 2 - 2, "the material's row: delivered, had and missing");
-			g.Stock[res] = g.Carried[res] = 0;
+			g.Stock[res] = g.Me().Carried[res] = 0;
 		}
 	}
 	// a hito, and its work once paid
@@ -95,7 +95,7 @@ int GBTest_incremental_hud(int, char**)
 		e.Clock += 1.0f;
 		in.Update(e);
 		Check(in.CoinsPerMinute() == 0, "the night's payment is no pace");
-		e.Carried["stone"] = 3;
+		e.Me().Carried["stone"] = 3;
 		e.Sell(1.0f, 1.0f, true);   // (the box itself, as one sells there)
 		in.Update(e);
 		Check(in.CoinsPerMinute() == static_cast<long long>(std::floor(3.0 * e.ArrivalValue("stone") + 1e-6)), "three stones sold at the box");
@@ -154,10 +154,10 @@ int GBTest_incremental_hud(int, char**)
 		e.Start(content, content.Layout);
 		LoadView l = LoadOf(e);
 		Check(l.Now == 0 && l.Most == e.Stats().Load && l.Pieces.empty() && l.Fits == 0, "empty arms");
-		e.CarriedLogs = 1;
+		e.Me().CarriedLogs = 1;
 		l = LoadOf(e);
 		Check(l.Pieces.size() == 1 && l.Fits == e.Stats().CarryLog, "one kind: how many of it fit");
-		e.Carried["stone"] = 2;
+		e.Me().Carried["stone"] = 2;
 		l = LoadOf(e);
 		Check(l.Pieces.size() == 2 && l.Fits == 0 && l.Now == e.LoadNow(), "two kinds: by weight");
 	}

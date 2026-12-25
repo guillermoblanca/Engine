@@ -111,7 +111,7 @@ namespace GB::Incremental
 		if (!CanHarvest(bed)) return 0;
 		BedInstance& b = Beds[static_cast<size_t>(bed)];
 		const int take = std::min(b.Ready, Room(b.Crop));
-		Carried[b.Crop] += take;
+		Me().Carried[b.Crop] += take;
 		b.Ready -= take;
 		Harvested += take;
 		if (b.Ready == 0) { b.Crop.clear(); b.Grown = 0.0f; }   // bare again: E sows it
@@ -146,7 +146,7 @@ namespace GB::Incremental
 			if (took > 0 && Beds[static_cast<size_t>(b)].Crop.empty())   // cut to the last: nothing is left behind on the plant
 			{
 				const int more = std::min(t.ReapExtra, Room(crop));
-				Carried[crop] += more;
+				Me().Carried[crop] += more;
 				Harvested += more;
 				n += more;
 			}
@@ -196,16 +196,16 @@ namespace GB::Incremental
 	bool Game::CanEat(const std::string& crop) const
 	{
 		const Hands::Crop* c = Data->Hand.Garden.Find(crop);
-		return c && Available(crop) > 0 && Improves(Buffs, c->Stat, FoodBuff(crop));
+		return c && Available(crop) > 0 && Improves(Me().Buffs, c->Stat, FoodBuff(crop));
 	}
 
 	bool Game::Eat(const std::string& crop)
 	{
 		if (!CanEat(crop)) return false;
 		// from the arms first, then from the stock
-		if (auto it = Carried.find(crop); it != Carried.end() && it->second > 0) { if (--it->second == 0) Carried.erase(it); }
+		if (auto it = Me().Carried.find(crop); it != Me().Carried.end() && it->second > 0) { if (--it->second == 0) Me().Carried.erase(it); }
 		else --Stock[crop];
-		Apply(Buffs, Data->Hand.Garden.Find(crop)->Stat, FoodBuff(crop));
+		Apply(Me().Buffs, Data->Hand.Garden.Find(crop)->Stat, FoodBuff(crop));
 		++Eaten;
 		return true;
 	}
@@ -217,8 +217,8 @@ namespace GB::Incremental
 		for (const Hands::Crop& c : Data->Hand.Garden.Crops)
 		{
 			if (!CanEat(c.Id)) continue;
-			const auto it = Buffs.find(c.Stat);
-			const float left = it == Buffs.end() ? 0.0f : it->second.Left;
+			const auto it = Me().Buffs.find(c.Stat);
+			const float left = it == Me().Buffs.end() ? 0.0f : it->second.Left;
 			if (left < fewest - 1e-4f) { fewest = left; best = c.Id; }
 		}
 		return best;
@@ -226,8 +226,8 @@ namespace GB::Incremental
 
 	float Game::BuffOn(const std::string& stat) const
 	{
-		const auto it = Buffs.find(stat);
-		return it == Buffs.end() ? 0.0f : it->second.Power;
+		const auto it = Me().Buffs.find(stat);
+		return it == Me().Buffs.end() ? 0.0f : it->second.Power;
 	}
 
 	std::vector<std::string> Game::DishCrops() const
@@ -247,7 +247,7 @@ namespace GB::Incremental
 		const HandStats s = Stats();
 		BuffState dish{ gd.DishPower + s.BuffPower, s.DishSeconds, "dish" };
 		for (const std::string& c : crops)
-			if (Improves(Buffs, gd.Find(c)->Stat, dish)) return true;
+			if (Improves(Me().Buffs, gd.Find(c)->Stat, dish)) return true;
 		return false;
 	}
 
@@ -259,9 +259,9 @@ namespace GB::Incremental
 		const BuffState dish{ gd.DishPower + s.BuffPower, s.DishSeconds, "dish" };
 		for (const std::string& c : DishCrops())
 		{
-			if (auto it = Carried.find(c); it != Carried.end() && it->second > 0) { if (--it->second == 0) Carried.erase(it); }
+			if (auto it = Me().Carried.find(c); it != Me().Carried.end() && it->second > 0) { if (--it->second == 0) Me().Carried.erase(it); }
 			else --Stock[c];
-			Apply(Buffs, gd.Find(c)->Stat, dish);
+			Apply(Me().Buffs, gd.Find(c)->Stat, dish);
 		}
 		++Cooked;
 		return true;

@@ -60,7 +60,7 @@ namespace GB::Incremental
 		if (!CanRemake(tool, site)) return false;
 		Pay(TierCost(*NextTier(tool)));
 		++Tiers[tool];
-		ToolId = tool;
+		Me().ToolId = tool;
 		return true;
 	}
 
@@ -90,11 +90,11 @@ namespace GB::Incremental
 	void Game::NoteCrack(bool vein, int index)
 	{
 		if (const ToolGesture* g = Gesture(); !g || g->What != ToolGesture::Kind::Pry) return;
-		if (Crack.Vein != vein || Crack.Index != index) Crack = { vein, index, 0 };
-		++Crack.Count;
+		if (Me().Crack.Vein != vein || Me().Crack.Index != index) Me().Crack = { vein, index, 0 };
+		++Me().Crack.Count;
 	}
 
-	int Game::CracksOn(bool vein, int index) const { return Crack.Vein == vein && Crack.Index == index ? Crack.Count : 0; }
+	int Game::CracksOn(bool vein, int index) const { return Me().Crack.Vein == vein && Me().Crack.Index == index ? Me().Crack.Count : 0; }
 
 	bool Game::CanPry(bool vein, int index) const
 	{
@@ -106,7 +106,7 @@ namespace GB::Incremental
 	{
 		if (!CanPry(vein, index)) return {};
 		const StrikeResult r = vein ? StrikeVein(index, critRoll, GesturePower(), luck) : Strike(index, critRoll, GesturePower(), 1.0f, luck);
-		if (r.Struck) Crack = {};
+		if (r.Struck) Me().Crack = {};
 		return r;
 	}
 
@@ -115,11 +115,11 @@ namespace GB::Incremental
 		const ToolGesture* g = Gesture();
 		if (!g || g->What != ToolGesture::Kind::Sway) return 1.0f;
 		// (in turn, and soon after the last stroke; twice the same way starts over)
-		const bool goesOn = pull != Swaying.Pull && Swaying.Age < g->Seconds + Stats().Interval;
-		Swaying.Count = goesOn ? std::min(Swaying.Count + 1, g->Count) : 0;
-		Swaying.Pull = pull;
-		Swaying.Age = 0.0f;
-		return 1.0f + (GesturePower() - 1.0f) * static_cast<float>(Swaying.Count) / static_cast<float>(g->Count);
+		const bool goesOn = pull != Me().Swaying.Pull && Me().Swaying.Age < g->Seconds + Stats().Interval;
+		Me().Swaying.Count = goesOn ? std::min(Me().Swaying.Count + 1, g->Count) : 0;
+		Me().Swaying.Pull = pull;
+		Me().Swaying.Age = 0.0f;
+		return 1.0f + (GesturePower() - 1.0f) * static_cast<float>(Me().Swaying.Count) / static_cast<float>(g->Count);
 	}
 
 	// ---- the skills
@@ -133,8 +133,8 @@ namespace GB::Incremental
 	float Game::SkillWait(const std::string& id) const
 	{
 		const SkillDef* s = Data->Hand.FindSkill(id);
-		const auto it = SkillClock.find(id);
-		return s && it != SkillClock.end() ? std::max(0.0f, s->Cooldown - it->second) : 0.0f;
+		const auto it = Me().SkillClock.find(id);
+		return s && it != Me().SkillClock.end() ? std::max(0.0f, s->Cooldown - it->second) : 0.0f;
 	}
 
 	float Game::SkillSeconds(const std::string& id) const
@@ -147,14 +147,14 @@ namespace GB::Incremental
 	float Game::SkillLeft(const std::string& id) const
 	{
 		const SkillDef* s = Data->Hand.FindSkill(id);
-		const auto it = SkillClock.find(id);
-		return s && it != SkillClock.end() ? std::max(0.0f, SkillSeconds(id) - it->second) : 0.0f;
+		const auto it = Me().SkillClock.find(id);
+		return s && it != Me().SkillClock.end() ? std::max(0.0f, SkillSeconds(id) - it->second) : 0.0f;
 	}
 
 	bool Game::UseSkill(const std::string& id)
 	{
 		if (!SkillOpen(id) || SkillWait(id) > 0.0f) return false;
-		SkillClock[id] = 0.0f;
+		Me().SkillClock[id] = 0.0f;
 		return true;
 	}
 
@@ -177,13 +177,17 @@ namespace GB::Incremental
 			if (!mine) if (const glm::vec2 away = Nodes[i].At - at; Nodes[i].State == NodeState::Standing && glm::length(away) > 0.01f) Nodes[i].FallYaw = std::atan2(-away.x, -away.y);
 			if (StrikeResult r = mine ? StrikeVein(k, 1.0f, s->Power) : Strike(k, 1.0f, s->Power); r.Struck) hits.emplace_back(k, std::move(r));
 		}
-		if (!hits.empty()) SkillClock["sweep"] = 0.0f;
+		if (!hits.empty()) Me().SkillClock["sweep"] = 0.0f;
 		return hits;
 	}
 
 	HandStats Game::Whistled(HandStats stats) const
 	{
-		if (SkillLeft("whistle") <= 0.0f) return stats;
+		// (anybody's)
+		bool whistled = false;
+		for (const PlayerState& p : Players)
+			if (const auto it = p.SkillClock.find("whistle"); p.Here && it != p.SkillClock.end() && SkillSeconds("whistle") > it->second) whistled = true;
+		if (!whistled) return stats;
 		const float x = Data->Hand.FindSkill("whistle")->Power;
 		stats.BotSpeed *= x;
 		stats.BotDamage *= x;
@@ -193,11 +197,16 @@ namespace GB::Incremental
 
 	void Game::TickSkills(float dt)
 	{
-		Swaying.Age += dt;
-		for (auto it = SkillClock.begin(); it != SkillClock.end();)
+		for (size_t i = 0; i < Players.size(); ++i)
 		{
-			it->second += dt;
-			it = SkillWait(it->first) <= 0.0f ? SkillClock.erase(it) : std::next(it);
+			if (!Players[i].Here) continue;
+			const As one(*this, static_cast<int>(i));
+			Me().Swaying.Age += dt;
+			for (auto it = Me().SkillClock.begin(); it != Me().SkillClock.end();)
+			{
+				it->second += dt;
+				it = SkillWait(it->first) <= 0.0f ? Me().SkillClock.erase(it) : std::next(it);
+			}
 		}
 	}
 }

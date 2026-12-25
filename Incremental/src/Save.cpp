@@ -85,9 +85,9 @@ namespace GB::Incremental
 		{
 			b["stock"] = g.Stock;
 			b["coinFraction"] = g.CoinFraction;
-			b["carriedLogs"] = g.CarriedLogs;
-			b["carriedPlanks"] = g.CarriedPlanks;
-			b["carried"] = g.Carried;
+			b["carriedLogs"] = g.Host().CarriedLogs;
+			b["carriedPlanks"] = g.Host().CarriedPlanks;
+			b["carried"] = g.Host().Carried;
 			json lines = json::object();
 			for (const auto& [out, line] : g.Lines) lines[out] = { { "queued", line.Queued }, { "progress", line.Progress } };
 			b["lines"] = lines;
@@ -97,9 +97,9 @@ namespace GB::Incremental
 		{
 			Get(b, "stock", g.Stock, c);
 			Get(b, "coinFraction", g.CoinFraction, c);
-			Get(b, "carriedLogs", g.CarriedLogs, c);
-			Get(b, "carriedPlanks", g.CarriedPlanks, c);
-			Get(b, "carried", g.Carried, c);
+			Get(b, "carriedLogs", g.Host().CarriedLogs, c);
+			Get(b, "carriedPlanks", g.Host().CarriedPlanks, c);
+			Get(b, "carried", g.Host().Carried, c);
 			if (const auto it = b.find("lines"); it != b.end() && it->is_object())
 				for (const auto& [out, l] : it->items())
 				{
@@ -115,10 +115,10 @@ namespace GB::Incremental
 		void WriteTools(const Game& g, const SaveFile&, json& b)
 		{
 			b["owned"] = g.Owned;
-			b["active"] = g.ToolId;
+			b["active"] = g.Host().ToolId;
 			b["tiers"] = g.Tiers;
-			b["skills"] = g.SkillClock;
-			b["light"] = g.LightOn;
+			b["skills"] = g.Host().SkillClock;
+			b["light"] = g.Host().LightOn;
 		}
 		void ReadTools(Game& g, SaveFile&, const json& b, Ctx& c)
 		{
@@ -132,10 +132,10 @@ namespace GB::Incremental
 			std::string active;
 			if (Get(b, "active", active, c))
 			{
-				if (g.Owned.count(active)) g.ToolId = active;
+				if (g.Owned.count(active)) g.Host().ToolId = active;
 				else c.Warn("the active tool '" + active + "' is not owned: the hands");
 			}
-			Get(b, "light", g.LightOn, c);
+			Get(b, "light", g.Host().LightOn, c);
 			Get(b, "tiers", g.Tiers, c);
 			for (auto it = g.Tiers.begin(); it != g.Tiers.end();)
 			{
@@ -143,9 +143,9 @@ namespace GB::Incremental
 				it->second = std::clamp(it->second, 0, t ? static_cast<int>(t->Tiers.size()) : 0);
 				it = it->second == 0 ? g.Tiers.erase(it) : std::next(it);
 			}
-			Get(b, "skills", g.SkillClock, c);
-			for (auto it = g.SkillClock.begin(); it != g.SkillClock.end();)
-				it = g.Data->Hand.FindSkill(it->first) && it->second >= 0.0f ? std::next(it) : g.SkillClock.erase(it);
+			Get(b, "skills", g.Host().SkillClock, c);
+			for (auto it = g.Host().SkillClock.begin(); it != g.Host().SkillClock.end();)
+				it = g.Data->Hand.FindSkill(it->first) && it->second >= 0.0f ? std::next(it) : g.Host().SkillClock.erase(it);
 		}
 
 		// ---- tree: the upgrade nodes bought, with their levels
@@ -201,7 +201,7 @@ namespace GB::Incremental
 				beds.push_back({ { "owned", bed.Owned }, { "crop", bed.Crop }, { "grown", bed.Grown }, { "ready", bed.Ready }, { "choice", bed.Choice } });
 			b["beds"] = beds;
 			json buffs = json::object();
-			for (const auto& [stat, buff] : g.Buffs) buffs[stat] = { { "power", buff.Power }, { "left", buff.Left }, { "from", buff.From } };
+			for (const auto& [stat, buff] : g.Host().Buffs) buffs[stat] = { { "power", buff.Power }, { "left", buff.Left }, { "from", buff.From } };
 			b["buffs"] = buffs;
 			b["harvested"] = g.Harvested;
 			b["eaten"] = g.Eaten;
@@ -242,7 +242,7 @@ namespace GB::Incremental
 					Get(o, "power", buff.Power, c);
 					Get(o, "left", buff.Left, c);
 					Get(o, "from", buff.From, c);
-					if (std::isfinite(buff.Power) && std::isfinite(buff.Left) && buff.Power > 0.0f && buff.Left > 0.0f) g.Buffs[stat] = buff;
+					if (std::isfinite(buff.Power) && std::isfinite(buff.Left) && buff.Power > 0.0f && buff.Left > 0.0f) g.Host().Buffs[stat] = buff;
 				}
 			Get(b, "harvested", g.Harvested, c);
 			Get(b, "eaten", g.Eaten, c);
@@ -665,7 +665,7 @@ namespace GB::Incremental
 			b["flumeArrived"] = g.FlumeArrived;
 			b["totalStrikes"] = g.TotalStrikes;
 			b["coinsEarned"] = g.CoinsEarned;
-			b["streak"] = g.Streak;
+			b["streak"] = g.Host().Streak;
 			b["chuteArrived"] = g.ChuteArrived;
 			b["slideSold"] = g.SlideSold;
 			b["slideFed"] = g.SlideFed;
@@ -690,7 +690,7 @@ namespace GB::Incremental
 			Get(b, "flumeArrived", g.FlumeArrived, c);
 			Get(b, "totalStrikes", g.TotalStrikes, c);
 			Get(b, "coinsEarned", g.CoinsEarned, c);
-			Get(b, "streak", g.Streak, c);
+			Get(b, "streak", g.Host().Streak, c);
 			Get(b, "chuteArrived", g.ChuteArrived, c);
 			Get(b, "slideSold", g.SlideSold, c);
 			Get(b, "slideFed", g.SlideFed, c);
@@ -855,6 +855,55 @@ namespace GB::Incremental
 			}
 		}
 
+		// ---- players: those who played here besides the one whose game it is (Players.h; the host's own things are in the other blocks). Loaded,
+		// they are away until they come again.
+		void WritePlayers(const Game& g, const SaveFile&, json& b)
+		{
+			json guests = json::array();
+			for (size_t i = 1; i < g.Players.size(); ++i)
+			{
+				const PlayerState& p = g.Players[i];
+				json buffs = json::object();
+				for (const auto& [stat, f] : p.Buffs) buffs[stat] = { { "power", f.Power }, { "left", f.Left }, { "from", f.From } };
+				guests.push_back({ { "name", p.Name }, { "carriedLogs", p.CarriedLogs }, { "carriedPlanks", p.CarriedPlanks }, { "carried", p.Carried }, { "active", p.ToolId },
+					{ "light", p.LightOn }, { "skills", p.SkillClock }, { "buffs", buffs } });
+			}
+			b["guests"] = guests;
+		}
+		void ReadPlayers(Game& g, SaveFile&, const json& b, Ctx& c)
+		{
+			const auto it = b.find("guests");
+			if (it == b.end() || !it->is_array()) return;
+			for (const json& j : *it)
+			{
+				PlayerState p;
+				p.Here = false;
+				Get(j, "name", p.Name, c);
+				if (p.Name.empty()) { c.Warn("a player without a name: skipped"); continue; }
+				Get(j, "carriedLogs", p.CarriedLogs, c);
+				Get(j, "carriedPlanks", p.CarriedPlanks, c);
+				Get(j, "carried", p.Carried, c);
+				Get(j, "active", p.ToolId, c);
+				Get(j, "light", p.LightOn, c);
+				Get(j, "skills", p.SkillClock, c);
+				p.CarriedLogs = std::max(p.CarriedLogs, 0);
+				p.CarriedPlanks = std::max(p.CarriedPlanks, 0);
+				std::erase_if(p.Carried, [](const auto& e) { return e.second <= 0; });
+				std::erase_if(p.SkillClock, [&](const auto& e) { return !g.Data->Hand.FindSkill(e.first) || !(e.second >= 0.0f); });
+				if (!g.Owned.count(p.ToolId)) p.ToolId = "hands";
+				if (const auto foods = j.find("buffs"); foods != j.end() && foods->is_object())
+					for (const auto& [stat, o] : foods->items())
+					{
+						BuffState f;
+						Get(o, "power", f.Power, c);
+						Get(o, "left", f.Left, c);
+						Get(o, "from", f.From, c);
+						if (std::isfinite(f.Power) && std::isfinite(f.Left) && f.Power > 0.0f && f.Left > 0.0f) p.Buffs[stat] = f;
+					}
+				g.Players.push_back(std::move(p));
+			}
+		}
+
 		// ---- rides: the zip line's cable (Rides.h)
 		void WriteRides(const Game& g, const SaveFile&, json& b) { b = { { "zip", g.ZipBuilt } }; }
 		void ReadRides(Game& g, SaveFile&, const json& b, Ctx& c) { Get(b, "zip", g.ZipBuilt, c); }
@@ -926,6 +975,7 @@ namespace GB::Incremental
 				{ "fishing", WriteFishing, ReadFishing },
 				{ "rides", WriteRides, ReadRides },
 				{ "rounds", WriteRounds, ReadRounds },
+				{ "players", WritePlayers, ReadPlayers },
 				{ "boxes", WriteBoxes, ReadBoxes },
 				{ "ground", WriteGround, ReadGround },
 				{ "bots", WriteBots, ReadBots },
@@ -995,7 +1045,7 @@ namespace GB::Incremental
 				q.erase(std::remove_if(q.begin(), q.end(), [&](int k) { return g.Bots[static_cast<size_t>(k)].Charger != c || g.Bots[static_cast<size_t>(k)].Task != BotTask::Queue; }), q.end());
 			}
 			if (reset > 0) warnings.push_back("bots: " + std::to_string(reset) + " automatons did not agree with the island and start their work again");
-			if (!g.Owned.count(g.ToolId)) g.ToolId = "hands";
+			if (!g.Owned.count(g.Host().ToolId)) g.Host().ToolId = "hands";
 		}
 	}
 

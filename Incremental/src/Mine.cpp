@@ -162,7 +162,7 @@ namespace GB::Incremental
 		do { got += ore.Yield; ++times; health += ore.Health; } while (health <= 1e-4f && Room(res) >= got + ore.Yield);
 		health = ore.Health;
 		r.Overflow = times - 1;
-		Carried[res] += got;
+		Me().Carried[res] += got;
 		r.Gained[res] += got;
 		Mine.Mined += got;
 		if (luck.Golden < s.Golden)
@@ -178,7 +178,7 @@ namespace GB::Incremental
 	int Game::OreCarried() const
 	{
 		int n = 0;
-		for (const auto& [res, k] : Carried) if (Data->Mine.Ores.count(res)) n += k;
+		for (const auto& [res, k] : Me().Carried) if (Data->Mine.Ores.count(res)) n += k;
 		return n;
 	}
 
@@ -227,11 +227,11 @@ namespace GB::Incremental
 	int Game::LoadTrain()
 	{
 		int put = 0;
-		for (auto it = Carried.begin(); it != Carried.end();)
+		for (auto it = Me().Carried.begin(); it != Me().Carried.end();)
 		{
 			const int n = Data->Mine.Ores.count(it->first) ? std::min(it->second, TrainCapacity() - TrainLoad()) : 0;
 			if (n > 0) { Mine.Train.Load[it->first] += n; it->second -= n; put += n; }
-			it = it->second <= 0 ? Carried.erase(it) : std::next(it);
+			it = it->second <= 0 ? Me().Carried.erase(it) : std::next(it);
 		}
 		return put;
 	}
@@ -243,7 +243,7 @@ namespace GB::Incremental
 		for (auto it = pile.begin(); it != pile.end();)
 		{
 			const int n = std::min(it->second, Room(it->first));
-			if (n > 0) { Carried[it->first] += n; it->second -= n; took += n; }
+			if (n > 0) { Me().Carried[it->first] += n; it->second -= n; took += n; }
 			it = it->second <= 0 ? pile.erase(it) : std::next(it);
 		}
 		return took;
@@ -275,10 +275,12 @@ namespace GB::Incremental
 		return static_cast<int>(whole);
 	}
 
-	int Game::TipArms() { return SellOre(Carried, true); }
+	int Game::TipArms() { return SellOre(Me().Carried, true); }
 
 	void Game::Board(bool on)
 	{
+		if (Mine.Train.Aboard && Mine.Train.Rider != Acting) return;   // somebody else drives it
+		Mine.Train.Rider = Acting;
 		Mine.Train.Aboard = on && MineOpen();
 		Mine.Train.Throttle = 0.0f;
 		Mine.Train.Idle = 0.0f;

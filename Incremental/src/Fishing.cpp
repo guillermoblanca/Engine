@@ -54,7 +54,7 @@ namespace GB::Incremental
 
 	namespace
 	{
-		float Roll(FishingState& s)   // 0..1
+		float Roll(FishingCast& s)   // 0..1
 		{
 			s.Dice ^= s.Dice << 13;
 			s.Dice ^= s.Dice >> 17;
@@ -63,12 +63,12 @@ namespace GB::Incremental
 		}
 	}
 
-	bool Game::HandLight() const { return LightOn && Data->Hand.FindRole("light") && Owns(Data->Hand.FindRole("light")->Id); }
+	bool Game::HandLight() const { return Me().LightOn && Data->Hand.FindRole("light") && Owns(Data->Hand.FindRole("light")->Id); }
 
 	bool Game::ToggleLight()
 	{
 		if (!Data->Hand.FindRole("light") || !Owns(Data->Hand.FindRole("light")->Id)) return false;
-		LightOn = !LightOn;
+		Me().LightOn = !Me().LightOn;
 		return true;
 	}
 
@@ -90,7 +90,7 @@ namespace GB::Incremental
 
 	bool Game::CanCast(int water) const
 	{
-		if (Fishing.Phase != FishingPhase::None || HeldTool().Role != "fish" || !WaterOpen(water)) return false;
+		if (Me().Rod.Phase != FishingPhase::None || HeldTool().Role != "fish" || !WaterOpen(water)) return false;
 		const std::vector<std::string> fish = FishNow(water);
 		return !fish.empty() && std::all_of(fish.begin(), fish.end(), [this](const std::string& f) { return Room(f) >= 1; });
 	}
@@ -98,7 +98,7 @@ namespace GB::Incremental
 	bool Game::Cast(int water, const glm::vec2& at)
 	{
 		if (!CanCast(water)) return false;
-		FishingState& s = Fishing;
+		FishingCast& s = Me().Rod;
 		s.Phase = FishingPhase::Flying;
 		s.Water = water;
 		s.At = at;
@@ -108,11 +108,11 @@ namespace GB::Incremental
 		return true;
 	}
 
-	void Game::StopFishing() { Fishing.Phase = FishingPhase::None; Fishing.Fish.clear(); }
+	void Game::StopFishing() { Me().Rod.Phase = FishingPhase::None; Me().Rod.Fish.clear(); }
 
 	bool Game::HookFish()
 	{
-		FishingState& s = Fishing;
+		FishingCast& s = Me().Rod;
 		if (s.Phase != FishingPhase::Biting) return false;
 		s.Phase = FishingPhase::Fighting;
 		s.Clock = 0.0f;
@@ -126,7 +126,7 @@ namespace GB::Incremental
 	FishingEvent Game::TickFishing(float dt, bool reeling)
 	{
 		const FishingDef& d = Data->Fishing;
-		FishingState& s = Fishing;
+		FishingCast& s = Me().Rod;
 		if (s.Phase == FishingPhase::None) return FishingEvent::None;
 		if (HeldTool().Role != "fish") { StopFishing(); return FishingEvent::None; }
 		s.Clock += dt;
@@ -186,8 +186,8 @@ namespace GB::Incremental
 			if (s.Tension >= 1.0f) { StopFishing(); return FishingEvent::Snapped; }
 			if (s.Line > 0.0f) break;
 			const std::string got = s.Fish;
-			(Room(got) >= 1 ? Carried[got] : Stock[got]) += 1;
-			++s.Caught[got];
+			(Room(got) >= 1 ? Me().Carried[got] : Stock[got]) += 1;
+			++Fishing.Caught[got];
 			s.Phase = FishingPhase::None;   // (Fish stays: it is what hangs from the line)
 			return FishingEvent::Landed;
 		}

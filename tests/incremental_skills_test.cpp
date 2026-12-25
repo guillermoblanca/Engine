@@ -73,7 +73,7 @@ namespace
 			At = to;
 		}
 		void Key(const std::string& id) { Keys.emplace_back(id, T); }
-		void Hold(const std::string& tool) { if (G.Owns(tool)) G.ToolId = tool; }
+		void Hold(const std::string& tool) { if (G.Owns(tool)) G.Me().ToolId = tool; }
 		LuckRolls Luck() { return { U(Rng), U(Rng) }; }
 
 		glm::vec2 BoxAt() const
@@ -149,11 +149,11 @@ namespace
 				G.Queue(output, -1);
 				Wait(0.3f);
 			};
-			if (G.CarriedLogs > 0 || G.Count("log") > 0) { use(G.Built("better_saw_bench") ? "better_saw_bench" : "workbench", "plank"); }
+			if (G.Me().CarriedLogs > 0 || G.Count("log") > 0) { use(G.Built("better_saw_bench") ? "better_saw_bench" : "workbench", "plank"); }
 			use("planer", "planed");
 			if (Trades && G.CarpentryOpen() && Joinery()) return;
 			if (const int c = SiteOf(G, "plank_chute"); c >= 0 && G.Sites[static_cast<size_t>(c)].Built && G.ChuteTakes(c) > 0) { Walk(G.Sites[static_cast<size_t>(c)].At); G.Chute(c); Wait(0.3f); }
-			if (G.Carried.count("stone") || !G.Built("plank_chute"))
+			if (G.Me().Carried.count("stone") || !G.Built("plank_chute"))
 				if (G.CanSell()) { Walk(BoxAt()); for (int k = 0; k < 60 && G.CanSell(); ++k) { G.Sell(U(Rng), U(Rng)); Wait(0.25f); } }
 		}
 
@@ -502,7 +502,7 @@ int GBTest_incremental_skills(int argc, char** argv)
 		const int bench = SiteOf(g, "workbench"), saws = SiteOf(g, "better_saw_bench");
 		g.Stock["coin"] = 700;
 		g.Stock["stone"] = 14;
-		g.Carried["stone"] = 6;
+		g.Me().Carried["stone"] = 6;
 		Check(g.RemakeAt(bench).empty() && !g.CanRemake("axe", bench), "nothing is remade before the axe is made");
 		g.Owned.insert("axe");
 		Check(g.RemakeAt(bench).empty() && g.RemakeAt(bench, true) == "axe", "the stone axe waits for the house's first phase, and the bench says so");
@@ -510,7 +510,7 @@ int GBTest_incremental_skills(int argc, char** argv)
 		BuildTo(g, "house1");
 		Check(g.RemakeAt(bench) == "axe" && g.RemakeAt(saws).empty(), "then the workbench offers it, and only that bench");
 		Check(!g.Remake("axe", saws) && g.Remake("axe", bench), "remade at its own bench");
-		Check(g.Count("coin") == 100 && g.Count("stone") == 0 && !g.Carried.count("stone"), "paid: 600 coins and 20 stones, the arms' first");
+		Check(g.Count("coin") == 100 && g.Count("stone") == 0 && !g.Me().Carried.count("stone"), "paid: 600 coins and 20 stones, the arms' first");
 		Check(g.TierOf("axe") == 1 && std::fabs(g.DamageOf(*content.Hand.FindTool("axe")) - 1.25f * before) < 1e-4f && g.ElementOf(*content.Hand.FindTool("axe")) == "tool_axe_stone", "a quarter more damage, another axe in the hand");
 		Check(!g.Remake("axe", bench), "the copper one waits for hito 1");
 		OpenHito(g, "hito1");
@@ -532,7 +532,7 @@ int GBTest_incremental_skills(int argc, char** argv)
 		if (vein >= 0)
 		{
 			for (int i = 0; i < 60; ++i) g.Strike(vein, 1.0f);
-			Check(g.Carried["native_copper"] > 1 && g.CanStrike(vein) == !g.Full(vein), "it gives copper more than once");
+			Check(g.Me().Carried["native_copper"] > 1 && g.CanStrike(vein) == !g.Full(vein), "it gives copper more than once");
 			Check(content.Econ.SalePrices.count("native_copper") == 0 && !g.CanSell(), "that nobody buys: it changes no income");
 			g.Drop();
 			Check(g.Count("native_copper") > 1, "laid on the pile it is kept");
@@ -545,7 +545,7 @@ int GBTest_incremental_skills(int argc, char** argv)
 		BuildTo(g, "house2");
 		Check(!g.Gesture(), "the bare hand has none");
 		g.Owned = { "hands", "axe", "pick", "hand_saw" };
-		g.ToolId = "axe";
+		g.Me().ToolId = "axe";
 		Check(g.Gesture() && g.ChargeMult(0.0f) == 1.0f && std::fabs(g.ChargeMult(1.0f) - 4.0f) < 1e-4f && g.ChargeMult(0.5f) < g.ChargeMult(1.0f), "the axe's blow: up to x4");
 		const float plain = g.ChargeSeconds();
 		g.PerkLevel["spd_swing"] = 10;
@@ -554,7 +554,7 @@ int GBTest_incremental_skills(int argc, char** argv)
 		g.Tiers["axe"] = 4;
 		Check(g.GesturePower() > 4.0f, "stronger with a better axe");
 
-		g.ToolId = "pick";
+		g.Me().ToolId = "pick";
 		const int rock = Standing(g, "stone_rock"), other = Standing(g, "stone_rock", rock);
 		const int count = g.Gesture()->Count;
 		Check(rock >= 0 && other >= 0 && !g.CanPry(false, rock) && !g.Pry(false, rock, 1.0f).Struck, "no crack yet");
@@ -570,7 +570,7 @@ int GBTest_incremental_skills(int argc, char** argv)
 		g.Strike(rock, 1.0f);
 		Check(!g.CanPry(false, rock), "another rock between starts it over");
 
-		g.ToolId = "hand_saw";
+		g.Me().ToolId = "hand_saw";
 		float m = g.Sway(false);
 		Check(m == 1.0f, "the first stroke is a plain one");
 		for (int i = 0; i < 6; ++i) { const float now = g.Sway(i % 2 == 0); Check(now >= m, "each stroke in turn is worth more"); m = now; }
@@ -592,7 +592,7 @@ int GBTest_incremental_skills(int argc, char** argv)
 		BuildTo(g, "house3");
 		Check(g.SkillOpen("eye"), "the eye with the third");
 		g.Owned.insert("axe");
-		g.ToolId = "axe";
+		g.Me().ToolId = "axe";
 		// the place with most pines about it
 		const float reach = content.Hand.FindSkill("sweep")->Radius;
 		glm::vec2 at(0.0f), toward(0.0f, 1.0f);
@@ -627,7 +627,7 @@ int GBTest_incremental_skills(int argc, char** argv)
 		g.Tick(21.0f);
 		Check(g.SkillLeft("whistle") == 0.0f && g.SkillWait("whistle") > 0.0f, "it ends before one can whistle again");
 		for (int i = 0; i < 100; ++i) g.Tick(1.0f);
-		Check(g.SkillWait("whistle") == 0.0f && g.SkillWait("sweep") == 0.0f && g.SkillClock.empty(), "and all are ready again");
+		Check(g.SkillWait("whistle") == 0.0f && g.SkillWait("sweep") == 0.0f && g.Me().SkillClock.empty(), "and all are ready again");
 	}
 	// the whistle hurries the automatons: the same minutes, more work
 	{

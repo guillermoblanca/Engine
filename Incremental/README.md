@@ -263,6 +263,18 @@ Se guarda en el bloque `rounds`; una partida de antes carga igual, y si ya tení
 vueltas seguidas: `GBRenderTests incremental_skills rounds [vueltas] [semilla]` (medido el 2026-12-25 con tres semillas, en minutos: 204, 137, 110, 93,
 83, 73; la primera es la de siempre). Capturas: `--state=lights`, `--state=boat`, `--state=leave --intro=<s>` (pasados 28 s, la nueva llegada), `--state=again` (la sexta vuelta: cinco marcas).
 
+### Varios en la misma isla (`Incremental/src/Players.*`)
+
+Primer paso del cooperativo por internet: las reglas ya distinguen a cada jugador; aún no hay red ni se ve a los demás.
+
+- **De cada uno** (`PlayerState`): los brazos, la herramienta en la mano, la comida que hace efecto, las habilidades y su espera, la racha, el farol y el sedal.
+- **De la isla** (el resto de `Game`): monedas, montones, obras, autómatas, mina, árbol, historia y las herramientas hechas (se hace una y vale para todos).
+
+`Game::Me()` es quien actúa. Lo que pide otro se hace dentro de un `const As them(game, jugador);`, y al acabar vuelve a ser el de antes. `Tick` corre una
+vez para todos, como el anfitrión (`Host()`, el jugador 0). `Join(nombre)` devuelve su sitio (hasta cuatro; el que ya estuvo recupera el suyo) y `Leave` deja
+su carga en el montón. La vagoneta la lleva uno (`Riding()`). Los invitados se guardan en el bloque `players`; una partida de antes carga igual. Lo nuevo
+que sea de cada persona va en `PlayerState`, no en `Game`. Test `incremental_players`.
+
 ### La arcilla y el horno viejo (`clay.json`; reglas en `Incremental/src/Clay.cpp`)
 
 Con el canal de troncos (`log_flume`) en pie se puede levantar el horno en ruinas de la vega, junto al puente (solo con el aspecto que lo tiene: `"clay": true` en

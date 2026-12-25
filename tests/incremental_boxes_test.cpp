@@ -36,7 +36,7 @@ namespace
 	// Coins of one sale of `n` of a thing at a stall (nullptr: the cove's box).
 	int Sale(Game g, const std::string& what, int n, const Economy::Stall* at)
 	{
-		g.Carried = { { what, n } };
+		g.Me().Carried = { { what, n } };
 		const int before = g.Count("coin"), said = g.SaleCoins(true, at);
 		g.Sell(1.0f, 1.0f, true, at);
 		Check(g.Count("coin") - before == said && !g.Carrying(), "the sale pays what it says and takes the load (" + what + ")");

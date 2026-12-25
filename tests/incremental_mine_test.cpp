@@ -69,7 +69,7 @@ namespace
 	{
 		for (SiteInstance& s : g.Sites) if (s.Target->Id != "house5") { s.Built = true; s.Delivered = s.Target->Amount; }
 		g.Owned.insert("pick");
-		g.ToolId = "pick";
+		g.Me().ToolId = "pick";
 		for (const MineDef::Section& s : g.Data->Mine.Sections) g.Mine.Restored.insert(s.Id);
 	}
 }

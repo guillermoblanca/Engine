@@ -159,7 +159,7 @@ namespace GB::Incremental
 		Clay.Ready -= n;
 		Clay.Cooling = 0.0f;
 		Clay.Tiles += n;
-		Carried[out] += n;
+		Me().Carried[out] += n;
 		return n;
 	}
 

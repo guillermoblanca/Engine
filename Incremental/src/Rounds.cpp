@@ -120,7 +120,7 @@ namespace GB::Incremental
 		{
 			const LampDef& d = *Data->Rounds.Find(id);
 			for (const std::string& t : d.Tools)
-				if (Owned.insert(t).second) ToolId = t;
+				if (Owned.insert(t).second) Me().ToolId = t;
 			if (!d.Bots.empty() && Rounds.Came.insert(id).second)
 				for (const std::string& kind : d.Bots) { ++Rounds.Given[kind]; WakeBot(kind); }
 			for (const auto& [goal, after] : d.Built)
@@ -163,7 +163,11 @@ namespace GB::Incremental
 		EldersState elders = std::move(Elders);
 		std::map<std::string, int> caught = std::move(Fishing.Caught);
 		const bool fished = Fishing.Used, carved = Carpentry.Used;
+		// (those who came along come back too, their arms empty)
+		std::vector<PlayerState> players(Players.size());
+		for (size_t i = 0; i < players.size(); ++i) { players[i].Name = Players[i].Name; players[i].Here = Players[i].Here; }
 		Start(*Data, placements);
+		Players = std::move(players);
 		Rounds = std::move(rounds);
 		Told = std::move(told);
 		Furniture = std::move(furniture);

@@ -57,7 +57,7 @@ int GBTest_incremental_carpentry(int, char**)
 	for (const FurnitureDesign& f : d.Designs)
 	{
 		g.Stock.clear();
-		g.Carried.clear();
+		g.Me().Carried.clear();
 		g.Carpentry.Choice = f.Id;
 		Check(g.Carve() == CarveResult::None && g.Carpentry.Piece.empty(), f.Id + " wants its wood");
 		for (const auto& [r, n] : f.Cost) g.Stock[r] = n;
@@ -86,12 +86,12 @@ int GBTest_incremental_carpentry(int, char**)
 	{
 		// with the arms full it stays at home
 		g.Stock = { { "planed", 10 } };
-		g.Carried = { { "stone", 1000 } };
+		g.Me().Carried = { { "stone", 1000 } };
 		g.Carpentry.Choice = "chair";
 		g.Carve();
 		for (int k = 0; k < 30 && !g.Carpentry.Piece.empty(); ++k) { Wait(g, true); g.Carve(); }
-		Check(g.Stock["chair"] == 1 && g.Carried.count("chair") == 0, "with the arms full it is kept at home");
-		g.Carried.clear();
+		Check(g.Stock["chair"] == 1 && g.Me().Carried.count("chair") == 0, "with the arms full it is kept at home");
+		g.Me().Carried.clear();
 	}
 
 	// ---- the gardener

@@ -142,7 +142,7 @@ namespace GB::Incremental
 			const auto it = h.Delivered.find(res);
 			if ((it == h.Delivered.end() ? 0 : it->second) >= n) continue;
 			if (res == "coin") { if (Count(res) >= n - (it == h.Delivered.end() ? 0 : it->second)) return true; continue; }
-			if (Count(res) + (res == Data->Hand.CutResource ? CarriedLogs : 0) + (res == Data->Hand.CutOutput ? CarriedPlanks : 0) > 0) return true;
+			if (Count(res) + (res == Data->Hand.CutResource ? Me().CarriedLogs : 0) + (res == Data->Hand.CutOutput ? Me().CarriedPlanks : 0) > 0) return true;
 		}
 		return false;
 	}
@@ -157,8 +157,8 @@ namespace GB::Incremental
 			int& done = h.Delivered[res];
 			int need = n - done;
 			// the arms first, then the piles
-			if (res == Data->Hand.CutResource) { const int a = std::min(need, CarriedLogs); CarriedLogs -= a; need -= a; done += a; given += a; }
-			if (res == Data->Hand.CutOutput) { const int a = std::min(need, CarriedPlanks); CarriedPlanks -= a; need -= a; done += a; given += a; }
+			if (res == Data->Hand.CutResource) { const int a = std::min(need, Me().CarriedLogs); Me().CarriedLogs -= a; need -= a; done += a; given += a; }
+			if (res == Data->Hand.CutOutput) { const int a = std::min(need, Me().CarriedPlanks); Me().CarriedPlanks -= a; need -= a; done += a; given += a; }
 			const int b = std::max(0, std::min(need, Count(res)));
 			Stock[res] -= b;
 			done += b;
@@ -206,7 +206,7 @@ namespace GB::Incremental
 
 	bool Game::CanFlume(int site) const
 	{
-		if (site < 0 || site >= static_cast<int>(Sites.size()) || CarriedLogs <= 0 || Data->Hand.Flume.Element.empty()) return false;
+		if (site < 0 || site >= static_cast<int>(Sites.size()) || Me().CarriedLogs <= 0 || Data->Hand.Flume.Element.empty()) return false;
 		const SiteInstance& st = Sites[static_cast<size_t>(site)];
 		return st.Built && st.Def->Id == Data->Hand.Flume.Element;
 	}
@@ -214,9 +214,9 @@ namespace GB::Incremental
 	int Game::Flume(int site)
 	{
 		if (!CanFlume(site)) return 0;
-		const int n = CarriedLogs;
+		const int n = Me().CarriedLogs;
 		for (int i = 0; i < n; ++i) Floating.push_back(Data->Hand.Flume.Seconds + 0.8f * static_cast<float>(i));   // one after another
-		CarriedLogs = 0;
+		Me().CarriedLogs = 0;
 		return n;
 	}
 
@@ -276,7 +276,7 @@ namespace GB::Incremental
 			if (complete) addEffects(room.Complete);
 		}
 		// the food working (hands.json garden): walk and damage multiply as the tree's, load over the whole load
-		for (const auto& [stat, b] : Buffs)
+		for (const auto& [stat, b] : Me().Buffs)
 			if (b.Left > 0.0f && (stat == "walk" || stat == "damage"))
 			{
 				const auto pr = product.find(stat);
@@ -292,7 +292,7 @@ namespace GB::Incremental
 		s.Fortune = std::clamp(sum["fortune"], 0.0f, 1.0f);
 		s.Golden = std::clamp(sum["golden"], 0.0f, 1.0f);
 		s.Load = Data->Econ.CarryCapacity + static_cast<int>(std::lround(sum["load"]));
-		if (const auto lb = Buffs.find("load"); lb != Buffs.end() && lb->second.Left > 0.0f)
+		if (const auto lb = Me().Buffs.find("load"); lb != Me().Buffs.end() && lb->second.Left > 0.0f)
 			s.Load = static_cast<int>(std::lround(static_cast<float>(s.Load) * (1.0f + lb->second.Power)));
 		s.CarryLog = s.Load / std::max(1, Weight(h.CutResource));
 		s.CarryPlank = s.Load / std::max(1, Weight(h.CutOutput));
@@ -300,7 +300,7 @@ namespace GB::Incremental
 		s.Run = h.RunSpeed * x("walk");
 		s.Carry = h.CarrySpeed * std::max(0.2f, 1.0f + sum["carry"]);
 		if (sum["carryFree"] >= 1.0f) s.Carry = std::max(s.Carry, s.Walk);   // Manos rapidas: a load does not slow
-		if (const auto wb = Buffs.find("walk"); wb != Buffs.end() && wb->second.Left > 0.0f) s.Carry *= 1.0f + wb->second.Power;   // the tomato: carrying too
+		if (const auto wb = Me().Buffs.find("walk"); wb != Me().Buffs.end() && wb->second.Left > 0.0f) s.Carry *= 1.0f + wb->second.Power;   // the tomato: carrying too
 		s.Sale = x("sale") * (1.0f + Data->Rounds.Remembers * static_cast<float>(Rounds.Done));
 		s.SaleLucky = std::clamp(sum["saleLucky"], 0.0f, 1.0f);
 		s.SaleJackpot = std::clamp(sum["saleJackpot"], 0.0f, 1.0f);
@@ -466,8 +466,8 @@ namespace GB::Incremental
 
 	int Game::LoadNow() const
 	{
-		int load = CarriedLogs * Weight(Data->Hand.CutResource) + CarriedPlanks * Weight(Data->Hand.CutOutput);
-		for (const auto& [res, n] : Carried) load += n * Weight(res);
+		int load = Me().CarriedLogs * Weight(Data->Hand.CutResource) + Me().CarriedPlanks * Weight(Data->Hand.CutOutput);
+		for (const auto& [res, n] : Me().Carried) load += n * Weight(res);
 		return load;
 	}
 
@@ -542,7 +542,7 @@ namespace GB::Incremental
 			n.Health = n.Rule->Health;   // a vein: it keeps giving (what is left over of a strike that did not fit is lost)
 			r.Overflow = times - 1;
 			// what has a weight goes into the arms, like a log (propuesta-piedra-y-tala.md 2b); the rest into the stock
-			for (const auto& [res, count] : yields) { (Weight(res) > 0 ? Carried[res] : Stock[res]) += count; r.Gained[res] += count; }
+			for (const auto& [res, count] : yields) { (Weight(res) > 0 ? Me().Carried[res] : Stock[res]) += count; r.Gained[res] += count; }
 			golden(value(yields));
 			if (n.Rule->Tuft())
 			{
@@ -556,7 +556,7 @@ namespace GB::Incremental
 					for (const auto& [res, count] : m.Rule->Yield)
 					{
 						const int got = YieldOf(m, count);
-						(Weight(res) > 0 ? Carried[res] : Stock[res]) += got;
+						(Weight(res) > 0 ? Me().Carried[res] : Stock[res]) += got;
 						r.Gained[res] += got;
 					}
 					m.Health = m.Rule->Health;
@@ -620,9 +620,9 @@ namespace GB::Incremental
 	float Game::Timed(bool perfect)
 	{
 		const Hands& h = Data->Hand;
-		if (!perfect) { Streak = 0; return 1.0f; }
-		Streak = std::min(Streak + 1, h.StreakCap);
-		return h.TimingMultiplier * (1.0f + h.StreakBonus * static_cast<float>(Streak - 1));
+		if (!perfect) { Me().Streak = 0; return 1.0f; }
+		Me().Streak = std::min(Me().Streak + 1, h.StreakCap);
+		return h.TimingMultiplier * (1.0f + h.StreakBonus * static_cast<float>(Me().Streak - 1));
 	}
 
 	const Hands::ChuteDef* Game::ChuteOf(int site) const
@@ -636,7 +636,7 @@ namespace GB::Incremental
 	{
 		const Hands::ChuteDef* c = ChuteOf(site);
 		if (!c) return 0;
-		if (c->Logs()) return CarriedLogs;
+		if (c->Logs()) return Me().CarriedLogs;
 		int n = 0;
 		for (const std::string& r : c->Resources) n += Available(r);
 		return n;
@@ -650,9 +650,9 @@ namespace GB::Incremental
 		const Hands::ChuteDef& c = *ChuteOf(site);
 		if (c.Logs())
 		{
-			const int n = CarriedLogs;
+			const int n = Me().CarriedLogs;
 			RollDown(site, n);
-			CarriedLogs = 0;
+			Me().CarriedLogs = 0;
 			return n;
 		}
 		// T2, T3: the arms first, then the stock; one after another down the run (a few abreast when there are many)
@@ -660,9 +660,9 @@ namespace GB::Incremental
 		for (const std::string& r : c.Resources)
 		{
 			int take = 0;
-			if (r == Data->Hand.CutOutput) { take += CarriedPlanks; CarriedPlanks = 0; }
-			if (r == Data->Hand.CutResource) { take += CarriedLogs; CarriedLogs = 0; }
-			if (const auto it = Carried.find(r); it != Carried.end()) { take += it->second; Carried.erase(it); }
+			if (r == Data->Hand.CutOutput) { take += Me().CarriedPlanks; Me().CarriedPlanks = 0; }
+			if (r == Data->Hand.CutResource) { take += Me().CarriedLogs; Me().CarriedLogs = 0; }
+			if (const auto it = Me().Carried.find(r); it != Me().Carried.end()) { take += it->second; Me().Carried.erase(it); }
 			const int stocked = Count(r);
 			take += stocked;
 			Stock[r] -= stocked;
@@ -1570,7 +1570,7 @@ namespace GB::Incremental
 		const SiteInstance& st = Sites[static_cast<size_t>(site)];
 		const Hands::Recipe* rc = Data->Hand.FindRecipe(st.Def->Id);
 		if (!st.Built || !rc) return false;
-		return st.Loaded > 0 || (rc->Input == Data->Hand.CutResource && CarriedLogs > 0) || Count(rc->Input) > 0;
+		return st.Loaded > 0 || (rc->Input == Data->Hand.CutResource && Me().CarriedLogs > 0) || Count(rc->Input) > 0;
 	}
 
 	StrikeResult Game::Cut(int site, float critRoll)
@@ -1583,7 +1583,7 @@ namespace GB::Incremental
 		if (st.Loaded <= 0)
 		{
 			// the input onto the station: a log in the arms first
-			if (rc.Input == h.CutResource && CarriedLogs > 0) --CarriedLogs;
+			if (rc.Input == h.CutResource && Me().CarriedLogs > 0) --Me().CarriedLogs;
 			else --Stock[rc.Input];
 			st.Loaded = rc.PerInput;
 		}
@@ -1614,29 +1614,29 @@ namespace GB::Incremental
 		NodeInstance& n = Nodes[static_cast<size_t>(node)];
 		const int take = std::min(n.Lying, Room(Data->Hand.CutResource));
 		n.Lying -= take;
-		CarriedLogs += take;
+		Me().CarriedLogs += take;
 		if (n.Lying == 0) ToStump(node);
 		return take;
 	}
 
 	int Game::Drop()
 	{
-		const int n = CarriedLogs;
+		const int n = Me().CarriedLogs;
 		Stock[Data->Hand.CutResource] += n;
-		Stock[Data->Hand.CutOutput] += CarriedPlanks;
-		for (const auto& [res, c] : Carried) Stock[res] += c;
-		Carried.clear();
-		CarriedLogs = 0;
-		CarriedPlanks = 0;
+		Stock[Data->Hand.CutOutput] += Me().CarriedPlanks;
+		for (const auto& [res, c] : Me().Carried) Stock[res] += c;
+		Me().Carried.clear();
+		Me().CarriedLogs = 0;
+		Me().CarriedPlanks = 0;
 		return n;
 	}
 
 	int Game::Available(const std::string& resource) const
 	{
 		int n = Count(resource);
-		if (resource == Data->Hand.CutResource) n += CarriedLogs;
-		if (resource == Data->Hand.CutOutput) n += CarriedPlanks;
-		if (const auto it = Carried.find(resource); it != Carried.end()) n += it->second;
+		if (resource == Data->Hand.CutResource) n += Me().CarriedLogs;
+		if (resource == Data->Hand.CutOutput) n += Me().CarriedPlanks;
+		if (const auto it = Me().Carried.find(resource); it != Me().Carried.end()) n += it->second;
 		return n;
 	}
 
@@ -1670,22 +1670,22 @@ namespace GB::Incremental
 		const std::string& res = st.Target->Resource;
 		// a work in coins is bought whole, as in every incremental: part of its price is never sunk in it
 		if (res == "coin") return Count(res) >= st.Target->Amount - st.Delivered;
-		return Count(res) + (res == Data->Hand.CutResource ? CarriedLogs : 0) + (res == Data->Hand.CutOutput ? CarriedPlanks : 0) > 0;
+		return Count(res) + (res == Data->Hand.CutResource ? Me().CarriedLogs : 0) + (res == Data->Hand.CutOutput ? Me().CarriedPlanks : 0) > 0;
 	}
 
 	int Game::Deliver(int site)
 	{
-		LastGiven.clear();
+		Me().LastGiven.clear();
 		if (!CanDeliver(site)) return 0;
 		SiteInstance& st = Sites[static_cast<size_t>(site)];
 		int materials = 0;
 		for (const auto& [mat, n] : st.Target->Materials)
 		{
 			int need = MaterialNeeded(site, mat);
-			const auto take = [&](int& from) { const int a = std::min(need, from); from -= a; need -= a; st.Given[mat] += a; LastGiven[mat] += a; materials += a; };
-			if (mat == Data->Hand.CutResource) take(CarriedLogs);
-			if (mat == Data->Hand.CutOutput) take(CarriedPlanks);
-			if (const auto it = Carried.find(mat); it != Carried.end()) { take(it->second); if (it->second == 0) Carried.erase(it); }
+			const auto take = [&](int& from) { const int a = std::min(need, from); from -= a; need -= a; st.Given[mat] += a; Me().LastGiven[mat] += a; materials += a; };
+			if (mat == Data->Hand.CutResource) take(Me().CarriedLogs);
+			if (mat == Data->Hand.CutOutput) take(Me().CarriedPlanks);
+			if (const auto it = Me().Carried.find(mat); it != Me().Carried.end()) { take(it->second); if (it->second == 0) Me().Carried.erase(it); }
 			int stocked = Count(mat);
 			take(stocked);
 			Stock[mat] = stocked;
@@ -1697,15 +1697,15 @@ namespace GB::Incremental
 		int need = st.Target->Amount - st.Delivered, given = 0;
 		if (res == Data->Hand.CutResource)
 		{
-			const int a = std::min(need, CarriedLogs);
-			CarriedLogs -= a;
+			const int a = std::min(need, Me().CarriedLogs);
+			Me().CarriedLogs -= a;
 			need -= a;
 			given += a;
 		}
 		if (res == Data->Hand.CutOutput)
 		{
-			const int a = std::min(need, CarriedPlanks);
-			CarriedPlanks -= a;
+			const int a = std::min(need, Me().CarriedPlanks);
+			Me().CarriedPlanks -= a;
 			need -= a;
 			given += a;
 		}
@@ -1713,7 +1713,7 @@ namespace GB::Incremental
 		Stock[res] -= b;
 		given += b;
 		st.Delivered += given;
-		if (given > 0) LastGiven[res] += given;
+		if (given > 0) Me().LastGiven[res] += given;
 		if (st.Delivered >= st.Target->Amount)
 		{
 			st.Built = true;
@@ -1738,8 +1738,8 @@ namespace GB::Incremental
 		const Tool* t = Data->Hand.FindTool(tool);
 		Pay(t->CraftCost);
 		Owned.insert(tool);
-		if (t->Role == "light") LightOn = true;
-		else ToolId = tool;   // a tool just made is the active one (the director 2026-12-22)
+		if (t->Role == "light") Me().LightOn = true;
+		else Me().ToolId = tool;   // a tool just made is the active one (the director 2026-12-22)
 		return true;
 	}
 
@@ -1755,14 +1755,14 @@ namespace GB::Incremental
 	int Game::ActiveSlot() const
 	{
 		const std::vector<std::string> slots = Slots();
-		for (size_t i = 0; i < slots.size(); ++i) if (slots[i] == ToolId) return static_cast<int>(i);
+		for (size_t i = 0; i < slots.size(); ++i) if (slots[i] == Me().ToolId) return static_cast<int>(i);
 		return 0;
 	}
 
 	bool Game::Select(const std::string& tool)
 	{
 		if (!Owns(tool) || !Data->Hand.FindTool(tool) || Data->Hand.FindTool(tool)->Role == "light") return false;
-		ToolId = tool;
+		Me().ToolId = tool;
 		return true;
 	}
 
@@ -1770,7 +1770,7 @@ namespace GB::Incremental
 	{
 		const std::vector<std::string> slots = Slots();
 		if (slot < 0 || slot >= static_cast<int>(slots.size())) return false;
-		ToolId = slots[static_cast<size_t>(slot)];
+		Me().ToolId = slots[static_cast<size_t>(slot)];
 		return true;
 	}
 
@@ -1813,7 +1813,7 @@ namespace GB::Incremental
 		n.Health = 0.0f;
 		r.Finished = true;
 		--n.Lying;
-		CarriedPlanks += s.SawPlanks;
+		Me().CarriedPlanks += s.SawPlanks;
 		r.Gained[Data->Hand.CutOutput] = s.SawPlanks;
 		if (n.Lying == 0) ToStump(node);
 		return r;
@@ -1899,7 +1899,7 @@ namespace GB::Incremental
 	{
 		const Hands::Recipe* r = ActiveRecipe(output);
 		if (!r) return 0;
-		return Count(r->Input) + (r->Input == Data->Hand.CutResource ? CarriedLogs : 0) + (r->Input == Data->Hand.CutOutput ? CarriedPlanks : 0);
+		return Count(r->Input) + (r->Input == Data->Hand.CutResource ? Me().CarriedLogs : 0) + (r->Input == Data->Hand.CutOutput ? Me().CarriedPlanks : 0);
 	}
 
 	int Game::Queue(const std::string& output, int count)
@@ -1909,8 +1909,8 @@ namespace GB::Incremental
 		int n = std::min(count < 0 ? Queueable(output) : count, Queueable(output));
 		const int queued = n;
 		// the arms first
-		if (r->Input == Data->Hand.CutResource) { const int a = std::min(n, CarriedLogs); CarriedLogs -= a; n -= a; }
-		if (r->Input == Data->Hand.CutOutput) { const int a = std::min(n, CarriedPlanks); CarriedPlanks -= a; n -= a; }
+		if (r->Input == Data->Hand.CutResource) { const int a = std::min(n, Me().CarriedLogs); Me().CarriedLogs -= a; n -= a; }
+		if (r->Input == Data->Hand.CutOutput) { const int a = std::min(n, Me().CarriedPlanks); Me().CarriedPlanks -= a; n -= a; }
 		Stock[r->Input] -= n;
 		if (r->Seconds <= 0.0f)
 		{
@@ -1954,9 +1954,9 @@ namespace GB::Incremental
 	std::pair<std::string, int> Game::SaleLot(bool carriedOnly) const
 	{
 		const Economy& ec = Data->Econ;
-		if (CarriedLogs > 0) return { Data->Hand.CutResource, CarriedLogs };
-		if (CarriedPlanks > 0) return { Data->Hand.CutOutput, CarriedPlanks };
-		for (const auto& [res, n] : Carried)
+		if (Me().CarriedLogs > 0) return { Data->Hand.CutResource, Me().CarriedLogs };
+		if (Me().CarriedPlanks > 0) return { Data->Hand.CutOutput, Me().CarriedPlanks };
+		for (const auto& [res, n] : Me().Carried)
 			if (n > 0 && ec.SalePrices.count(res) && ToolNeeds(res) == 0) return { res, n };
 		if (carriedOnly) return { "", 0 };
 		const int site = CurrentSiteIndex();
@@ -1985,13 +1985,13 @@ namespace GB::Incremental
 		const double each = StallPrice(res, at);
 		const int coins = static_cast<int>(std::lround(each * (static_cast<double>(n - lucky - jackpot) + lucky * h.SaleLuckyMultiplier + jackpot * h.SaleJackpotMultiplier)));
 		sold[res] = n;
-		if (CarriedLogs > 0) CarriedLogs = 0;
-		else if (CarriedPlanks > 0) CarriedPlanks = 0;
-		else if (const auto it = Carried.find(res); it != Carried.end() && it->second > 0) Carried.erase(it);
+		if (Me().CarriedLogs > 0) Me().CarriedLogs = 0;
+		else if (Me().CarriedPlanks > 0) Me().CarriedPlanks = 0;
+		else if (const auto it = Me().Carried.find(res); it != Me().Carried.end() && it->second > 0) Me().Carried.erase(it);
 		else Stock[res] -= n;
 		Earn(coins, true);
 		if (IsWood(res)) AddBotShare(coins * static_cast<double>(BotLogShare));
-		LastSale = { res, n, coins, lucky, jackpot };
+		Me().LastSale = { res, n, coins, lucky, jackpot };
 		return sold;
 	}
 
@@ -2045,7 +2045,7 @@ namespace GB::Incremental
 	{
 		have = 0;
 		need = st.Amount;
-		if (st.Kind == "carry") { const auto it = Carried.find(st.Target); have = it == Carried.end() ? 0 : it->second; }
+		if (st.Kind == "carry") { const auto it = Me().Carried.find(st.Target); have = it == Me().Carried.end() ? 0 : it->second; }
 		else if (st.Kind == "earned") have = CoinsEarned;
 		else if (st.Kind == "perks") for (const auto& [id, level] : PerkLevel) have += level;
 		else if (st.Kind == "felled") have = Felled;
@@ -2081,6 +2081,7 @@ namespace GB::Incremental
 
 	void Game::Tick(float dt)
 	{
+		const As host(*this, 0);
 		Clock += dt;
 		DayTime = std::fmod(DayTime + dt, Data->Hand.Day.Length());
 		LightLamps();
@@ -2104,12 +2105,7 @@ namespace GB::Incremental
 			b.Grown = std::min(c->GrowSeconds, b.Grown + dt * grow);
 			if (b.Grown >= c->GrowSeconds) b.Ready = c->Yield;
 		}
-		for (auto it = Buffs.begin(); it != Buffs.end();)
-		{
-			it->second.Left -= dt;
-			if (it->second.Left <= 0.0f) it = Buffs.erase(it);
-			else ++it;
-		}
+		TickPlayers(dt);
 		// the menu's queues: a piece every Seconds of the fastest station built
 		for (auto& [output, line] : Lines)
 		{
@@ -2293,7 +2289,7 @@ namespace GB::Incremental
 	const Tool& Game::HeldTool() const
 	{
 		static const Tool bare{ "hands", "", "", "", "fell", 1.0f, 0.0f, {}, {} };
-		const Tool* t = Data ? Data->Hand.FindTool(ToolId) : nullptr;
+		const Tool* t = Data ? Data->Hand.FindTool(Me().ToolId) : nullptr;
 		return t ? *t : bare;
 	}
 

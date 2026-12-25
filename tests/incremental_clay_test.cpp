@@ -112,9 +112,9 @@ int GBTest_incremental_clay(int, char**)
 	Check(g.Clay.Ready == 8 && g.Clay.Cooling > 0.0f && g.KilnNow() == KilnUse::Take, "done: this is the moment");
 	Check(g.OpenKiln() == 2 && g.OpenKiln() == 0 && g.Clay.Ready == 10, "opened on time a quarter more comes out whole, once");
 	const int room = g.Room(d.Output);
-	Check(g.TakeTiles() == std::min(10, room) && g.Carried[d.Output] == std::min(10, room), "as many as the arms take");
-	g.Carried.clear();
-	while (g.Clay.Ready > 0) { Check(g.TakeTiles() > 0, "the rest wait"); g.Carried.clear(); }
+	Check(g.TakeTiles() == std::min(10, room) && g.Me().Carried[d.Output] == std::min(10, room), "as many as the arms take");
+	g.Me().Carried.clear();
+	while (g.Clay.Ready > 0) { Check(g.TakeTiles() > 0, "the rest wait"); g.Me().Carried.clear(); }
 	g.Stock[d.Fuel] = 5;
 	Check(g.LightKiln(), "the second load");
 	Run(g, d.Seconds + d.DrawSeconds + 2.0f);

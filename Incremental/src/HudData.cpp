@@ -176,9 +176,9 @@ namespace GB::Incremental
 		v.Now = g.LoadNow();
 		v.Most = g.Stats().Load;
 		const auto add = [&](const std::string& res, int n) { if (n > 0) v.Pieces.push_back({ res, n }); };
-		add(g.Data->Hand.CutResource, g.CarriedLogs);
-		add(g.Data->Hand.CutOutput, g.CarriedPlanks);
-		for (const auto& [res, n] : g.Carried) add(res, n);
+		add(g.Data->Hand.CutResource, g.Me().CarriedLogs);
+		add(g.Data->Hand.CutOutput, g.Me().CarriedPlanks);
+		for (const auto& [res, n] : g.Me().Carried) add(res, n);
 		if (v.Pieces.size() == 1) v.Fits = v.Pieces[0].second + g.Room(v.Pieces[0].first);
 		return v;
 	}

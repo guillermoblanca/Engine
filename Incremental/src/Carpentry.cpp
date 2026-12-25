@@ -111,7 +111,7 @@ namespace GB::Incremental
 		k.Wait = d.Rest;
 		if (k.Joined < f->Joints) return good ? CarveResult::Good : CarveResult::Joint;
 		// done: in the arms while it fits, or else kept at home
-		if (Room(f->Id) >= 1) ++Carried[f->Id]; else ++Stock[f->Id];
+		if (Room(f->Id) >= 1) ++Me().Carried[f->Id]; else ++Stock[f->Id];
 		k.Piece.clear();
 		k.Joined = 0;
 		++k.Made;

@@ -79,8 +79,8 @@ int GBTest_incremental_elders(int, char**)
 		Check(last >= 0 && !g.PartLies(last), "the keeper waits for the way to the lighthouse");
 		g.Stock["native_copper"] -= 1;
 		Check(!g.Mend(0), "one copper short");
-		g.Carried["native_copper"] = 1;
-		Check(g.Mend(0) && g.ElderAwake(0) && g.Count("coin") == 0 && g.Count("native_copper") == 0 && !g.Carried.count("native_copper"), "mended, with what is in the arms too");
+		g.Me().Carried["native_copper"] = 1;
+		Check(g.Mend(0) && g.ElderAwake(0) && g.Count("coin") == 0 && g.Count("native_copper") == 0 && !g.Me().Carried.count("native_copper"), "mended, with what is in the arms too");
 		Check(!g.Mend(0), "for good");
 	}
 	// ---- the smith: the coins of a tier, not its copper
@@ -135,14 +135,14 @@ int GBTest_incremental_elders(int, char**)
 		g.Hours.Given = 0;
 		g.DayTime = 0.3f * content.Hand.Day.Length();
 		g.Hours.InPort = true;
-		g.CarriedLogs = 2;
+		g.Me().CarriedLogs = 2;
 		g.Stock["log"] = 3;
 		for (int i = 0; i < 100; ++i) g.Tick(0.1f);
 		Check(g.Hours.Given == 0, "nobody loads it without her");
 		Wake(g, "xisca");
 		const long long mine = g.SoldByYou;
 		for (int i = 0; i < 400; ++i) g.Tick(0.1f);
-		Check(g.Hours.Given == 3 && g.CarriedLogs == 2 && g.Count("log") == 0, "the three of the pile, not those in the arms");
+		Check(g.Hours.Given == 3 && g.Me().CarriedLogs == 2 && g.Count("log") == 0, "the three of the pile, not those in the arms");
 		Check(g.Elders.Loaded == 3 && g.Elders.Filled == 0 && g.Elders.Coins > 0 && g.SoldByYou == mine, "paid, and not counted as sold by hand");
 		g.Stock["log"] = 5;
 		for (int i = 0; i < 200; ++i) g.Tick(0.1f);
