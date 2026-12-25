@@ -830,6 +830,31 @@ namespace GB::Incremental
 			for (const std::string& id : set) if (g.Data->Econ.FindStall(id)) g.Boxes.insert(id);
 		}
 
+		// ---- rounds: the rounds done, the lights and the lamps (Rounds.h)
+		void WriteRounds(const Game& g, const SaveFile&, json& b)
+		{
+			const RoundsState& r = g.Rounds;
+			b = { { "done", r.Done }, { "lights", r.Lights }, { "gathered", r.Gathered }, { "lamps", r.Lamps }, { "given", r.Given }, { "came", r.Came }, { "coins", r.Coins } };
+		}
+		void ReadRounds(Game& g, SaveFile&, const json& b, Ctx& c)
+		{
+			RoundsState& r = g.Rounds;
+			Get(b, "done", r.Done, c);
+			Get(b, "lights", r.Lights, c);
+			Get(b, "gathered", r.Gathered, c);
+			Get(b, "given", r.Given, c);
+			Get(b, "coins", r.Coins, c);
+			r.Done = std::max(r.Done, 0);
+			r.Lights = std::max(r.Lights, 0);
+			r.Gathered = std::max(r.Gathered, 0);
+			for (const auto& [key, to] : { std::pair{ "lamps", &r.Lamps }, std::pair{ "came", &r.Came } })
+			{
+				std::vector<std::string> ids;
+				if (Get(b, key, ids, c))
+					for (const std::string& id : ids) { if (g.Data->Rounds.Find(id)) to->insert(id); else c.Warn("the lamp '" + id + "' is no longer in rounds.json: skipped"); }
+			}
+		}
+
 		// ---- rides: the zip line's cable (Rides.h)
 		void WriteRides(const Game& g, const SaveFile&, json& b) { b = { { "zip", g.ZipBuilt } }; }
 		void ReadRides(Game& g, SaveFile&, const json& b, Ctx& c) { Get(b, "zip", g.ZipBuilt, c); }
@@ -900,6 +925,7 @@ namespace GB::Incremental
 				{ "carpentry", WriteCarpentry, ReadCarpentry },
 				{ "fishing", WriteFishing, ReadFishing },
 				{ "rides", WriteRides, ReadRides },
+				{ "rounds", WriteRounds, ReadRounds },
 				{ "boxes", WriteBoxes, ReadBoxes },
 				{ "ground", WriteGround, ReadGround },
 				{ "bots", WriteBots, ReadBots },

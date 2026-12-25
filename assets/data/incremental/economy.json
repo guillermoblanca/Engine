@@ -3,7 +3,6 @@
   "repeatCostGrowth": 1.12,
   "milestones": [ { "count": 5, "factor": 2.0 }, { "count": 10, "factor": 2.0 }, { "count": 25, "factor": 2.0 } ],
   "speedUpgrade": { "factor": 1.5, "costFactor": 4.0, "maxLevel": 5 },
-  "prestige": { "base": 1.0, "k": 0.25, "coinsDivisor": 1000.0 },
   "offline": { "maxHours": 8.0, "rate": 0.6 },
   "autosaveSeconds": 30.0,
   "_carry": "the one load (propuesta-piedra-y-tala.md, Guille 2026-12-20): everything in the arms counts its weight against capacity (Carga perks add); a resource without a weight goes straight to the stock",

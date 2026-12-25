@@ -25,6 +25,14 @@ namespace GB::Incremental
 		glm::vec2 Land{ 0.0f };                // plan x, y: where the player stands when it ends
 		float LandYaw = 0.0f;                  // degrees, as the spawn's
 		std::string Landed;                    // the line said then
+		std::vector<Said> AgainLines;          // the rounds after the first (Rounds.h) come in with these
+		std::string AgainLanded;
+		// How a round ends: the same course outwards, by night, looking back at the dock.
+		float LeaveSeconds = 0.0f;
+		glm::vec2 LeaveLook{ 0.0f };
+		glm::vec3 LeaveSeat{ 0.0f, 1.7f, -2.0f };
+		std::vector<Said> LeaveLines;
+		std::vector<glm::vec4> Sit;            // plan x, y, yaw in degrees, metres over the floor: the automatons that sit down there
 		std::string Beat = "arrival";          // told in Game::Told
 
 		static constexpr float kFade = 1.4f;   // seconds of the black at the start and at the end
@@ -32,10 +40,13 @@ namespace GB::Incremental
 		bool Empty() const { return Seconds <= 0.0f || Way.size() < 2; }
 		std::string Read(const std::string& path);   // story.json: "" or what is wrong; a story without one leaves it empty
 		Pose At(float seconds) const;                // it comes in at an even pace, slows down and lies still at the berth
+		Pose Leaving(float seconds) const;           // from the berth, faster and faster, the bow to the open sea
 		float Length() const { return m_Along.empty() ? 0.0f : m_Along.back(); }
 		// How dark the screen is (0..1) and the line said at a moment ("" for none) with how strong it is.
-		float Black(float seconds) const;
-		const std::string* Line(float seconds, float& strength) const;
+		float Black(float seconds) const { return Black(seconds, Seconds); }
+		static float Black(float seconds, float whole);
+		const std::string* Line(float seconds, float& strength) const { return Line(Lines, seconds, strength); }
+		static const std::string* Line(const std::vector<Said>& lines, float seconds, float& strength);
 
 	private:
 		glm::vec2 Point(float along) const;

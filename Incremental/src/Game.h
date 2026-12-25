@@ -628,6 +628,20 @@ namespace GB::Incremental
 		bool CarpentryOpen() const;
 		// The ways down (rides.json; Rides.cpp): the zip line's cable, bought once, and the logs a rider pushes before them in the flume (`share` of
 		// the way done, `gap` between two, as shares too).
+		// the rounds (Rounds.h). Nothing left to buy: the island can be left
+		bool CanLeave() const;
+		int GatherLights();                        // the lights this round's coins give and were not given yet: how many
+		double NextLight() const;                  // coins to the next one
+		bool HasLamp(const std::string& id) const { return Rounds.Lamps.count(id) > 0; }
+		bool LampOpen(const std::string& id) const;      // not bought, and what it waits for is
+		bool CanBuyLamp(const std::string& id) const;
+		bool BuyLamp(const std::string& id);
+		bool LampSkills() const;
+		int LampCap() const;                       // more automatons of each trade
+		int LampBots(const std::string& kind) const;     // of that trade, those that came with a lamp
+		// The round ends and another starts: what the story told (but for `forget`), the fish, the furniture, the old automatons and the lights
+		// stay; the rest is as at the start, with what the lamps give.
+		bool NewRound(const std::vector<Placement>& placements, const std::set<std::string>& forget);
 		bool ZipOpen() const;
 		bool BuyZip();
 		bool CanRideFlume() const;
@@ -683,6 +697,8 @@ namespace GB::Incremental
 		// every coin earned goes in here: the stock, the count, the night's pot while its time runs, and who sold it
 		void Earn(long long coins, bool byYou);
 		void StartMine();
+		void LightLamps();
+		void WakeBot(const std::string& kind);   // out of the workshop, charged
 		void TickMine(float dt, const HandStats& stats);
 		int SellOre(std::map<std::string, int>& load, bool byYou);
 		HandStats StatsCore(const std::string& perk, int extra, const std::string& tool, const std::string& furniture) const;
@@ -745,6 +761,7 @@ namespace GB::Incremental
 		CarpentryState Carpentry;               // the furniture on the bench (Carpentry.cpp; state to save)
 		int BotHarvested = 0;                   // crops the gardener has picked
 		std::set<std::string> Boxes;            // the small sale boxes set up (economy.json stalls with a cost; state to save)
+		RoundsState Rounds;                       // the rounds done, the lights and the lamps bought (Rounds.cpp; state to save)
 		bool ZipBuilt = false;                  // the zip line has its cable (Rides.cpp; state to save)
 		HoursState Hours;                       // the lanterns and the boat's order (Hours.cpp; state to save)
 		MineState Mine;                         // the mine (Mine.cpp; state to save: works, piles, the train's place and load, the counts)

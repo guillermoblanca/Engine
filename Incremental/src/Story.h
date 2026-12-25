@@ -18,6 +18,7 @@ namespace GB::Incremental
 		float Yaw = 0.0f, Scale = 1.0f;      // degrees, as the look's decor
 		float Turned = 0.0f;                 // degrees it has turned once the beat From is told
 		bool Mine = false;                   // inside the mine
+		int Mark = 0;                        // a mark on the wall: there once so many rounds were counted
 		std::string From;                    // the beat that brings it (with Turned: that turns it); "" there from the start
 		float Seen = 60.0f;                  // metres from which it is drawn
 		glm::vec3 Eye{ 0.0f, 1.0f, 0.0f };   // the point of it one looks at, in its frame (metres)
@@ -60,6 +61,7 @@ namespace GB::Incremental
 		std::vector<StoryProp> Props;
 		std::vector<StoryBeat> Beats;
 		StoryChoice Choice;
+		std::set<std::string> Forget;        // the beats told anew each round (Game::NewRound)
 
 		// Reads story.json: "" or what is wrong (and the story as it was).
 		std::string Load(const std::string& path);
@@ -68,8 +70,10 @@ namespace GB::Incremental
 
 		// A game started or loaded: what it already has does not count as new.
 		void Begin(const Game& game);
+		// The rounds counted on the wall: those done, and this one from the beat new_mark on.
+		static int Marks(const Game& game) { return game.Rounds.Done + static_cast<int>(game.Told.count("new_mark")); }
 		// Whether the prop is there, and its yaw now.
-		static bool Shown(const StoryProp& p, const Game& game) { return p.From.empty() || p.Turned != 0.0f || game.Told.count(p.From) > 0; }
+		static bool Shown(const StoryProp& p, const Game& game) { return p.Mark > 0 ? Marks(game) >= p.Mark : p.From.empty() || p.Turned != 0.0f || game.Told.count(p.From) > 0; }
 		static float YawOf(const StoryProp& p, const Game& game) { return p.Yaw + (p.Turned != 0.0f && game.Told.count(p.From) > 0 ? p.Turned : 0.0f); }
 
 		bool CanChoose(const Game& game) const { return !Choice.Options.empty() && game.Told.count(Choice.After) > 0; }

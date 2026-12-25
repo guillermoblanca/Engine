@@ -153,7 +153,7 @@ namespace
 	// What the crosshair is on.
 	struct Target
 	{
-		enum class Kind { None, Node, Site, Pile, Static, Hito, Furniture, Bed, Choice, Lantern, Order, Elder, ElderPart, Kiln, Zip, Joinery, Water, MineGate, MineBox, Vein, Wagon, Heap, Tip, Lamp, Points, Bell } What = Kind::None;   // Furniture: Index into hands.json house furniture; Bed: into Game::Beds; Lantern: into HoursDef::Lanterns; Elder, ElderPart: into EldersDef::List; Lamp: the stretch it would light; Water: into fishing.json waters, Point where the float falls; Vein, Heap: into mine.json veins, stops
+		enum class Kind { None, Node, Site, Pile, Static, Hito, Furniture, Bed, Choice, Lantern, Order, Elder, ElderPart, Kiln, Zip, Joinery, Water, Boat, MineGate, MineBox, Vein, Wagon, Heap, Tip, Lamp, Points, Bell } What = Kind::None;   // Furniture: Index into hands.json house furniture; Bed: into Game::Beds; Lantern: into HoursDef::Lanterns; Elder, ElderPart: into EldersDef::List; Lamp: the stretch it would light; Water: into fishing.json waters, Point where the float falls; Vein, Heap: into mine.json veins, stops
 		int Index = -1;
 		glm::vec3 Point{ 0.0f };   // where a strike lands (the chips)
 		glm::vec3 Centre{ 0.0f };  // of the thing, and its size: the HUD's marks round it
@@ -380,7 +380,7 @@ public:
 		// --hour=<0..24>: the light stands still at that hour. A capture without it has the afternoon of the look's picture, wherever its state is.
 		m_DaySpeed = std::clamp(static_cast<float>(std::atof(options.GetValue("day-speed", "1").c_str())), 0.0f, 600.0f);
 		if (const std::string age = options.GetValue("focus"); !age.empty()) { LookRound(); m_FocusAt -= static_cast<float>(std::atof(age.c_str())); }   // (captures of F: so many seconds after)
-		if (const std::string at = options.GetValue("intro"); !at.empty()) { StartArrival(); if (m_ArrivalClock >= 0.0f) { m_ArrivalClock = std::max(static_cast<float>(std::atof(at.c_str())), 0.0f); m_FixedCamera = false; SteerArrival(); } }
+		if (const std::string at = options.GetValue("intro"); !at.empty()) { if (!m_Leaving) StartArrival(); if (m_ArrivalClock >= 0.0f) { m_ArrivalClock = std::max(static_cast<float>(std::atof(at.c_str())), 0.0f); m_FixedCamera = false; SteerArrival(); } }
 		ApplyControllerSettings();
 		if (!m_Settings.GrassQuality.empty() && options.GetValue("grass").empty()) SetGrassQuality(ParseGrassQuality(m_Settings.GrassQuality));   // the remembered grass
 		ResetTracking();
@@ -574,6 +574,8 @@ protected:
 			SetCursorCaptured(!m_Panel && !m_FixedCamera);
 		}
 		m_TabWasDown = tab;
+		if (!m_Panel) m_AtBoat = false;
+		else if (m_AtBoat && input.IsKeyDown(Key::E) && !m_EWasDown) { m_EWasDown = true; GoAboard(); return; }
 
 		if (m_CursorCaptured)
 		{
@@ -899,6 +901,7 @@ private:
 			const glm::vec2 at = glm::mix(d.KilnAt, d.Front, 0.62f);
 			lit.push_back({ { at.x, GroundAt(d.KilnAt) + 0.55f, at.y }, { 1.0f, 0.42f, 0.12f }, 2.6f * Flame(), 6.0f, 0.0f, true, m_LampShadows });
 		}
+		if (glm::mat4 boat; BoatLantern(boat)) lit.push_back({ glm::vec3(boat[3]), { 1.0f, 0.62f, 0.30f }, 5.0f * (1.0f + 0.05f * std::sin(m_Time * 7.3f)), 9.0f, 0.0f, false, false });
 		if (LanternHeld() && !InMine())
 			lit.push_back({ LanternAt(), { 1.0f, 0.60f, 0.27f }, 7.0f * (1.0f + 0.03f * std::sin(m_Time * 9.1f) + 0.02f * std::sin(m_Time * 23.0f)), 13.0f, 0.8f, false, false });
 		std::vector<GB::PointLight>& all = m_Scene.PointLights;
@@ -2180,7 +2183,12 @@ private:
 			for (size_t i = 0; i < g.Sites.size(); ++i)
 				if (g.CanPlace(static_cast<int>(i))) { m_Placing = static_cast<int>(i); break; }
 		}
-		else if (state == "hito1" || state == "hito1work" || state == "forest" || state == "flume" || state == "ruins" || state == "faro" || state == "faro_lit" || state == "faro_peace")
+		else if (state == "again")   // the sixth round just begun: the marks on the wall; with --intro, how one comes back
+		{
+			g.Rounds.Done = 5;
+			g.Told = { "arrival", "ruins", "mural" };
+		}
+		else if (state == "hito1" || state == "hito1work" || state == "forest" || state == "flume" || state == "ruins" || state == "faro" || state == "faro_lit" || state == "faro_peace" || state == "boat" || state == "leave" || state == "lights")
 		{
 			// hito 1 (instrucciones 2026-12-18 section 9 step 3): the mill complete and the planks for the hito (hito1); paid, its work half
 			// done (hito1work); done, the forest open (forest); the log flume built with logs floating down it (flume)
@@ -2204,7 +2212,23 @@ private:
 			g.Stock["plank"] += 12;
 			// the end of the story: the choice at the lighthouse open (faro), and each of its two ends
 			if (state.rfind("faro", 0) == 0) g.Told.insert("done");
-			if (state == "faro_lit") g.Told.insert({ "lit", "watching" });
+			if (state == "faro_lit" || state == "boat" || state == "leave" || state == "lights") g.Told.insert({ "done", "lit", "watching", "new_mark" });
+			if (state == "boat" || state == "leave" || state == "lights")
+			{
+				for (SiteInstance& site : g.Sites) site.Built = true;
+				g.CoinsEarned = 13400000;
+				g.GatherLights();
+				if (state == "lights") { g.BuyLamp("lamp_axe"); g.Rounds.Done = 1; g.Rounds.Lights = 4; OpenLights(true); }
+				if (state == "leave") { m_FixedHour = 22.0f; GoAboard(); }
+				if (state == "boat")   // on the dock, before it, by night
+				{
+					m_FixedHour = 22.0f;
+					const glm::vec2 at = PlanToWorld({ 6.0f, -5.0f }), d = PlanToWorld({ 6.4f, -7.35f }) - at;
+					m_Yaw = std::atan2(-d.x, -d.y);
+					m_Pitch = -0.30f;
+					m_Player.SetPosition(m_World, at.x, at.y, m_Yaw);
+				}
+			}
 			if (state == "faro_peace") g.Told.insert("peace");
 			if (state == "flume")
 			{
@@ -2865,10 +2889,12 @@ private:
 		if (m_Blockout) return;
 		for (const MovingPart& m : m_Moving)
 			if (m_ArrivalClock < 0.0f || m.Model != "real_llaut")   // (it is the boat one arrives in: moored once it has come)
-				m_VisualCache->AddModel(m.Model, m.Fill, 0, m.Move.Type == "bob" ? Afloat(m.Base * MotionMatrix(m.Move, m_Time, m.Running), 2.4f) : m.Base * MotionMatrix(m.Move, m_Time, m.Running), m_Scene);
+				m_VisualCache->AddModel(m.Model == "real_llaut" && BoatWaits() ? "real_llaut_sail" : m.Model, m.Fill, 0, m.Move.Type == "bob" ? Afloat(m.Base * MotionMatrix(m.Move, m_Time, m.Running), 2.4f) : m.Base * MotionMatrix(m.Move, m_Time, m.Running), m_Scene);
 		if (!m_Solo.empty()) return;
 		for (const DecorPiece& p : m_DecorWaiting) if (m_Game.Built(p.Needs)) AddDecor(p);
 		if (m_ArrivalClock >= 0.0f) m_VisualCache->AddModel("real_llaut_sail", 1.0f, 0, m_ArrivalBoat, m_Scene);
+		if (m_ArrivalClock >= 0.0f && m_Leaving) DrawSitting();
+		if (glm::mat4 lamp; BoatLantern(lamp)) m_VisualCache->AddModel("real_hand_lantern", 1.0f, 0, lamp, m_Scene, 120.0f);
 		DrawLanterns();
 		if (m_HasLook) { DrawStoryProps(m_Scene, false); DrawElders(); DrawClay(); DrawZip(); DrawJoinery(); m_Ruins.Draw(*m_VisualCache, m_Scene, m_Time); m_Life.Draw(*m_VisualCache, m_Scene); }
 
@@ -3319,6 +3345,8 @@ private:
 	{
 		m_StoryAge += std::min(dt, 0.25f);   // (a slow frame does not swallow a line)
 		if (m_Story.Empty() || !m_Solo.empty() || m_GateClock >= 0.0f) return;
+		if (m_Game.Told.count("lit"))
+			if (const int more = m_Game.GatherLights(); more > 0) AddFloater(m_Lang.Text(more == 1 ? "+1 light" : "+{0} lights", more), Rgba(255, 220, 140), true);
 		StoryView view{ EyePosition(), LookDirection(), InMine() };
 		if (view.Mine && !m_Mine.Started()) return;
 		const StoryBeat* told = m_Story.Update(m_Game, view, dt, [this](const StoryProp& p) { return glm::vec3(StoryMatrix(p) * glm::vec4(p.Eye, 1.0f)); });
@@ -3332,7 +3360,7 @@ private:
 	{
 		if (m_Arrival.Empty() || !m_HasLook || !m_Solo.empty() || m_Blockout) return;
 		m_ArrivalClock = 0.0f;
-		m_ArrivalLooked = false;
+		m_ArrivalLooked = m_Leaving = false;
 		m_ArrivalYaw = m_Arrival.At(0.0f).Yaw;
 		m_Yaw = m_ArrivalYaw + kPi;
 		m_Pitch = -0.02f;
@@ -3342,21 +3370,21 @@ private:
 	// The boat on the waves at the clock's moment, and the eyes on its thwart: they turn with it.
 	void SteerArrival()
 	{
-		const Arrival::Pose pose = m_Arrival.At(m_ArrivalClock);
+		const Arrival::Pose pose = m_Leaving ? m_Arrival.Leaving(m_ArrivalClock) : m_Arrival.At(m_ArrivalClock);
 		m_Yaw += std::remainder(pose.Yaw - m_ArrivalYaw, 2.0f * kPi);
 		m_ArrivalYaw = pose.Yaw;
 		if (!m_ArrivalLooked)
 		{
-			// toward the house, as far as one turns on a thwart
-			const glm::vec2 to = PlanToWorld(m_Arrival.Look) - pose.At;
-			m_Yaw = pose.Yaw + kPi + std::clamp(std::remainder(std::atan2(to.x, to.y) - pose.Yaw, 2.0f * kPi), -1.5f, 1.5f) * std::clamp(0.35f + m_ArrivalClock / 30.0f, 0.0f, 1.0f);
+			// toward the house, as far as one turns on a thwart; leaving, back at the dock
+			const glm::vec2 to = PlanToWorld(m_Leaving ? m_Arrival.LeaveLook : m_Arrival.Look) - pose.At;
+			m_Yaw = m_Leaving ? std::atan2(to.x, to.y) + kPi : pose.Yaw + kPi + std::clamp(std::remainder(std::atan2(to.x, to.y) - pose.Yaw, 2.0f * kPi), -1.5f, 1.5f) * std::clamp(0.35f + m_ArrivalClock / 30.0f, 0.0f, 1.0f);
 		}
 		const float wind = std::clamp(pose.Speed / 3.0f, 0.0f, 1.0f), t = m_ArrivalClock;
 		glm::mat4 boat = ElementMatrix({ pose.At.x, 0.0f, pose.At.y }, glm::degrees(pose.Yaw), 1.0f);
 		boat = Afloat(boat, 2.6f);
 		boat = glm::rotate(boat, 0.022f * std::sin(1.15f * t) - 0.012f * wind, glm::vec3(1.0f, 0.0f, 0.0f));
 		m_ArrivalBoat = glm::rotate(boat, 0.075f * wind + 0.03f * std::sin(0.83f * t), glm::vec3(0.0f, 0.0f, 1.0f));
-		m_ArrivalEye = glm::vec3(m_ArrivalBoat * glm::vec4(m_Arrival.Seat, 1.0f));
+		m_ArrivalEye = glm::vec3(m_ArrivalBoat * glm::vec4(m_Leaving ? m_Arrival.LeaveSeat : m_Arrival.Seat, 1.0f));
 	}
 
 	void UpdateArrival(const GB::IInputSource& input, float dt)
@@ -3377,12 +3405,87 @@ private:
 			hull.FadeIn = 2.0f;
 			m_HullVoice = m_Audio->Play("river", hull);
 		}
-		m_ArrivalClock += dt;
+		m_ArrivalClock += std::min(dt, 0.1f);   // (a frame that takes long does not eat the way)
 		// skipped with Space: straight to the black at its end
-		if (input.IsKeyDown(GB::Key::Space) && m_ArrivalClock > 1.0f) m_ArrivalClock = std::max(m_ArrivalClock, m_Arrival.Seconds - Arrival::kFade);
+		if (input.IsKeyDown(GB::Key::Space) && m_ArrivalClock > 1.0f) m_ArrivalClock = std::max(m_ArrivalClock, VoyageSeconds() - Arrival::kFade);
 		SteerArrival();
 		UpdateEffects(dt);
-		if (m_ArrivalClock >= m_Arrival.Seconds) Land();
+		if (m_ArrivalClock >= VoyageSeconds()) { if (m_Leaving) NextRound(); else Land(); }
+	}
+	float VoyageSeconds() const { return m_Leaving ? m_Arrival.LeaveSeconds : m_Arrival.Seconds; }
+
+	// ---- the rounds (rounds.json; Rounds.cpp): the lights, the boat that waits by night, and the island left
+	// The lighthouse burns and there is nothing left to buy: the boat comes at nightfall.
+	bool LitForTheBoat() const { return m_HasLook && m_Arrival.LeaveSeconds > 0.0f && m_Game.CanLeave() && m_Game.Told.count("lit") > 0; }
+	bool BoatWaits() const { return LitForTheBoat() && InHours(HourNow(), m_Content.Rounds.Leave); }
+	bool BoatAt(glm::vec3& at) const
+	{
+		for (const MovingPart& m : m_Moving) if (m.Model == "real_llaut") { at = glm::vec3(m.Base[3]) + glm::vec3(0.0f, 0.7f, 0.0f); return true; }
+		return false;
+	}
+	// The lights are looked at from the lighthouse's door: once lit, and in every round after the first.
+	bool LightsAtTheDoor() const { return !m_Content.Rounds.Lamps.empty() && (LitForTheBoat() || (m_Game.Rounds.Done > 0 && !m_Story.CanChoose(m_Game))); }
+	// The lantern on its yard while it waits, and all the way out.
+	bool BoatLantern(glm::mat4& at) const
+	{
+		if (m_ArrivalClock >= 0.0f ? !m_Leaving : !BoatWaits()) return false;
+		glm::mat4 boat = m_ArrivalBoat;
+		if (m_ArrivalClock < 0.0f)
+		{
+			bool there = false;
+			for (const MovingPart& m : m_Moving) if (m.Model == "real_llaut") { boat = Afloat(m.Base * MotionMatrix(m.Move, m_Time, m.Running), 2.4f); there = true; }
+			if (!there) return false;
+		}
+		at = glm::translate(boat, glm::vec3(0.10f, 2.12f, 1.89f));
+		return true;
+	}
+	void OpenLights(bool boat)
+	{
+		m_Panel = true;
+		m_PanelTab = 4;
+		m_AtBoat = boat;
+		SetCursorCaptured(false);
+		PlaySfx("ui", 0.35f);
+	}
+	void GoAboard()
+	{
+		if (!BoatWaits()) return;
+		m_Game.GatherLights();
+		SaveNow();
+		m_Panel = m_AtBoat = false;
+		SetCursorCaptured(!m_FixedCamera);
+		m_StoryLine.clear();
+		m_Leaving = true;
+		m_ArrivalLooked = false;
+		m_ArrivalClock = 0.0f;
+		m_ArrivalYaw = m_Arrival.Leaving(0.0f).Yaw;
+		m_Pitch = 0.03f;
+		SteerArrival();
+	}
+	// The round is over: the island as at the start, with what stays; the finished game is set aside at the new one's first save.
+	void NextRound()
+	{
+		Game next = m_Game;
+		if (!next.NewRound(m_Placements, m_Story.Forget)) { m_ArrivalClock = -1.0f; m_Leaving = false; return; }
+		const std::string map = m_Seen.Count() > 0 ? m_Seen.Text() : "";
+		ClearGame();
+		m_Game = std::move(next);
+		if (!map.empty() && m_Seen.Read(map)) m_MapArt.Reveal(m_Seen);
+		UpdateObstacles();
+		ResetTracking();
+		m_SetAside = true;
+		GB_CLIENT_INFO("Incremental: round {} begins: {} lights to spend, {} lamps", m_Game.Rounds.Done + 1, m_Game.Rounds.Lights, m_Game.Rounds.Lamps.size());
+		StartArrival();
+	}
+	// The automatons that sat down on the dock.
+	void DrawSitting()
+	{
+		for (size_t i = 0; i < m_Arrival.Sit.size(); ++i)
+		{
+			const glm::vec4& p = m_Arrival.Sit[i];
+			const glm::vec2 at = PlanToWorld({ p.x, p.y });
+			m_VisualCache->AddModel("real_old_bot_seated", 1.0f, 0, ElementMatrix({ at.x, m_World.GroundHeight(at.x, at.y) + p.w, at.y }, p.z, 1.0f), m_Scene);
+		}
 	}
 
 	void Land()
@@ -3397,7 +3500,7 @@ private:
 		m_Player.SetPosition(m_World, at.x, at.y, m_Yaw);
 		m_Game.Told.insert(m_Arrival.Beat);
 		m_LandedAt = m_Time;
-		m_StoryLine = m_Lang.Text(m_Arrival.Landed);
+		m_StoryLine = m_Lang.Text(m_Game.Rounds.Done > 0 && !m_Arrival.AgainLanded.empty() ? m_Arrival.AgainLanded : m_Arrival.Landed);
 		m_StoryAge = -1.2f;
 		m_Holo.Boot(m_HoloTime + 2.4f);   // the lens they left there: the holograms open for the first time
 		SaveNow();
@@ -3408,7 +3511,8 @@ private:
 	{
 		const float s = m_UiScale, t = m_ArrivalClock;
 		ImDrawList* dl = ImGui::GetForegroundDrawList();
-		if (const float black = m_Arrival.Black(t); black > 0.0f) dl->AddRectFilled({ 0.0f, 0.0f }, { w, h }, Rgba(0, 0, 0, static_cast<int>(255.0f * black)));
+		const std::vector<Arrival::Said>& lines = m_Leaving ? m_Arrival.LeaveLines : m_Game.Rounds.Done > 0 && !m_Arrival.AgainLines.empty() ? m_Arrival.AgainLines : m_Arrival.Lines;
+		if (const float black = Arrival::Black(t, VoyageSeconds()); black > 0.0f) dl->AddRectFilled({ 0.0f, 0.0f }, { w, h }, Rgba(0, 0, 0, static_cast<int>(255.0f * black)));
 		const auto words = [&](const std::string& text, float size, float y, float alpha, ImU32 colour)
 		{
 			ImFont* font = m_FontBig ? m_FontBig : ImGui::GetFont();
@@ -3420,10 +3524,10 @@ private:
 		};
 		const float big = m_FontBig ? m_FontBig->FontSize : ImGui::GetFontSize();
 		float strength = 0.0f;
-		if (const std::string* line = m_Arrival.Line(t, strength)) words(m_Lang.Text(*line), 0.86f * big, 0.78f * h, strength, Rgba(236, 230, 216, 245));
-		if (const float age = t - m_Arrival.TitleAt; age > 0.0f && age < m_Arrival.TitleFor && !m_Arrival.Title.empty())
+		if (const std::string* line = Arrival::Line(lines, t, strength)) words(m_Lang.Text(*line), 0.86f * big, 0.78f * h, strength, Rgba(236, 230, 216, 245));
+		if (const float age = t - m_Arrival.TitleAt; !m_Leaving && age > 0.0f && age < m_Arrival.TitleFor && !m_Arrival.Title.empty())
 			words(m_Arrival.Title, 1.9f * big, 0.24f * h, std::clamp(std::min(age / 1.2f, (m_Arrival.TitleFor - age) / 1.4f), 0.0f, 1.0f), Rgba(250, 244, 230));
-		if (t > 2.0f && t < 9.0f && m_Arrival.Black(t) < 0.5f) words(m_Lang.Text("Space: skip"), 0.5f * big, h - 22.0f * s, 0.6f, Holo::Dim);
+		if (t > 2.0f && t < 9.0f && Arrival::Black(t, VoyageSeconds()) < 0.5f) words(m_Lang.Text("Space: skip"), 0.5f * big, h - 22.0f * s, 0.6f, Holo::Dim);
 	}
 
 	void ChooseEnd(int option)
@@ -4475,6 +4579,7 @@ private:
 			}
 			if (const int w = m_CatchAge < 1.8f ? -1 : WaterLookedAt(eye, dir, p); w >= 0) { m_Target = { Target::Kind::Water, w, p, p, 0.5f }; return; }
 		}
+		if (glm::vec3 boat; LitForTheBoat() && BoatAt(boat)) consider(Target::Kind::Boat, 0, boat, 1.6f);
 		if (const StoryProp* p = m_HasLook ? m_Story.FindProp(m_Story.Choice.At) : nullptr) consider(Target::Kind::Choice, 0, glm::vec3(StoryMatrix(*p) * glm::vec4(p->Eye, 1.0f)), 0.9f);
 		if (m_HasLook && m_Content.Elders.There)
 			for (size_t i = 0; i < m_Content.Elders.List.size(); ++i)
@@ -4921,7 +5026,8 @@ private:
 		const Target t = m_Target;
 		Game& g = m_Game;
 		if (UseMine(t)) return;
-		if (t.What == Target::Kind::Choice) { ChooseEnd(0); return; }
+		if (t.What == Target::Kind::Choice) { if (LightsAtTheDoor()) OpenLights(false); else ChooseEnd(0); return; }
+		if (t.What == Target::Kind::Boat) { if (BoatWaits()) OpenLights(true); return; }
 		if (t.What == Target::Kind::Elder || t.What == Target::Kind::ElderPart) { UseElder(t); return; }
 		if (t.What == Target::Kind::Kiln) { UseKiln(); return; }
 		if (t.What == Target::Kind::Zip) { UseZip(); return; }
@@ -6084,10 +6190,17 @@ private:
 		{
 			const StoryChoice& c = m_Story.Choice;
 			name = m_Lang.Text(c.Name);
-			if (!m_Story.CanChoose(g)) action = m_Lang.Text(c.Before);
+			if (LightsAtTheDoor()) action = m_Lang.Text("[E] the lights ({0} to spend)", g.Rounds.Lights);
+			if (!m_Story.CanChoose(g)) action += (action.empty() ? "" : "\n") + m_Lang.Text(c.Before);
 			else
 				for (size_t i = 0; i < c.Options.size(); ++i)
 					if (!g.Told.count(c.Options[i].Beat)) action += (action.empty() ? "" : "     ") + std::string(i == 0 ? "[E] " : "[R] ") + m_Lang.Text(c.Options[i].Label);
+			return;
+		}
+		if (t.What == Target::Kind::Boat)
+		{
+			name = m_Lang.Text("The boat");
+			action = m_Lang.Text(BoatWaits() ? "[E] go aboard" : "Its sail is still down. Perhaps when night falls");
 			return;
 		}
 		if (t.What == Target::Kind::Lantern)
@@ -6251,6 +6364,7 @@ private:
 		const auto& steps = m_Content.Econ.Steps;
 		if (steps.empty()) return y;
 		const int done = m_Game.StepsDone, n = static_cast<int>(steps.size());
+		if (done >= n && m_Game.CanLeave()) return y;   // (the goal says it all)
 		struct Row { std::string Text; ImU32 Colour; int Mark; };   // mark: 1 now, 2 next, 3 what it opens
 		std::vector<Row> rows;
 		for (int i = done; i < std::min(n, done + 3); ++i)
@@ -6689,6 +6803,9 @@ private:
 	{
 		if (goal.What.What == Meta::Kind::Hito) return HitoName(m_Game.Hitos[static_cast<size_t>(goal.What.Index)]);
 		if (goal.What.What == Meta::Kind::Site) { const std::string& id = m_Game.Sites[static_cast<size_t>(goal.What.Index)].Target->Id; return m_Lang.Name("goal", id, id); }
+		if (m_HasLook && m_Arrival.LeaveSeconds > 0.0f && m_Game.CanLeave())
+			return m_Lang.Text(m_Game.Told.count("peace") ? "There is nothing left to do. The island is fine as it is" : !m_Game.Told.count("lit") ? "Everything stands again but the lighthouse: go up to its door"
+				: BoatWaits() ? "There is a boat at the dock, with a light" : "The lighthouse burns. When night falls, look at the dock");
 		return m_Lang.Text("The sawmill, hito 1, the log flume and the house's five phases are complete: this version ends here");
 	}
 	std::string MinutesText(double minutes) const
@@ -8324,6 +8441,7 @@ private:
 		if (m_Audio && m_HullVoice != 0) m_Audio->Mixer().Stop(m_HullVoice, 0.5f);
 		m_HullVoice = 0;
 		m_ArrivalClock = -1.0f;
+		m_Leaving = m_AtBoat = false;
 		m_SaveNotice.clear();
 		m_SaveUnknown.clear();
 		m_Game.Start(m_Content, m_Placements);
@@ -8400,7 +8518,8 @@ private:
 	void LeaveToTitle()
 	{
 		SaveNow();
-		m_HasGame = m_ArrivalClock < 0.0f;
+		m_HasGame = m_ArrivalClock < 0.0f || m_Leaving;   // (left halfway: still the round one was leaving)
+		m_Leaving = false;
 		if (m_Audio && m_HullVoice != 0) m_Audio->Mixer().Stop(m_HullVoice, 0.5f);
 		m_HullVoice = 0;
 		m_ArrivalClock = -1.0f;
@@ -9108,6 +9227,69 @@ private:
 	}
 
 	// The Mine tab: what is bought for it, a row each (mine.json works).
+	// The tree of lights: four branches side by side, each lamp under the one it waits for; at the boat, what stays, what goes and the way out.
+	void DrawLights(ImDrawList* dl, ImVec2 a, ImVec2 b, float s)
+	{
+		const RoundsDef& d = m_Content.Rounds;
+		const Game& g = m_Game;
+		ImFont *font = ImGui::GetFont(), *big = m_FontBig ? m_FontBig : font;
+		const ImVec2 mouse = ImGui::GetIO().MousePos;
+		const auto inside = [&](ImVec2 p, ImVec2 q) { return mouse.x >= p.x && mouse.x <= q.x && mouse.y >= p.y && mouse.y <= q.y; };
+		const float line = font->FontSize, small = 0.9f * line;
+		const std::string head = m_Lang.Text(g.Rounds.Lights == 1 ? "1 light to spend" : "{0} lights to spend", g.Rounds.Lights);
+		dl->AddText(big, big->FontSize, { a.x, a.y }, Holo::Amber, head.c_str());
+		std::string more = m_Lang.Text("Round {0}", g.Rounds.Done + 1);
+		if (g.Rounds.Done > 0) more += "   -   " + m_Lang.Text("What you sell pays +{0} % for the rounds done", Pct(d.Remembers * static_cast<float>(g.Rounds.Done)));
+		if (LitForTheBoat()) more += "   -   " + m_Lang.Text("{0} coins to the next light", Big(g.NextLight()));
+		dl->AddText({ a.x + big->CalcTextSizeA(big->FontSize, 1e9f, 0.0f, head.c_str()).x + 26.0f * s, a.y + 0.5f * (big->FontSize - line) }, Holo::Dim, more.c_str());
+		const float top = a.y + big->FontSize + 14.0f * s, foot = m_AtBoat ? 3.4f * line + 30.0f * s : 0.0f;
+		const float gap = 14.0f * s, colW = (b.x - a.x - gap * static_cast<float>(d.Branches.size() - 1)) / static_cast<float>(std::max<size_t>(d.Branches.size(), 1));
+		const float cardH = std::min((b.y - foot - top - line - 8.0f * s) / 3.0f - gap, 6.6f * line);
+		std::string bought;
+		for (size_t c = 0; c < d.Branches.size(); ++c)
+		{
+			const float x0 = a.x + static_cast<float>(c) * (colW + gap), x1 = x0 + colW;
+			dl->AddText({ x0, top }, Holo::Cyan, m_Lang.Name("lampBranch", d.Branches[c], d.Branches[c]).c_str());
+			float y = top + line + 8.0f * s;
+			bool first = true;
+			for (const LampDef& l : d.Lamps)
+			{
+				if (l.Branch != d.Branches[c]) continue;
+				const bool has = g.HasLamp(l.Id), open = has || g.LampOpen(l.Id), can = g.CanBuyLamp(l.Id);
+				const ImVec2 p(x0, y), q(x1, y + cardH);
+				const bool hover = inside(p, q);
+				if (!first) dl->AddLine({ x0 + 0.5f * colW, y - gap }, { x0 + 0.5f * colW, y }, Holo::Fade(has ? Holo::Amber : Holo::Cyan, has ? 0.9f : 0.35f), 2.0f * s);
+				first = false;
+				dl->AddRectFilled(p, q, has ? Rgba(74, 56, 22, 240) : hover && can ? Rgba(22, 88, 112, 245) : Rgba(10, 48, 66, open ? 240 : 150), 8.0f * s);
+				if (can) dl->AddRect(p, q, Rgba(255, 190, 92, 170 + static_cast<int>(70.0f * std::sin(static_cast<float>(ImGui::GetTime()) * 5.0f))), 8.0f * s, 0, 2.0f * s);
+				dl->PushClipRect(p, q, true);
+				dl->AddText({ x0 + 12.0f * s, y + 8.0f * s }, has ? Holo::Amber : open ? Holo::Text : Holo::Dim, m_Lang.Name("lamp", l.Id, l.Id).c_str());
+				dl->AddText(font, small, { x0 + 12.0f * s, y + 12.0f * s + line }, open ? Holo::Green : Holo::Dim, m_Lang.Text(l.Does).c_str(), nullptr, colW - 24.0f * s);
+				const std::string state = has ? m_Lang.Text("it burns") : !open ? m_Lang.Text("after: {0}", m_Lang.Name("lamp", l.Requires, l.Requires)) : m_Lang.Text(l.Cost == 1 ? "1 light" : "{0} lights", l.Cost);
+				dl->AddText(font, small, { x0 + 12.0f * s, y + cardH - small - 8.0f * s }, has || can ? Holo::Amber : Holo::Dim, state.c_str());
+				dl->PopClipRect();
+				if (hover && can && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) bought = l.Id;
+				y += cardH + gap;
+			}
+		}
+		if (m_AtBoat)
+		{
+			const auto list = [&](const std::vector<std::string>& of) { std::string all; for (const std::string& w : of) all += (all.empty() ? "" : ", ") + m_Lang.Text(w); return all; };
+			const float y = b.y - foot + 14.0f * s;
+			dl->AddLine({ a.x, y - 8.0f * s }, { b.x, y - 8.0f * s }, Holo::Fade(Holo::Cyan, 0.4f), 1.0f * s);
+			dl->AddText({ a.x, y }, Holo::Green, m_Lang.Text("Stay: {0}", list(d.Stays)).c_str());
+			dl->AddText({ a.x, y + line + 4.0f * s }, Holo::Amber, m_Lang.Text("Begin again: {0}", list(d.Goes)).c_str());
+			dl->AddText({ a.x, y + 2.0f * line + 8.0f * s }, Holo::Dim, m_Lang.Text("The game as it is now is kept in Saved games").c_str());
+			const std::string go = m_Lang.Text("[E] leave the island");
+			const ImVec2 ts = big->CalcTextSizeA(big->FontSize, 1e9f, 0.0f, go.c_str()), q(b.x, y + ts.y + 24.0f * s), p(b.x - ts.x - 44.0f * s, y);
+			const bool hover = inside(p, q);
+			dl->AddRectFilled(p, q, hover ? Rgba(255, 206, 120) : Holo::Amber, 8.0f * s);
+			dl->AddText(big, big->FontSize, { p.x + 22.0f * s, p.y + 12.0f * s }, Rgba(10, 30, 40), go.c_str());
+			if (hover && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) { GoAboard(); return; }
+		}
+		if (!bought.empty() && m_Game.BuyLamp(bought)) { PlaySfx("lamp", 0.7f, 0.04f); UpdateObstacles(); }
+	}
+
 	void DrawMine(ImDrawList* dl, ImVec2 a, ImVec2 b, float s)
 	{
 		const ImU32 text = Holo::Text, dim = Holo::Dim, gold = Holo::Amber, sea = Holo::Cyan, green = Holo::Green, red = Holo::Red;
@@ -9297,19 +9479,21 @@ private:
 		{
 			float x = p0.x + 44.0f * s + big->CalcTextSizeA(big->FontSize, 1e9f, 0.0f, title.c_str()).x;
 			const bool gensOpen = [&] { for (const Economy::BotKind& k : m_Content.Econ.BotKinds) if (m_Game.BotOpen(k.Id)) return true; return false; }();
-			const std::string labels[4] = { m_Lang.Text("Tree"), m_Lang.Name("tree", "bots", "Automation"), m_Lang.Text("House"), m_Lang.Text("Mine") };
-			for (int i = 0; i < (m_Game.MineOpen() ? 4 : 3); ++i)
+			const std::string labels[5] = { m_Lang.Text("Tree"), m_Lang.Name("tree", "bots", "Automation"), m_Lang.Text("House"), m_Lang.Text("Mine"), m_Lang.Text("Lights") };
+			const bool rounds = m_Game.Rounds.Done > 0 || m_Game.Rounds.Gathered > 0;
+			for (int i = 0; i < 5; ++i)
 			{
+				if ((i == 3 && !m_Game.MineOpen()) || (i == 4 && !rounds)) continue;
 				const bool open = i != 1 || gensOpen, on = m_PanelTab == i;
 				const ImVec2 ts = ImGui::CalcTextSize(labels[i].c_str());
 				const ImVec2 a(x, p0.y + 12.0f * s), b(x + ts.x + 32.0f * s, p0.y + 26.0f * s + ts.y);
 				const bool hover = inside(a, b);
 				dl->AddRectFilled(a, b, on ? Rgba(34, 140, 164, 235) : hover && open ? Rgba(24, 92, 116, 235) : Rgba(12, 50, 68, open ? 235 : 150), 6.0f * s);
 				dl->AddText({ a.x + 16.0f * s, a.y + 7.0f * s }, on ? Holo::Text : open ? Holo::Dim : Rgba(90, 130, 142), labels[i].c_str());
-				if (hover && open && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) m_PanelTab = i;
+				if (hover && open && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) { m_PanelTab = i; m_AtBoat = false; }
 				x = b.x + 8.0f * s;
 			}
-			if (!gensOpen && m_PanelTab == 1) m_PanelTab = 0;
+			if ((!gensOpen && m_PanelTab == 1) || (!rounds && m_PanelTab == 4)) m_PanelTab = 0;
 			if (m_PanelTab == 0)
 			{
 				// only what can be bought now
@@ -9331,7 +9515,7 @@ private:
 		const std::string coins = m_Lang.Text("Coins") + "  " + Big(m_Game.Count("coin"));
 		const ImVec2 cs = big->CalcTextSizeA(big->FontSize, 1e9f, 0.0f, coins.c_str());
 		dl->AddText(big, big->FontSize, { p1.x - cs.x - 22.0f * s, p0.y + 14.0f * s }, gold, coins.c_str());
-		const std::string closeText = (m_PanelTab == 1 || m_PanelTab == 3 ? m_Lang.Text("Click a row to buy") : m_PanelTab == 2 ? m_Lang.Text("Click a piece to buy it: it stands at its spot in the house") :
+		const std::string closeText = (m_PanelTab == 1 || m_PanelTab == 3 ? m_Lang.Text("Click a row to buy") : m_PanelTab == 4 ? m_Lang.Text("Click a lamp to light it: it burns in every round from then on") : m_PanelTab == 2 ? m_Lang.Text("Click a piece to buy it: it stands at its spot in the house") :
 			m_Lang.Text("Click a card to buy a level")) + "   -   " + m_Lang.Text("Tab or Esc: close");
 		const float top = p0.y + 26.0f * s + big->FontSize, bottom = p1.y - font->FontSize - 16.0f * s;
 		dl->AddText({ p0.x + 22.0f * s, p1.y - font->FontSize - 9.0f * s }, dim, closeText.c_str());
@@ -9340,6 +9524,13 @@ private:
 			DrawAutomation(dl, { p0.x + 22.0f * s, top }, { p1.x - 22.0f * s, bottom }, s);
 			m_Holo.End();
 		ImGui::End();
+			return;
+		}
+		if (m_PanelTab == 4)
+		{
+			DrawLights(dl, { p0.x + 22.0f * s, top }, { p1.x - 22.0f * s, bottom }, s);
+			m_Holo.End();
+			ImGui::End();
 			return;
 		}
 		if (m_PanelTab == 3)
@@ -9722,6 +9913,7 @@ private:
 	std::vector<std::pair<std::string, std::string>> m_Views;   // --views: file and camera
 	glm::vec3 m_FixedPos{ 0.0f };
 	Arrival m_Arrival;
+	bool m_Leaving = false, m_AtBoat = false;   // the clock is of the way out; the panel was opened at the boat
 	float m_ArrivalClock = -1.0f, m_ArrivalYaw = 0.0f, m_LandedAt = -100.0f;   // the clock: < 0 when nobody is arriving
 	bool m_ArrivalLooked = false;            // the mouse has moved the eyes
 	glm::mat4 m_ArrivalBoat{ 1.0f };

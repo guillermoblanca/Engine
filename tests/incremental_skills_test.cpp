@@ -59,6 +59,7 @@ namespace
 		std::uniform_real_distribution<float> U{ 0.0f, 1.0f };
 		std::vector<std::pair<std::string, double>> Keys;
 		double Limit = 7200.0;
+		bool UntilEnd = false;   // stop with nothing left to buy
 
 		void Wait(float seconds)
 		{
@@ -366,6 +367,7 @@ namespace
 			while (T < Limit)
 			{
 				Spend();
+				if (UntilEnd && G.CanLeave()) return;
 				if (ClayRound()) continue;
 				const int site = G.CurrentSiteIndex();
 				const bool stones = !G.Owns("axe") || (site >= 0 && G.MaterialNeeded(site, "stone") > G.Available("stone") && G.Count("coin") > 0.4 * NextCost());
@@ -380,10 +382,21 @@ namespace
 					continue;
 				}
 				const int pine = Nearest("wood");
-				if (pine < 0) { SellAll(); Wait(2.0f); continue; }
-				Walk(G.Nodes[static_cast<size_t>(pine)].At);
-				Work(pine);
-				Wait(1.4f);
+				if (pine >= 0)
+				{
+					Walk(G.Nodes[static_cast<size_t>(pine)].At);
+					Work(pine);
+					Wait(1.4f);
+				}
+				else
+				{
+					// nothing stands: what lies, if anything does
+					int lying = -1;
+					for (size_t i = 0; i < G.Nodes.size(); ++i) if (G.Nodes[i].State == NodeState::Fallen && G.ZoneOpen(G.Nodes[i].Zone) && (lying < 0 || glm::length(G.Nodes[i].At - At) < glm::length(G.Nodes[static_cast<size_t>(lying)].At - At))) lying = static_cast<int>(i);
+					SellAll();
+					if (lying < 0) { Wait(2.0f); continue; }
+					Walk(G.Nodes[static_cast<size_t>(lying)].At);
+				}
 				for (size_t i = 0; i < G.Nodes.size(); ++i)
 				{
 					if (G.Nodes[i].State != NodeState::Fallen || glm::length(G.Nodes[i].At - At) > 7.0f) continue;
@@ -435,6 +448,40 @@ namespace
 		}
 		return 0;
 	}
+
+	// Several rounds in a row (Rounds.h), each until nothing is left to buy; the lights spent on what they buy, the cheapest first.
+	int PaceRounds(const Content& content, int rounds, int seed)
+	{
+		Player p;
+		p.G.Start(content, content.Layout);
+		p.Extras = p.Old = p.Kiln = p.Trades = p.UntilEnd = true;
+		p.Rng.seed(static_cast<unsigned>(seed));
+		for (int round = 1; round <= rounds; ++round)
+		{
+			const double from = p.T;
+			p.Limit = from + 60.0 * 300.0;
+			p.Keys.clear();
+			p.Run();
+			const long long coins = p.G.CoinsEarned;
+			const int lights = p.G.GatherLights();
+			std::string bought;
+			for (bool more = true; more;)
+			{
+				const LampDef* next = nullptr;
+				for (const LampDef& d : content.Rounds.Lamps) if (p.G.CanBuyLamp(d.Id) && (!next || d.Cost < next->Cost)) next = &d;
+				more = next && p.G.BuyLamp(next->Id);
+				if (more) bought += " " + next->Id;
+			}
+			std::string keys;
+			for (const auto& [id, t] : p.Keys)
+				for (const char* k : { "house1", "house2", "house3", "hito1", "log_flume", "house4", "house5" })
+					if (id == k) keys += " " + id + " " + std::to_string(static_cast<int>((t - from) / 60.0));
+			std::printf("seed %d round %d: %.0f min, %lld coins, %d lights;%s;%s\n", seed, round, (p.T - from) / 60.0, coins, lights, keys.c_str(), bought.c_str());
+			std::fflush(stdout);
+			if (!p.G.NewRound(content.Layout, {})) { std::printf("the round does not end in 300 minutes\n"); return 1; }
+		}
+		return 0;
+	}
 }
 
 int GBTest_incremental_skills(int argc, char** argv)
@@ -444,6 +491,7 @@ int GBTest_incremental_skills(int argc, char** argv)
 	content.Elders.There = content.Clay.There = true;
 	Check(error.empty(), error);
 	if (failures) return 1;
+	if (argc > 1 && std::string(argv[1]) == "rounds") return PaceRounds(content, argc > 2 ? std::atoi(argv[2]) : 3, argc > 3 ? std::atoi(argv[3]) : 1);
 	if (argc > 1 && std::string(argv[1]) == "pace") return Pace(content, argc > 2 ? std::atof(argv[2]) : 60.0, argc > 3 ? std::atoi(argv[3]) : 3);
 
 	// ---- the tiers

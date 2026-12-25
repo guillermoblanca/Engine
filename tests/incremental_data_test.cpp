@@ -221,13 +221,11 @@ int GBTest_incremental_data(int argc, char** argv)
 	}
 	if (const Hito* h = content.FindHito("hito5")) Expect(h->Cost.count("coin") && h->Cost.at("coin") == 20000 && h->Cost.count("block") && h->Cost.at("block") == 30, "hito 5 costs 20000 coins and 30 blocks");
 
-	// GDD 6.1: cost of the n-th repeatable unit and the prestige multiplier
+	// GDD 6.1: cost of the n-th repeatable unit
 	const Economy& ec = content.Econ;
 	Expect(ec.RepeatCost(10, 1) == 10, "first unit costs the base");
 	Expect(ec.RepeatCost(100, 2) == 112, "second unit costs base * 1.12");
 	Expect(ec.RepeatCost(100, 11) == 311, "eleventh unit costs base * 1.12^10 (311)");
-	Expect(std::fabs(ec.PrestigeMultiplier(0.0) - 1.0f) < 1e-5f, "no coins, no prestige bonus");
-	Expect(std::fabs(ec.PrestigeMultiplier(64000.0) - 3.0f) < 1e-4f, "64000 coins: 1 + 0.25 * 8 = 3");
 	Expect(std::fabs(ec.OfflineMaxHours - 8.0f) < 1e-5f && std::fabs(ec.OfflineRate - 0.6f) < 1e-5f, "offline: 8 h at 60 %");
 
 	// the island, map v3: a climb. The heights of the profile (mapa-v3-perfil.png) stand where the zones are

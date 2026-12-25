@@ -24,7 +24,18 @@ namespace GB::Incremental
 			const Json& seat = j.at("seat");
 			next.Seat = { seat.at(0).get<float>(), seat.at(1).get<float>(), seat.at(2).get<float>() };
 			if (const auto l = j.find("look"); l != j.end()) next.Look = { l->at(0).get<float>(), l->at(1).get<float>() };
-			for (const Json& l : j.at("lines")) next.Lines.push_back({ l.at("at").get<float>(), l.at("line").get<std::string>() });
+			const auto said = [](const Json& lines, std::vector<Said>& to) { for (const Json& l : lines) to.push_back({ l.at("at").get<float>(), l.at("line").get<std::string>() }); };
+			said(j.at("lines"), next.Lines);
+			if (const auto a = j.find("again"); a != j.end()) { said(a->at("lines"), next.AgainLines); next.AgainLanded = a->at("landed").get<std::string>(); }
+			if (const auto l = j.find("leave"); l != j.end())
+			{
+				next.LeaveSeconds = l->at("seconds").get<float>();
+				const Json& at = l->at("seat");
+				next.LeaveSeat = { at.at(0).get<float>(), at.at(1).get<float>(), at.at(2).get<float>() };
+				next.LeaveLook = { l->at("look").at(0).get<float>(), l->at("look").at(1).get<float>() };
+				said(l->at("lines"), next.LeaveLines);
+				for (const Json& p : l->at("sit")) next.Sit.push_back({ p.at(0).get<float>(), p.at(1).get<float>(), p.at(2).get<float>(), p.at(3).get<float>() });
+			}
 			next.Title = j.value("title", "");
 			if (const auto m = j.find("menu"); m != j.end()) next.Menu = { { m->at(0).get<float>(), m->at(1).get<float>(), m->at(2).get<float>() }, m->at(3).get<float>(), m->at(4).get<float>() };
 			next.TitleAt = j.value("titleAt", 0.0f);
@@ -39,8 +50,10 @@ namespace GB::Incremental
 			return std::string("story.json: arrival: ") + e.what();
 		}
 		if (next.Way.size() < 3 || next.Seconds < 10.0f) return "story.json: the arrival needs three points and ten seconds";
-		for (const Said& l : next.Lines) if (l.Line.empty() || l.Line.size() > 90) return "story.json: a line of the arrival is empty or over 90 letters";
-		if (next.Landed.size() > 90) return "story.json: a line of the arrival is over 90 letters";
+		for (const std::vector<Said>* lines : { &next.Lines, &next.AgainLines, &next.LeaveLines })
+			for (const Said& l : *lines) if (l.Line.empty() || l.Line.size() > 90) return "story.json: a line of the arrival is empty or over 90 letters";
+		if (next.LeaveSeconds != 0.0f && (next.LeaveSeconds < 10.0f || next.LeaveSeconds > next.Seconds)) return "story.json: one leaves in ten seconds at least, and in no more than one arrives";
+		if (next.Landed.size() > 90 || next.AgainLanded.size() > 90) return "story.json: a line of the arrival is over 90 letters";
 		// the course as a curve through its points
 		const auto at = [&](int i) { return PlanToWorld(next.Way[static_cast<size_t>(std::clamp(i, 0, static_cast<int>(next.Way.size()) - 1))]); };
 		for (int i = 0; i + 1 < static_cast<int>(next.Way.size()); ++i)
@@ -88,15 +101,22 @@ namespace GB::Incremental
 		return p;
 	}
 
-	float Arrival::Black(float seconds) const
+	Arrival::Pose Arrival::Leaving(float seconds) const
 	{
-		return std::clamp(std::max(1.0f - (seconds - 0.6f) / (2.0f * kFade), (seconds - (Seconds - kFade)) / (0.8f * kFade)), 0.0f, 1.0f);
+		Pose p = At(Seconds - kFade - 2.0f - std::max(seconds - 2.0f, 0.0f));
+		p.Yaw += 3.14159265f;
+		return p;
 	}
 
-	const std::string* Arrival::Line(float seconds, float& strength) const
+	float Arrival::Black(float seconds, float whole)
+	{
+		return std::clamp(std::max(1.0f - (seconds - 0.6f) / (2.0f * kFade), (seconds - (whole - kFade)) / (0.8f * kFade)), 0.0f, 1.0f);
+	}
+
+	const std::string* Arrival::Line(const std::vector<Said>& lines, float seconds, float& strength)
 	{
 		constexpr float life = 5.5f;
-		for (const Said& l : Lines)
+		for (const Said& l : lines)
 			if (const float age = seconds - l.At; age >= 0.0f && age < life)
 			{
 				strength = std::clamp(std::min(age / 0.9f, (life - age) / 1.2f), 0.0f, 1.0f);

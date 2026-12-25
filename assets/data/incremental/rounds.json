@@ -1,0 +1,24 @@
+{
+  "_doc": "The rounds (Rounds.h; the director 2026-12-25): with nothing left to buy the lighthouse can be lit, a boat comes that night, and one arrives again at an island in ruins. What the story told, the fish caught, the furniture and the old automatons mended stay; the coins, tools, tree, works, automatons and mine start again. perLight: a round gives floor(sqrt(its coins / perLight)) lights. remembers: what is sold pays that much more for each round done. leave: the hours the boat is there. stays / goes: said before leaving.",
+  "perLight": 600000,
+  "remembers": 0.25,
+  "leave": [20.5, 5.5],
+  "stays": ["the story", "the fish", "the furniture", "the old automatons", "your lights"],
+  "goes": ["the coins", "the tools", "the tree", "the works", "the automatons", "the mine"],
+  "_lamps": "the tree of lights, four branches of three: each one is bought once with lights and is there in every round from then on. does: said on its card. What it gives: tools (owned from the start), tier (the tools come already made of it), bots (one of each trade, awake on arrival, over the number one may have and out of their price), cap (so many more of each trade), built (goal: the gate after which it is there, for nothing), boxes (the small sale boxes, once each could be bought), zip (the cable of the zip line, the same), skills (the three, from the start), beds (so many of the garden, once it opens), mine (stretches of it lit, once it opens)",
+  "branches": ["hands", "company", "ways", "land"],
+  "lamps": [
+    {"id": "lamp_axe", "branch": "hands", "cost": 1, "does": "You arrive with the axe", "tools": ["axe"]},
+    {"id": "lamp_saw", "branch": "hands", "cost": 2, "requires": "lamp_axe", "does": "And with the hand saw", "tools": ["hand_saw"]},
+    {"id": "lamp_copper", "branch": "hands", "cost": 3, "requires": "lamp_saw", "does": "Every tool comes already made of copper", "tier": "copper"},
+    {"id": "lamp_mason", "branch": "company", "cost": 1, "does": "A mason is awake when you arrive", "bots": ["mason"]},
+    {"id": "lamp_feller", "branch": "company", "cost": 2, "requires": "lamp_mason", "does": "And a feller beside it", "bots": ["feller"]},
+    {"id": "lamp_crowd", "branch": "company", "cost": 3, "requires": "lamp_feller", "does": "One more porter, mason and feller", "cap": 1},
+    {"id": "lamp_chutes", "branch": "ways", "cost": 1, "does": "The first two chutes and the sale boxes still stand", "built": {"log_chute": "workbench", "plank_chute": "workbench"}, "boxes": true},
+    {"id": "lamp_works", "branch": "ways", "cost": 2, "requires": "lamp_chutes", "does": "The stone chute and the water saw come with the stone walls", "built": {"stone_chute": "house2", "water_saw": "house2"}},
+    {"id": "lamp_flume", "branch": "ways", "cost": 3, "requires": "lamp_works", "does": "The flume runs as the forest opens; the zip line keeps its cable", "built": {"log_flume": "hito1"}, "zip": true},
+    {"id": "lamp_skills", "branch": "land", "cost": 1, "does": "The three skills, from the first day", "skills": true},
+    {"id": "lamp_beds", "branch": "land", "cost": 2, "requires": "lamp_skills", "does": "Four garden beds, dug, as the vega opens", "beds": 4},
+    {"id": "lamp_mine", "branch": "land", "cost": 3, "requires": "lamp_beds", "does": "The first stretches of the mine are lit", "mine": ["entrada", "ramal", "galeria"]}
+  ]
+}

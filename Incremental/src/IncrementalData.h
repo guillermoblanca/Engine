@@ -5,6 +5,7 @@
 #include "Carpentry.h"
 #include "Fishing.h"
 #include "Rides.h"
+#include "Rounds.h"
 #include "Clay.h"
 #include "Elders.h"
 #include "MineData.h"
@@ -172,7 +173,6 @@ namespace GB::Incremental
 		std::vector<std::pair<int, float>> Milestones;   // count -> factor
 		float SpeedFactor = 1.5f, SpeedCostFactor = 4.0f;
 		int SpeedMaxLevel = 5;
-		float PrestigeBase = 1.0f, PrestigeK = 0.25f, PrestigeCoinsDivisor = 1000.0f;
 		float OfflineMaxHours = 8.0f, OfflineRate = 0.6f;
 		float AutosaveSeconds = 30.0f;
 		// the one load (propuesta-piedra-y-tala.md 2b): the arms take CarryCapacity of weight; a resource without a weight is never carried
@@ -227,8 +227,6 @@ namespace GB::Incremental
 
 		// Cost of the n-th unit (1-based) of a repeatable machine: base * growth^(n-1), rounded (GDD 6.1).
 		int RepeatCost(int base, int n) const;
-		// The permanent multiplier of a new island (GDD 6.1): base + k * sqrt(coins / divisor).
-		float PrestigeMultiplier(double coinsThisRun) const;
 	};
 
 	struct Machine
@@ -530,6 +528,7 @@ namespace GB::Incremental
 		CarpentryDef Carpentry;                       // carpentry.json
 		FishingDef Fishing;                           // fishing.json
 		RidesDef Rides;                               // rides.json
+		RoundsDef Rounds;                             // rounds.json
 		ClayDef Clay;                                 // clay.json; whether it is there is the look's
 		EldersDef Elders;                             // elders.json; whether they are there is the look's
 		HoursDef Hours;                               // hours.json; where its lanterns and its slate stand comes from the look

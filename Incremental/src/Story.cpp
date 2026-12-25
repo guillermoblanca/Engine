@@ -29,6 +29,7 @@ namespace GB::Incremental
 				p.Scale = v.value("scale", 1.0f);
 				p.Turned = v.value("turned", 0.0f);
 				p.From = v.value("from", "");
+				p.Mark = v.value("mark", 0);
 				p.Seen = v.value("seen", p.Seen);
 				if (const auto e = v.find("eye"); e != v.end()) p.Eye = { e->at(0).get<float>(), e->at(1).get<float>(), e->at(2).get<float>() };
 				if (p.Id.empty() || next.FindProp(p.Id)) return "story.json: empty or repeated prop '" + p.Id + "'";
@@ -58,6 +59,8 @@ namespace GB::Incremental
 				if (b.Line.size() > 90) return "story.json: the line of " + b.Id + " is over 90 letters";
 				next.Beats.push_back(b);
 			}
+			for (const std::string& id : j.value("forget", std::vector<std::string>{}))
+				if (!ids.count(id)) return "story.json: it forgets an unknown beat '" + id + "'"; else next.Forget.insert(id);
 			if (const auto c = j.find("choice"); c != j.end())
 			{
 				next.Choice = { c->at("at").get<std::string>(), c->at("after").get<std::string>(), c->at("name").get<std::string>(), c->at("before").get<std::string>(), {} };

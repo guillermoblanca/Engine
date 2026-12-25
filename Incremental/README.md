@@ -242,6 +242,27 @@ espera por ellas y no cambian ningún precio anterior.
   una partida anterior carga sin ellas. Modelo: `sale_box` en `tools/realistic/fuster.py`. Test `incremental_boxes` (qué las abre, qué pagan, que no pisan nada): pasarlo al moverlas.
 - Capturas: `--state=box_old`, `box`, `mine_box_old` y `mine_box`. El simulador de ritmo no las usa.
 
+### Las vueltas: el faro, las luces y la barca (`rounds.json`; reglas en `Incremental/src/Rounds.cpp`)
+
+El prestigio del juego. Solo al final, con nada por comprar (`Game::CanLeave`), y solo si se quiere:
+
+1. En la puerta del faro se elige encenderlo (o dejar la isla en paz: se sigue jugando, sin más). Encendido, la vuelta da sus **luces**:
+   `floor(sqrt(monedas de la vuelta / perLight))`, unas cuatro; quedarse a ganar más da las siguientes.
+2. De 20:30 a 5:30 (`leave`) la barca del muelle tiene la vela subida y un farol. `E` abre el panel de luces con lo que se queda y lo que empieza de
+   nuevo; otra vez `E`, y se sale: los autómatas se sientan en el muelle (`arrival.leave` de `story.json`, `Arrival::Leaving`).
+3. Se llega otra vez (`arrival.again`) a la isla en ruinas, con una marca más en la pared del pueblo (`mark`).
+
+Se quedan la historia, los peces, los muebles, los autómatas viejos reparados, el mapa andado y las luces; lo demás empieza de nuevo (`Game::NewRound`).
+Cada vuelta dada sube un 25 % lo que paga la venta (`remembers`). La partida terminada queda apartada (`.before`), como con una partida nueva.
+
+El **árbol de luces** (12 lámparas en cuatro ramas, 24 luces) se abre en la puerta del faro, en la barca o en `Tab` → «Luces». Cada lámpara se compra una
+vez y vale para todas las vueltas: hacha, sierra y filo de cobre; un cantero y un leñador despiertos y sitio para otro más; rampas, sierra de agua, canal y
+tirolina en pie en cuanto toca; habilidades, bancales y mina con luz. `Game::LightLamps` da lo que falte en cada tick.
+
+Se guarda en el bloque `rounds`; una partida de antes carga igual, y si ya tenía el faro encendido puede irse. Test `incremental_rounds`; ritmo de varias
+vueltas seguidas: `GBRenderTests incremental_skills rounds [vueltas] [semilla]` (medido el 2026-12-25 con tres semillas, en minutos: 204, 137, 110, 93,
+83, 73; la primera es la de siempre). Capturas: `--state=lights`, `--state=boat`, `--state=leave --intro=<s>` (pasados 28 s, la nueva llegada), `--state=again` (la sexta vuelta: cinco marcas).
+
 ### La arcilla y el horno viejo (`clay.json`; reglas en `Incremental/src/Clay.cpp`)
 
 Con el canal de troncos (`log_flume`) en pie se puede levantar el horno en ruinas de la vega, junto al puente (solo con el aspecto que lo tiene: `"clay": true` en
@@ -462,7 +483,7 @@ una terraza. Al cargar una partida la casa se queda donde la pone el aspecto con
 - **Historia oculta** (`story` nombra `story.json`; código en `src/Story.*`): `props` son cosas del sitio (sin `model`, un punto al que se mira; con `from`, aparece tras ese momento; con `turned`, gira
   entonces) y `beats` los momentos: `look` (mirar algo a menos de `reach` m), `enter` (entrar en un recuadro), `section` (tramo de la mina restaurado) o `when` (`firstBot`, `chargers`, `end`), con
   `after` (otro antes) y `away` (solo con el jugador lejos). Cada momento pasa una vez y como mucho dice una frase, traducida en `lang/es.json`. No da ni quita nada: solo se guarda qué se ha contado (`Game::Told`,
-  bloque `story` de la partida; una partida vieja carga igual). `end` es «no queda nada que comprar»: el juego aún no tiene prestigio. Test `incremental_story`. Para verlo: `--state=ruins`.
+  bloque `story` de la partida; una partida vieja carga igual). `end` es «no queda nada que comprar» (el faro y las vueltas: «Las vueltas»); `forget`, los momentos que se cuentan de nuevo en cada vuelta, y `mark`, una marca de la pared del pueblo. Test `incremental_story`. Para verlo: `--state=ruins`.
 - **Último mirador y faro** (piezas en `tools/realistic/faro.py` y la torre en `pueblo.py`, solo en este aspecto): la escalera del monte sigue por el borde del mar hasta la terraza del faro
   (`ground.paths.escalera_mirador`, menos del 20 % de pendiente) y se abre con la mina (`gates`, `hito5` -> `house4`), sin coste ni recompensa. `move` acepta `turn` (grados de giro).
   El **final** es una elección en la puerta del faro (`choice` de `story.json`), disponible cuando no queda nada que comprar (`done`): `E` lo enciende (`lit`: la lente, dos haces que giran,
@@ -576,7 +597,8 @@ Todo el contenido está en `assets/data/incremental/`. Para añadir una máquina
 |---|---|
 | `island.json` | La isla v2, en coordenadas del plano `isla-v2-cenital.png` ([x, y] en metros): la costa (polígono), las zonas (elipse, altura o pendiente, borde de acantilado, playa, qué hito las abre), los caminos con su cota por vértice (pendiente máxima 20 %), el arroyo, las bocas de cueva y los pasos de los hitos, el punto de salida, el suelo (arena, hierba seca, caliza, camino) y el color del mar |
 | `ages.json` | Las seis edades: recurso protagonista, meta, coste de la meta y el hito de la edad |
-| `economy.json` | Curva de costes (×1,12), los cinco hitos y sus precios (90 tablones, 300 tejas, 750 monedas, 4.000 monedas + 50 lingotes, 20.000 monedas + 30 bloques), mejoras de velocidad, prestigio, progreso offline (8 h al 60 %), cuánto se lleva encima, metas cercanas y ritmos objetivo |
+| `economy.json` | Curva de costes (×1,12), los cinco hitos y sus precios (90 tablones, 300 tejas, 750 monedas, 4.000 monedas + 50 lingotes, 20.000 monedas + 30 bloques), mejoras de velocidad, progreso offline (8 h al 60 %), cuánto se lleva encima, metas cercanas y ritmos objetivo |
+| `rounds.json` | Las vueltas: cuántas monedas valen una luz, a qué horas espera la barca y el árbol de luces |
 | `machines.json` | Las 14 automatizaciones: edad, capa, trabajo manual que quitan y coste |
 | `stations.json` | Las estaciones manuales y sus pasos (como mucho 3; el acuñado, 4) |
 | `hands.json` | El modelo de golpes (`sistema-golpes.md`): ritmo, crítico, alcance, velocidad cargando, daño de cada herramienta y dónde se hace, salud y rendimiento de cada nodo, plantar (tiempos de brote y de pino joven), cortar (tablones por tronco y por golpe en cada banco) las herramientas (mano, hacha, sierra de mano, sierra mecánica: daño, papel, dónde se hacen), serrar en el sitio y los árboles de perks (Leñador y uno por herramienta) con sus ramas, niveles, coste y crecimiento |

@@ -127,7 +127,7 @@ namespace GB::Incremental
 	bool Game::SkillOpen(const std::string& id) const
 	{
 		const SkillDef* s = Data->Hand.FindSkill(id);
-		return s && GateOpen(s->After);
+		return s && (GateOpen(s->After) || LampSkills());
 	}
 
 	float Game::SkillWait(const std::string& id) const

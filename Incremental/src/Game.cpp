@@ -301,7 +301,7 @@ namespace GB::Incremental
 		s.Carry = h.CarrySpeed * std::max(0.2f, 1.0f + sum["carry"]);
 		if (sum["carryFree"] >= 1.0f) s.Carry = std::max(s.Carry, s.Walk);   // Manos rapidas: a load does not slow
 		if (const auto wb = Buffs.find("walk"); wb != Buffs.end() && wb->second.Left > 0.0f) s.Carry *= 1.0f + wb->second.Power;   // the tomato: carrying too
-		s.Sale = x("sale");
+		s.Sale = x("sale") * (1.0f + Data->Rounds.Remembers * static_cast<float>(Rounds.Done));
 		s.SaleLucky = std::clamp(sum["saleLucky"], 0.0f, 1.0f);
 		s.SaleJackpot = std::clamp(sum["saleJackpot"], 0.0f, 1.0f);
 		s.Window = h.TimingWindow;
@@ -717,11 +717,13 @@ namespace GB::Incremental
 	{
 		const Economy::BotKind* k = Data->Econ.FindBotKind(kind);
 		if (!k) return 0;
-		if (k->Cap > 0) return k->Cap;   // fixed (the sawyer: one bench)
+		const int given = LampBots(kind);
+		if (k->Cap > 0) return k->Cap + given;   // fixed (the sawyer: one bench)
+		const int more = given + LampCap();
 		const HandStats s = Stats();
-		if (k->CapStat == "capPorter") return s.CapPorter;
-		if (k->CapStat == "capMason") return s.CapMason;
-		if (k->CapStat == "capFeller") return s.CapFeller;
+		if (k->CapStat == "capPorter") return s.CapPorter + more;
+		if (k->CapStat == "capMason") return s.CapMason + more;
+		if (k->CapStat == "capFeller") return s.CapFeller + more;
 		return Data->Hand.BotCap;
 	}
 
@@ -734,7 +736,7 @@ namespace GB::Incremental
 	double Game::BotCost(const std::string& kind) const
 	{
 		const Economy::BotKind* k = Data->Econ.FindBotKind(kind);
-		return k ? std::round(k->Cost * std::pow(Data->Econ.BotGrowth, BotCount(kind))) : 0.0;
+		return k ? std::round(k->Cost * std::pow(Data->Econ.BotGrowth, std::max(BotCount(kind) - LampBots(kind), 0))) : 0.0;
 	}
 
 	bool Game::CanBuyBot(const std::string& kind) const
@@ -746,6 +748,12 @@ namespace GB::Incremental
 	{
 		if (!CanBuyBot(kind)) return false;
 		Stock["coin"] -= static_cast<int>(BotCost(kind));
+		WakeBot(kind);
+		return true;
+	}
+
+	void Game::WakeBot(const std::string& kind)
+	{
 		Bot b;
 		b.Kind = kind;
 		b.Battery = Stats().BotBattery;
@@ -756,7 +764,6 @@ namespace GB::Incremental
 		b.Last = b.At;
 		b.Yaw = StationYaw;
 		Bots.push_back(b);
-		return true;
 	}
 
 	int Game::LyingLogs(bool byBotOnly) const
@@ -1157,6 +1164,7 @@ namespace GB::Incremental
 			{
 				if (!porters && lying && n.ByBot) tier = 0;   // its own logs first when nobody takes them
 				else if (n.State == NodeState::Standing && n.Rule->Plant) tier = 1;
+				else if (!porters && lying) tier = 2;         // nothing stands: the ones somebody left
 			}
 			else if (b.Kind == "mason") { if (!n.Rule->Plant && n.Rule->Yield.count("stone")) tier = 0; }
 			if (tier < 0) continue;
@@ -1174,7 +1182,7 @@ namespace GB::Incremental
 		{
 			if (SetRoute(b, Nodes[static_cast<size_t>(best)].At))
 			{
-				b.Solo = b.Kind == "feller" && bestTier == 0;
+				b.Solo = b.Kind == "feller" && bestTier != 1;
 				b.Target = best;
 				b.Task = BotTask::ToWork;
 			}
@@ -2075,6 +2083,7 @@ namespace GB::Incremental
 	{
 		Clock += dt;
 		DayTime = std::fmod(DayTime + dt, Data->Hand.Day.Length());
+		LightLamps();
 		TickHours(dt);
 		TickElders(dt);
 		TickClay(dt);

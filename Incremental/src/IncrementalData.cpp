@@ -145,12 +145,6 @@ namespace GB::Incremental
 		return static_cast<int>(std::lround(static_cast<double>(base) * std::pow(static_cast<double>(RepeatCostGrowth), n - 1)));
 	}
 
-	float Economy::PrestigeMultiplier(double coinsThisRun) const
-	{
-		if (coinsThisRun <= 0.0 || PrestigeCoinsDivisor <= 0.0f) return PrestigeBase;
-		return PrestigeBase + PrestigeK * static_cast<float>(std::sqrt(coinsThisRun / PrestigeCoinsDivisor));
-	}
-
 	const Tool* Hands::FindRole(const std::string& role) const
 	{
 		for (const Tool& t : Tools) if (t.Role == role) return &t;
@@ -302,12 +296,6 @@ namespace GB::Incremental
 				ec.SpeedFactor = s->value("factor", 1.5f);
 				ec.SpeedCostFactor = s->value("costFactor", 4.0f);
 				ec.SpeedMaxLevel = s->value("maxLevel", 5);
-			}
-			if (const auto p = j.find("prestige"); p != j.end() && p->is_object())
-			{
-				ec.PrestigeBase = p->value("base", 1.0f);
-				ec.PrestigeK = p->value("k", 0.25f);
-				ec.PrestigeCoinsDivisor = p->value("coinsDivisor", 1000.0f);
 			}
 			if (const auto o = j.find("offline"); o != j.end() && o->is_object())
 			{
@@ -821,6 +809,17 @@ namespace GB::Incremental
 		{
 			if (!Econ.FindGoal(Rides.After)) return "rides.json: the zip line waits for no known goal";
 			for (const auto& [res, n] : Rides.Cost) if (n <= 0) return "rides.json: the zip line costs nothing of " + res;
+		}
+		if (std::string e = Rounds.Load(dir); !e.empty()) return e;
+		for (const LampDef& d : Rounds.Lamps)
+		{
+			const auto gate = [&](const std::string& id) { return Econ.FindGoal(id) || std::any_of(Econ.Hitos.begin(), Econ.Hitos.end(), [&](const Hito& h) { return h.Id == id; }); };
+			for (const std::string& t : d.Tools) if (!Hand.FindTool(t)) return "rounds.json: " + d.Id + " gives no known tool " + t;
+			for (const std::string& b : d.Bots) if (!Econ.FindBotKind(b)) return "rounds.json: " + d.Id + " wakes no known trade " + b;
+			for (const auto& [goal, after] : d.Built) if (!Econ.FindGoal(goal) || !gate(after)) return "rounds.json: " + d.Id + " builds no known goal " + goal + " after " + after;
+			for (const std::string& s : d.Mine) if (std::none_of(Mine.Sections.begin(), Mine.Sections.end(), [&](const MineDef::Section& m) { return m.Id == s; })) return "rounds.json: " + d.Id + " lights no known stretch " + s;
+			if (!d.Tier.empty() && std::none_of(Hand.Tools.begin(), Hand.Tools.end(), [&](const Tool& t) { return std::any_of(t.Tiers.begin(), t.Tiers.end(), [&](const ToolTier& k) { return k.Id == d.Tier; }); }))
+				return "rounds.json: " + d.Id + " knows no tier " + d.Tier;
 		}
 		if (std::string e = Carpentry.Load(dir); !e.empty()) return e;
 		if (!Carpentry.Designs.empty())
