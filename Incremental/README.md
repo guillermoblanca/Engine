@@ -483,15 +483,17 @@ una terraza. Al cargar una partida la casa se queda donde la pone el aspecto con
   objetivo, su obra como un edificio de luz (`AddGoalGhost`), las marcas y la ficha de lo que se mira. Se abre por primera vez al desembarcar (el visor que
   alguien dejó en el muelle). Colores en `Holo::`: cian la luz, ámbar lo que se busca ahora, verde lo hecho y rojo lo que falta.
 - **Lo que dice el HUD** (`HudData.*`, solo lectura del juego, prueba `incremental_hud`; `HudArt.*`, sus dibujos). Sin abrir ningún menú: arriba a la
-  izquierda el objetivo con una línea por recurso y lo que falta, el tiempo que queda al ritmo actual y, debajo, qué hacer ahora y los dos pasos siguientes;
+  izquierda el objetivo con una línea por recurso («16/40 monedas»: el contador ya dice lo que falta), el tiempo estimado y, debajo, qué hacer ahora y los dos pasos siguientes;
   arriba a la derecha las monedas con su ritmo (`IncomeView`: ventas tuyas y de los autómatas en los últimos 60 s; ni las compras ni el cobro de la noche
-  cuentan), el día con su hora y el bote de la noche; junto a las herramientas, la carga. El coste del objetivo flota sobre su obra al mirarla (`DrawGoalCost`).
+  cuentan), el día con su hora y el bote de la noche; junto a las herramientas, la carga. El coste del objetivo flota sobre su obra al apuntarla (`DrawGoalCost`), y mientras tanto no está en la esquina (`GoalAimed`).
   Una mejora que pasa a ser pagable se avisa una vez por nivel (`OfferWatch`, `DrawNotice`: siete segundos, de una en una; Tab abre el árbol con su tarjeta marcada); el
-  árbol tiene «Solo comprables». La energía tiene su sitio (`Energy()` en `IncrementalApp.cpp`, junto a la hora) y no se dibuja mientras no exista
+  árbol tiene «Disponibles». La energía tiene su sitio (`Energy()` en `IncrementalApp.cpp`, junto a la hora) y no se dibuja mientras no exista
   la mecánica. El minimapa (`Explored`, `IslandMap`) solo dibuja el suelo a 17 m de por donde se ha pasado y va en la partida (`map`). Iconos:
   `assets/ui/incremental/icons.png`, cortados de las láminas con `tools/ui/build_icons.py`. Capturas: `--state=hud` (objetivo a medias, con ventas), `hud_notice`
   (el aviso), `hud_ghost`, `hud_tool`, `treeonly` (solo comprables), `treefocus` (la tarjeta del aviso marcada); `--focus=20 --focus-pinned` (visor fijo); `--state-save=<f>` guarda el estado como partida para compararlo
   con otra versión. En llvmpipe un fotograma tarda segundos: `--step=2 --frames=3` para que lo que se anima llegue a verse.
+  **Textos de la interfaz** (orden del usuario del 2026-12-25): palabras de videojuego de siempre, una frase corta por aviso y ningún dato dos veces (con «16/40» no se dice «te faltan 24»; con el precio
+  delante, «Monedas insuficientes»). La historia, los murales y la llegada conservan su tono.
 - **La mano** (`tools/realistic/hands.py`): un guante de cuero cerrado sobre el mango, con su manga; las herramientas van en `GRIP`, a lo largo de `AXIS`.
 - **Agua** (`sea`): `windSea` (olas cortas), `lace` (red de espuma en lo somero) y `shoal` por playa (menos: el fondo cae antes y se ve turquesa).
   El fondo es de cantos (`ground.seabed`, 0..1: la capa `gravel`) con piedras sueltas encima (`real_pebbles`); el oleaje corto tapa el largo y la espuma son hilos a lo largo de la orilla.

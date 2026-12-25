@@ -5508,7 +5508,7 @@ private:
 		if (!o.Gate.empty()) return m_Lang.Text("Comes with {0}", m_Lang.Name("goal", o.Gate, o.Gate));
 		const std::string price = Big(o.Cost) + " " + ResourceName("coin", 2), gain = FurnitureGain(id);
 		if (o.Affordable) return m_Lang.Text("[E] buy: {0}", price) + (gain.empty() ? "" : " - " + gain);
-		return price + "  " + m_Lang.Text("({0} more)", Big(o.Cost - m_Game.Count("coin"))) + (gain.empty() ? "" : " - " + gain);
+		return m_Lang.Text("Cost: {0}", price) + (gain.empty() ? "" : " - " + gain);
 	}
 
 	// The piece standing at the bed's spot (the pallet, then the straw bed) for the bed's label.
@@ -5959,8 +5959,9 @@ private:
 			nodes += p.After == goal.Id;
 			for (const auto& [level, gate] : p.AfterLevels) levels += gate == goal.Id;
 		}
-		if (nodes > 0) list += (list.empty() ? "" : ", ") + m_Lang.Text("{0} nodes of the tree", nodes);
-		if (levels > 0) list += (list.empty() ? "" : ", ") + m_Lang.Text("levels 3 and 4 of {0} caps", levels);
+		const bool gain = !goal.Replaces.empty() || !goal.Gives.empty();   // (then GoalGain says them)
+		if (nodes > 0 && !gain) list += (list.empty() ? "" : ", ") + m_Lang.Text("{0} nodes of the tree", nodes);
+		if (levels > 0 && !gain) list += (list.empty() ? "" : ", ") + m_Lang.Text("levels 3 and 4 of {0} caps", levels);
 		for (const Hands::Room& room : m_Content.Hand.Rooms)
 			if (room.After == goal.Id && !room.Closed)
 				list += (list.empty() ? "" : ", ") + m_Lang.Text("the {0}: {1} spots for furniture", LowerFirst(m_Lang.Name("room", room.Id, room.Id)), static_cast<int>(room.Pieces.size()));
@@ -6125,16 +6126,15 @@ private:
 				{
 					const int owe = g.MaterialNeeded(t.Index, material), have = g.Available(material);
 					action = have > 0 ? m_Lang.Text("[E] deliver {0} here", Big(std::min(owe, have)) + " " + ResourceName(material, std::min(owe, have)))
-						: m_Lang.Text("Bring {0} more", Big(owe) + " " + ResourceName(material, owe));
-					if (g.Count("coin") < s.Target->Amount) action += "   " + m_Lang.Text("then {0}", Big(s.Target->Amount) + " " + ResourceName("coin", 2));
+						: m_Lang.Text("Bring {0}", ResourceName(material));
 				}
 				else if (s.Target->Resource == "coin")
-					action = g.CanDeliver(t.Index) ? m_Lang.Text("[E] pay {0} here", Big(s.Target->Amount - s.Delivered) + " " + ResourceName("coin", 2))
-						: m_Lang.Text("You need {0} more", Big(s.Target->Amount - s.Delivered - g.Count("coin")) + " " + ResourceName("coin", 2));
+					action = g.CanDeliver(t.Index) ? m_Lang.Text("[E] pay")
+						: m_Lang.Text("Not enough coins");
 				else if (g.CanDeliver(t.Index)) action = m_Lang.Text("[E] deliver");
 				else action = m_Lang.Text("Bring {0}", ResourceName(s.Target->Resource));
 				// what you gain (the director 2026-12-22) and what it opens
-				if (const std::string gain = GoalGain(*s.Target); !gain.empty()) action += "\n" + gain;
+				if (const std::string gain = GoalGain(*s.Target); !gain.empty() && t.Index != g.CurrentSiteIndex()) action += "\n" + gain;   // (the goal's is in its pane)
 				if (const std::string opens = GoalOpens(*s.Target); !opens.empty()) action += "\n" + opens;
 				return;
 			}
@@ -6268,10 +6268,8 @@ private:
 			if (!g.HitoOffered(t.Index)) action = h.Def->After.empty() ? m_Lang.Text("Comes later") : m_Lang.Text("First: {0}", m_Lang.Name("goal", h.Def->After, h.Def->After));
 			else if (h.Def->Cost.count("coin") && h.Def->Cost.size() == 1)
 			{
-				const auto it = h.Delivered.find("coin");
-				const int owe = h.Def->Cost.at("coin") - (it == h.Delivered.end() ? 0 : it->second);
-				action = g.CanPayHito(t.Index) ? m_Lang.Text("[E] pay {0} here", Big(owe) + " " + ResourceName("coin", 2))
-					: m_Lang.Text("You need {0} more", Big(owe - g.Count("coin")) + " " + ResourceName("coin", 2));
+				action = g.CanPayHito(t.Index) ? m_Lang.Text("[E] pay")
+					: m_Lang.Text("Not enough coins");
 			}
 			else if (g.CanPayHito(t.Index)) action = m_Lang.Text("[E] deliver");
 			else
@@ -6348,7 +6346,7 @@ private:
 			const int take = g.OrderTakes();
 			const double each = g.UnitPrice(o.Resource, g.Stats());
 			action = take > 0 ? m_Lang.Text("[E] load {0}: +{1} coins", std::to_string(take) + " " + ResourceName(o.Resource, take), Big(std::round(each * take)))
-				: m_Lang.Text("Bring {0} more", std::to_string(o.Count - o.Given) + " " + ResourceName(o.Resource, o.Count - o.Given));
+				: m_Lang.Text("Bring {0}", ResourceName(o.Resource));
 			action += "\n" + m_Lang.Text("Whole before dusk: +{0} coins more", Big(g.OrderBonus()));
 			return;
 		}
@@ -6399,7 +6397,7 @@ private:
 			if (cost < 0.0) { action = m_Lang.Text("No beds left to take"); return; }
 			const std::string price = cost <= 0.0 ? m_Lang.Text("free") : Big(cost) + " " + ResourceName("coin", 2);
 			action = g.CanBuyBed(bed) ? (cost <= 0.0 ? m_Lang.Text("[E] take it and sow {0} ({1})", ResourceName(b.Choice, 2), price) : m_Lang.Text("[E] buy it: {0}", price))
-				: m_Lang.Text("{0}  ({1} more)", price, Big(cost - g.Count("coin")));
+				: m_Lang.Text("Cost: {0}", price);
 			if (choice)
 			{
 				action += "\n" + yield(*choice);
@@ -6491,9 +6489,11 @@ private:
 		if (done >= n && m_Game.CanLeave()) return y;   // (the goal says it all)
 		struct Row { std::string Text; ImU32 Colour; int Mark; };   // mark: 1 now, 2 next, 3 what it opens
 		std::vector<Row> rows;
-		for (int i = done; i < std::min(n, done + 3); ++i)
+		for (int i = done, shown = 0; i < n && shown < 3; ++i)
 		{
 			const Economy::Step& st = steps[static_cast<size_t>(i)];
+			if (i > done && goal.What.What == Meta::Kind::Site && st.Kind == "goal" && m_Game.Sites[static_cast<size_t>(goal.What.Index)].Target->Id == st.Target) continue;   // (it is the goal, just above)
+			++shown;
 			// (the goal's own step says how to come by what is missing: the goal and its count are just above)
 			const bool own = i == done && !goal.Ready && goal.What.What != Meta::Kind::End && (goal.What.What == Meta::Kind::Site ? st.Kind == "goal" && m_Game.Sites[static_cast<size_t>(goal.What.Index)].Target->Id == st.Target
 				: st.Kind == "hito");
@@ -6509,7 +6509,7 @@ private:
 		m_Holo.Glass(dl, { 22.0f * s, y }, { x + wide + 14.0f * s, y + tall });
 		const float foot = y + tall;
 		y += 8.0f * s;
-		m_Holo.Label(dl, { x, y }, Holo::Amber, m_Lang.Text(done < n ? "Now, and then" : "Steps").c_str());
+		m_Holo.Label(dl, { x, y }, Holo::Amber, m_Lang.Text(done < n ? "Next steps" : "Steps").c_str());
 		y += line + 6.0f * s;
 		for (size_t i = 0; i < rows.size(); ++i)
 		{
@@ -6916,12 +6916,10 @@ private:
 		return out;
 	}
 
-	// "63/90 planks · 27 to go"
+	// "63/90 planks": the count says what is missing (the user 2026-12-25: no figure twice)
 	std::string GoalRowText(const GoalView::Row& r) const
 	{
-		const int left = r.Missing();
-		return Whole(r.Have) + "/" + Whole(r.Need) + " " + ResourceName(r.Resource, r.Need) + "  \xC2\xB7  " +
-			(left > 1 ? m_Lang.Text("{0} to go", Whole(left)) : left == 1 ? m_Lang.Text("one to go") : r.There >= r.Need ? m_Lang.Text("delivered") : m_Lang.Text("you have it"));
+		return Whole(r.Have) + "/" + Whole(r.Need) + " " + ResourceName(r.Resource, r.Need) + (r.There >= r.Need ? "  \xC2\xB7  " + m_Lang.Text("delivered") : "");
 	}
 	std::string GoalName(const GoalView& goal) const
 	{
@@ -6944,15 +6942,10 @@ private:
 		for (const GoalView::Row& r : goal.Rows)
 		{
 			if (r.Missing() <= 0) continue;
-			if (r.Resource != "coin") return m_Lang.Text("Bring {0} to its place", ResourceName(r.Resource));
-			// a full load of stone, what anyone can strike from the first minute, says how far it is
-			const int load = m_Game.Weight("stone") > 0 ? m_Game.Stats().Load / m_Game.Weight("stone") : 0;
-			const double each = m_Game.UnitPrice("stone", m_Game.Stats()) * load;
-			const int loads = each > 0.0 ? static_cast<int>(std::ceil(r.Missing() / each)) : 0;
-			if (loads > 0 && loads <= 12) return loads == 1 ? m_Lang.Text("Earn the coins: one load of stone sold at the box is enough") : m_Lang.Text("Earn the coins: {0} loads of stone sold at the box", loads);
-			return m_Game.Owns("axe") ? m_Lang.Text("Earn the coins: fell, saw and sell; the upgrades (Tab) make it faster") : m_Lang.Text("Earn the coins: strike, sell at the box; the upgrades (Tab) make it faster");
+			if (r.Resource != "coin") return m_Lang.Text("Deliver {0}", ResourceName(r.Resource));
+			return m_Game.Owns("axe") ? m_Lang.Text("Get the coins: fell, saw and sell") : m_Lang.Text("Get the coins: sell stone at the box");
 		}
-		return m_Lang.Text("Pay it at its place: follow the diamond");
+		return m_Lang.Text("Follow the marker");
 	}
 
 	// The goal, top left, always there: its name, how much of it one has, and a line for each thing it takes with what is missing; the time it
@@ -6960,21 +6953,21 @@ private:
 	float DrawGoalPane(ImDrawList* dl, const GoalView& goal, float s)
 	{
 		const Game& g = m_Game;
-		const bool end = goal.What.What == Meta::Kind::End;
+		const bool end = goal.What.What == Meta::Kind::End, over = GoalAimed(goal);   // (looked at, its count floats over it: DrawGoalCost)
 		const float x = 36.0f * s, y0 = 18.0f * s, wide = kGoalWide * s, line = ImGui::GetTextLineHeight(), size = ImGui::GetFontSize(), small = 0.9f * size;
 		const float side = 34.0f * s, title = 1.12f * size;
 		std::string how, gain;
 		if (goal.Work >= 0.0f) how = m_Lang.Text("the work, {0} s left", static_cast<int>(std::ceil(goal.Work)));
 		else if (goal.Ready)
-			how = goal.What.What == Meta::Kind::Hito ? m_Lang.Text("[E] at its pillar") : g.Sites[static_cast<size_t>(goal.What.Index)].Target->Placed ? m_Lang.Text("[B] buy and place it") : m_Lang.Text("You have it all: [E] at its place");
+			how = goal.What.What == Meta::Kind::Hito ? m_Lang.Text("Ready: press {0} at the pillar", KeyOf("use")) : g.Sites[static_cast<size_t>(goal.What.Index)].Target->Placed ? m_Lang.Text("[B] buy and place it") : m_Lang.Text("Ready: press {0} to deliver", KeyOf("use"));
 		else
 			for (const GoalView::Row& r : goal.Rows)
 				if (const long long pace = m_Pace.CoinsPerMinute(); r.Resource == "coin" && r.Missing() > 0 && pace > 0)
-					how = m_Lang.Text("At this pace: {0}", MinutesText(static_cast<double>(r.Missing()) / static_cast<double>(pace)));
+					how = m_Lang.Text("Estimated time: {0}", MinutesText(static_cast<double>(r.Missing()) / static_cast<double>(pace)));
 		if (goal.What.What == Meta::Kind::Site) gain = GoalGain(*g.Sites[static_cast<size_t>(goal.What.Index)].Target);
 		const std::vector<std::string> name = Wrapped(GoalName(goal), wide - side - 10.0f * s, title), gains = Wrapped(gain, wide, small);
 		const float head = std::max(side, line + 2.0f * s + title * static_cast<float>(name.size()));
-		const float tall = 9.0f * s + head + (end ? 0.0f : 16.0f * s) + (line + 5.0f * s) * static_cast<float>(goal.Rows.size() + !how.empty()) + (gains.empty() ? 0.0f : 4.0f * s + (small + 2.0f * s) * static_cast<float>(gains.size())) + 8.0f * s;
+		const float tall = 9.0f * s + head + (end || over ? 0.0f : 16.0f * s) + (line + 5.0f * s) * static_cast<float>((over ? 0 : goal.Rows.size()) + !how.empty()) + (gains.empty() ? 0.0f : 4.0f * s + (small + 2.0f * s) * static_cast<float>(gains.size())) + 8.0f * s;
 		m_Holo.Begin(dl, LeftPane({ 22.0f * s, y0 }), 0);
 		m_Holo.Glass(dl, { 22.0f * s, y0 }, { x + wide + 14.0f * s, y0 + tall }, Holo::Amber);
 		float y = y0 + 9.0f * s;
@@ -6983,8 +6976,8 @@ private:
 		m_Holo.Label(dl, { x + side + 10.0f * s, y - 2.0f * s }, Holo::Amber, m_Lang.Text("Goal").c_str(), nullptr, small);
 		for (size_t i = 0; i < name.size(); ++i) m_Holo.Label(dl, { x + side + 10.0f * s, y + line + title * static_cast<float>(i) }, Holo::Text, name[i].c_str(), nullptr, title);
 		y += head + 7.0f * s;
-		if (!end) { m_Holo.Bar(dl, { x, y }, { x + wide, y + 5.0f * s }, goal.Work >= 0.0f ? g.HitoProgress(goal.What.Index) : goal.Share, Holo::Amber); y += 9.0f * s; }
-		for (const GoalView::Row& r : goal.Rows)
+		if (!end && !over) { m_Holo.Bar(dl, { x, y }, { x + wide, y + 5.0f * s }, goal.Work >= 0.0f ? g.HitoProgress(goal.What.Index) : goal.Share, Holo::Amber); y += 9.0f * s; }
+		if (!over) for (const GoalView::Row& r : goal.Rows)
 		{
 			m_Holo.Label(dl, { x, y + 2.0f * s }, r.Missing() > 0 ? Holo::Text : Holo::Green, GoalRowText(r).c_str());
 			y += line + 5.0f * s;
@@ -7058,11 +7051,12 @@ private:
 		gauge("moon", night, g.NightFill(), Rgba(190, 206, 255), nightFull ? Holo::Fade(Rgba(190, 206, 255), 0.65f + 0.35f * std::sin(m_Time * 4.0f)) : Rgba(150, 176, 250, 230));
 		m_Holo.End();
 
-		// what is kept: only what there is, or what the goal asks for
+		// what is kept: only what there is, and not what the goal's pane counts already
 		std::vector<std::string> lines;
+		const GoalView goal = CurrentGoal(g);
 		const auto keep = [&](const char* name, const std::string& res)
 		{
-			if (const int n = g.Count(res); n > 0 || g.MaterialNeeded(g.CurrentSiteIndex(), res) > 0) lines.push_back(m_Lang.Text(name) + "   " + Whole(n));
+			if (const int n = g.Count(res); n > 0 && std::none_of(goal.Rows.begin(), goal.Rows.end(), [&](const GoalView::Row& row) { return row.Resource == res; })) lines.push_back(m_Lang.Text(name) + "   " + Whole(n));
 		};
 		keep("Logs", m_Content.Hand.CutResource);
 		keep("Planks", m_Content.Hand.CutOutput);
@@ -7112,11 +7106,11 @@ private:
 	{
 		const LoadView l = LoadOf(m_Game);
 		const float line = ImGui::GetTextLineHeight(), small = 0.86f * ImGui::GetFontSize(), side = 40.0f * s;
-		std::string count = std::to_string(l.Now) + "/" + std::to_string(l.Most) + " " + m_Lang.Text("of load"), what;
+		std::string count = std::to_string(l.Now) + "/" + std::to_string(l.Most), what;
 		if (l.Pieces.size() == 1) count = std::to_string(l.Pieces[0].second) + "/" + std::to_string(l.Fits) + " " + ResourceName(l.Pieces[0].first, l.Fits);
 		else for (const auto& [res, n] : l.Pieces) what += (what.empty() ? "" : ", ") + std::to_string(n) + " " + ResourceName(res, n);
 		const bool full = l.Now > 0 && (l.Pieces.size() == 1 ? l.Pieces[0].second >= l.Fits : l.Now >= l.Most);
-		if (what.empty()) what = l.Now == 0 ? m_Lang.Text("Empty arms") : full ? m_Lang.Text("Full") : "";
+		if (l.Now == 0) what = m_Lang.Text("No load");
 		const float wide = std::max({ ImGui::CalcTextSize(count.c_str()).x, 0.86f * ImGui::CalcTextSize(what.c_str()).x, 84.0f * s });
 		const float tall = side + 12.0f * s;
 		const ImVec2 a(x, foot - tall), b(x + side + wide + 26.0f * s, foot);
@@ -7159,34 +7153,31 @@ private:
 	}
 
 	// Over the goal's place, when one looks its way: what it still takes, a line for each thing. False: not shown.
+	bool GoalAimed(const GoalView& goal) const
+	{
+		if (InMine() || goal.Work >= 0.0f) return false;
+		return goal.What.What == Meta::Kind::Site ? m_Game.SiteShown(goal.What.Index) && m_Target.What == Target::Kind::Site && m_Target.Index == goal.What.Index
+			: goal.What.What == Meta::Kind::Hito && m_Pillars.count(goal.What.Index) > 0 && m_Target.What == Target::Kind::Hito && m_Target.Index == goal.What.Index;
+	}
 	bool DrawGoalCost(ImDrawList* dl, const GoalView& goal, float h)
 	{
 		const Game& g = m_Game;
 		const float s = m_UiScale;
+		if (!GoalAimed(goal)) return false;
 		glm::vec3 at(0.0f);
-		bool aimed = false;
-		if (goal.What.What == Meta::Kind::Site && g.SiteShown(goal.What.Index))
+		if (goal.What.What == Meta::Kind::Site)
 		{
 			const SiteInstance& site = g.Sites[static_cast<size_t>(goal.What.Index)];
 			at = { site.At.x, GroundAt(site.At) + std::min(site.Def->Height, 5.0f) + 1.0f, site.At.y };
-			aimed = m_Target.What == Target::Kind::Site && m_Target.Index == goal.What.Index;
 		}
-		else if (const auto pillar = m_Pillars.find(goal.What.Index); goal.What.What == Meta::Kind::Hito && pillar != m_Pillars.end())
-		{
-			at = pillar->second + glm::vec3(0.0f, 2.7f, 0.0f);
-			aimed = m_Target.What == Target::Kind::Hito && m_Target.Index == goal.What.Index;
-		}
-		else return false;
-		const glm::vec2 way = glm::vec2(at.x, at.z) - glm::vec2(EyePosition().x, EyePosition().z), ahead(-std::sin(m_Yaw), -std::cos(m_Yaw));
-		const float far = glm::length(way);
-		if (!aimed && (far > 26.0f || glm::dot(way, ahead) < 0.95f * far)) return false;
+		else at = m_Pillars.find(goal.What.Index)->second + glm::vec3(0.0f, 2.7f, 0.0f);
+		const float far = glm::length(glm::vec2(at.x, at.z) - glm::vec2(EyePosition().x, EyePosition().z));
 		ImVec2 p;
 		if (!m_Holo.World(at, p)) return false;
-		const std::string name = GoalName(goal) + "  \xC2\xB7  " + std::to_string(static_cast<int>(far)) + " m";
 		std::vector<std::string> rows;
-		float wide = ImGui::CalcTextSize(name.c_str()).x;
+		float wide = 120.0f * s;
 		for (const GoalView::Row& r : goal.Rows) { rows.push_back(GoalRowText(r)); wide = std::max(wide, ImGui::CalcTextSize(rows.back().c_str()).x); }
-		const float line = ImGui::GetTextLineHeight() + 5.0f * s, tall = line * static_cast<float>(rows.size() + 1) + 24.0f * s;
+		const float line = ImGui::GetTextLineHeight() + 5.0f * s, tall = line * static_cast<float>(rows.size()) + 24.0f * s;
 		// over it (and over the mark while it is lit), never under the brow nor on the crosshair
 		if (far > 5.0f) p.y -= 40.0f * s;
 		p.x = std::clamp(p.x, 0.5f * wide + 320.0f * s, std::max(m_PurseLeft - 0.5f * wide - 24.0f * s, 0.5f * wide + 320.0f * s));   // (between the two corners' panes)
@@ -7197,10 +7188,9 @@ private:
 		pane.Pitch *= 0.35f;
 		m_Holo.Begin(dl, pane, 0);
 		m_Holo.Glass(dl, a, b, Holo::Amber);
-		m_Holo.Bar(dl, { a.x + 14.0f * s, a.y + line + 9.0f * s }, { b.x - 14.0f * s, a.y + line + 13.0f * s }, goal.Share, Holo::Amber);
+		m_Holo.Bar(dl, { a.x + 14.0f * s, a.y + 9.0f * s }, { b.x - 14.0f * s, a.y + 13.0f * s }, goal.Share, Holo::Amber);
 		m_Holo.Lift(14.0f);
-		m_Holo.Label(dl, { a.x + 14.0f * s, a.y + 7.0f * s }, Holo::Amber, name.c_str());
-		for (size_t i = 0; i < rows.size(); ++i) m_Holo.Label(dl, { a.x + 14.0f * s, a.y + 17.0f * s + line * static_cast<float>(i + 1) }, goal.Rows[i].Missing() > 0 ? Holo::Text : Holo::Green, rows[i].c_str());
+		for (size_t i = 0; i < rows.size(); ++i) m_Holo.Label(dl, { a.x + 14.0f * s, a.y + 17.0f * s + line * static_cast<float>(i) }, goal.Rows[i].Missing() > 0 ? Holo::Text : Holo::Green, rows[i].c_str());
 		m_Holo.End();
 		return true;
 	}
@@ -7214,8 +7204,8 @@ private:
 		const PerkOffer o = m_Game.Offer(m_Notice);
 		if (!p || !o.Affordable) return;
 		const float k = std::clamp(std::min(age / 0.3f, (kNoticeLife - age) / 0.6f), 0.0f, 1.0f), side = 44.0f * s, line = ImGui::GetTextLineHeight(), small = 0.86f * ImGui::GetFontSize();
-		const std::string head = m_Lang.Text("You can buy it now"), name = m_Lang.Name("perk", p->Id, p->Id) + " " + std::to_string(o.Level + 1),
-			what = Dotted({ name, LowerFirst(NodeEffect(*p, false)) }), price = Whole(o.Cost) + " " + ResourceName("coin", o.Cost) + "  \xC2\xB7  " + m_Lang.Text("Tab: see it in the tree");
+		const std::string head = m_Lang.Text("Available!"), name = m_Lang.Name("perk", p->Id, p->Id) + " " + std::to_string(o.Level + 1),
+			what = Dotted({ name, LowerFirst(NodeEffect(*p, false)) }), price = Whole(o.Cost) + " " + ResourceName("coin", o.Cost) + "  \xC2\xB7  " + m_Lang.Text("Press {0}", KeyOf("upgrades"));
 		const float wide = std::max({ ImGui::CalcTextSize(what.c_str()).x, ImGui::CalcTextSize(price.c_str()).x });
 		const float x0 = 0.5f * w - 0.5f * (wide + side + 38.0f * s), y0 = 14.0f * s - 24.0f * s * (1.0f - k);
 		const ImVec2 b(x0 + wide + side + 38.0f * s, y0 + side + 20.0f * s);
@@ -7309,7 +7299,7 @@ private:
 	std::string PaceText(const IncomeView::Trade& t) const
 	{
 		if (t.Resource.empty()) return "";
-		if (t.Pieces < 0.0) return m_Lang.Text("its pace is measured once it has worked a minute");
+		if (t.Pieces < 0.0) return m_Lang.Text("Measuring its production...");
 		const std::string pieces = Rate(t.Pieces) + " " + ResourceName(t.Resource) + "/min";
 		return Dotted({ t.Measured ? pieces : m_Lang.Text("up to {0}", pieces), Rate(t.Coins) + " " + ResourceName("coin", 2) + "/min" });
 	}
@@ -7354,7 +7344,7 @@ private:
 		if ((stepMark || (site && !site->Target->Placed) || pillar != m_Pillars.end()) && !m_Panel && !asleep && !InMine())
 		{
 			const glm::vec3 at = stepMark ? stepAt : site ? glm::vec3(site->At.x, GroundAt(site->At) + site->Def->Height + 1.2f, site->At.y) : pillar->second + glm::vec3(0.0f, 2.9f, 0.0f);
-			const std::string label = stepMark ? stepName : site ? m_Lang.Name("goal", site->Target->Id, site->Target->Id) : HitoName(g.Hitos[static_cast<size_t>(meta.Index)]);
+			const std::string label = stepMark ? stepName : "";   // (the goal's name is in its pane)
 			if (!together) DrawGoalMark(dl, at, label, !costShown || stepMark);   // (it would fall over who is waited for)
 			DrawMap(dl, h, y, &at);
 		}
@@ -8044,10 +8034,10 @@ private:
 			{
 				const double cost = g.BotCost(k.Id);
 				price = m_Lang.Text("Buy for {0}", Big(cost) + " " + ResourceName("coin", 2));
-				if (!can) { status = m_Lang.Text("You need {0} more", Big(cost - g.Count("coin")) + " " + ResourceName("coin", 2)); colour = red; }
+				if (!can) { status = m_Lang.Text("Not enough coins"); colour = red; }
 				else { status = m_Lang.Text("The next one: {0}", Big(cost * ec.BotGrowth) + " " + ResourceName("coin", 2)); colour = dim; }
 				// at the pace of one of them, how long this one takes to pay for itself
-				if (const double back = m_Pace.PaybackMinutes(g, k.Id); back >= 0.0) status = Dotted({ m_Pace.Of(g, k.Id).Measured ? m_Lang.Text("This one pays for itself in {0}", MinutesText(back)) : m_Lang.Text("This one pays for itself in {0} at best", MinutesText(back)), status });
+				if (const double back = m_Pace.PaybackMinutes(g, k.Id); back >= 0.0) status = Dotted({ m_Pace.Of(g, k.Id).Measured ? m_Lang.Text("Pays for itself in {0}", MinutesText(back)) : m_Lang.Text("Pays for itself in {0} at best", MinutesText(back)), status });
 			}
 			pace = PaceText(m_Pace.Of(g, k.Id));
 			if (row(name, std::to_string(owned) + "/" + std::to_string(cap), TradeGain(k.Id), price, true, can, status, colour)) buy = k.Id;
@@ -8075,7 +8065,7 @@ private:
 				continue;
 			}
 			const bool can = g.CanBuyPost(static_cast<int>(pi));
-			const std::string status = can ? "" : m_Lang.Text("You need {0} more", Big(p.Def->Cost - g.Count("coin")) + " " + ResourceName("coin", 2));
+			const std::string status = can ? "" : m_Lang.Text("Not enough coins");
 			if (row(name, "", gain, m_Lang.Text("Buy for {0}", Big(p.Def->Cost) + " " + ResourceName("coin", 2)), true, can, status, red)) post = static_cast<int>(pi);
 		}
 		if (post >= 0)
@@ -8115,7 +8105,7 @@ private:
 			const std::string gain = cost > 0.0 ? m_Lang.Text("Saws the pile's logs alone: {0} -> {1} logs a minute", m_Lang.Num(g.AutoPerMinute(rc.Goal), 0), m_Lang.Num(g.AutoPerMinute(rc.Goal, 1), 0))
 				: m_Lang.Text("Saws the pile's logs alone: {0} logs a minute", m_Lang.Num(g.AutoPerMinute(rc.Goal), 0));
 			const bool can = g.CanUpgradeAuto(rc.Goal);
-			const std::string status = cost <= 0.0 ? m_Lang.Text("Maxed") : can ? "" : m_Lang.Text("You need {0} more", Big(cost - g.Count("coin")) + " " + ResourceName("coin", 2));
+			const std::string status = cost <= 0.0 ? m_Lang.Text("Maxed") : can ? "" : m_Lang.Text("Not enough coins");
 			if (row(name, std::to_string(lv) + "/" + std::to_string(rc.Levels), gain, cost > 0.0 ? m_Lang.Text("Buy for {0}", Big(cost) + " " + ResourceName("coin", 2)) : "", true, can, status, cost <= 0.0 ? gold : red))
 			{
 				buy = rc.Goal;
@@ -8280,7 +8270,7 @@ private:
 				else if (room.Closed) { price = m_Lang.Text(room.Later.c_str()); pc = red; }
 				else if (!o.Gate.empty()) { price = m_Lang.Text("Comes with {0}", m_Lang.Name("goal", o.Gate, o.Gate)); pc = red; }
 				else if (o.Affordable) { price = m_Lang.Text("Buy: {0}", Big(o.Cost) + " " + ResourceName("coin", 2)); pc = gold; }
-				else price = Big(o.Cost) + " " + ResourceName("coin", 2) + "  " + m_Lang.Text("({0} more)", Big(o.Cost - g.Count("coin")));
+				else price = Big(o.Cost) + " " + ResourceName("coin", 2);
 				if (!price.empty()) dl->AddText(font, small, { x0 + 8.0f * s, ty }, pc, price.c_str());
 				dl->PopClipRect();
 				if (hover && o.Affordable && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) bought = id;
@@ -9312,8 +9302,8 @@ private:
 		}
 		if (m_ConfirmNew)
 		{
-			const std::string ask = m_Title ? m_Lang.Text("The three games are taken. Start again in game {0}? The one there is kept in Saved games.", m_Slot) :
-				m_Lang.Text("Start a new game? The island goes back to the start and this one is kept in Saved games.");
+			const std::string ask = m_Title ? m_Lang.Text("Overwrite game {0}? A copy is kept.", m_Slot) :
+				m_Lang.Text("Start a new game? A copy of this one is kept.");
 			const std::vector<MenuItem> items = { { "yes", m_Lang.Text("Yes, start again"), "" }, { "no", m_Lang.Text(m_Title ? "No" : "No, keep playing"), "" } };
 			const float wide = std::min(420.0f * s, w - 80.0f * s), x = 0.5f * (w - wide);
 			const float words = ImGui::CalcTextSize(ask.c_str(), nullptr, false, wide).y, tall = words + 18.0f * s + MenuView::Height(items, s), y = 0.5f * (h - tall);
@@ -9391,7 +9381,7 @@ private:
 		const std::string walk = letters ? f + l + b + r : f + "/" + l + "/" + b + "/" + r;
 		std::string line = m_Lang.Text("{0} walk - {1} run - {2} jump - click strike - 1-9/wheel tool - {3} use", walk, KeyOf("run"), KeyOf("jump"), KeyOf("use"));
 		if (m_Game.GardenOpen()) line += " - " + m_Lang.Text("{0} eat", KeyOf("eat"));
-		return line + " - " + m_Lang.Text("{0} upgrades - {1} look round, twice to keep it", KeyOf("upgrades"), KeyOf("look"));
+		return line + " - " + m_Lang.Text("{0} upgrades - {1} explore (x2: keep it)", KeyOf("upgrades"), KeyOf("look"));
 	}
 
 	void DrawSaves(float w, float h)
@@ -9408,7 +9398,7 @@ private:
 		const ImVec2 mouse = ImGui::GetIO().MousePos, moved = ImGui::GetIO().MouseDelta;
 		const bool click = ImGui::IsMouseClicked(ImGuiMouseButton_Left), moves = moved.x != 0.0f || moved.y != 0.0f || click;
 		dl->AddText({ x, top }, Holo::Text, m_Lang.Text("Saved games").c_str());
-		dl->AddText(ImGui::GetFont(), small, { x, top + line + 4.0f * s }, Holo::Dim, m_Lang.Text(m_Title ? "The game saves itself" : "The game saves itself; what you play now is saved before you change").c_str());
+		dl->AddText(ImGui::GetFont(), small, { x, top + line + 4.0f * s }, Holo::Dim, m_Lang.Text(m_Title ? "Autosave" : "Autosave: your game is saved before you change").c_str());
 		float y = top + 2.0f * line + 20.0f * s;
 		// the arrows go over what can be taken: the three games, the one set aside when there is one, and back
 		const std::vector<int> open = m_SaveBefore.Reads ? std::vector<int>{ 0, 1, 2, 3, 4 } : std::vector<int>{ 0, 1, 2, 4 };
@@ -10031,7 +10021,7 @@ private:
 			dl->AddText({ r0.x + 16.0f * s, r0.y + big->FontSize + 12.0f * s }, open || done ? green : dim, gain.c_str());
 			std::string status;
 			if (!done && !open) status = m_Lang.Text("Opens with: {0}", m_Lang.Name("mineWork", d.Sections[static_cast<size_t>(which)].After, ""));
-			else if (!done && !can) status = m_Lang.Text("You need {0} more", Big(d.Sections[static_cast<size_t>(which)].Cost - g.Count("coin")) + " " + ResourceName("coin", 2));
+			else if (!done && !can) status = m_Lang.Text("Not enough coins");
 			if (!status.empty()) dl->AddText({ r0.x + 16.0f * s, r0.y + big->FontSize + line + 16.0f * s }, open ? red : dim, status.c_str());
 			if (open || done)
 			{
@@ -10065,7 +10055,7 @@ private:
 			std::string status;
 			if (!open) status = m_Lang.Text("Opens with: {0}", m_Lang.Name("mineWork", k.After, k.After));
 			else if (!done && level >= most) status = m_Lang.Text(g.MineLevel("shoring") > 0 ? "No lit vein left without a miner: restore another stretch" : "No lit vein left without a miner: restore another stretch or shore the gallery");
-			else if (!done && !can) status = m_Lang.Text("You need {0} more", Big(g.MineWorkCost(k.Id) - g.Count("coin")) + " " + ResourceName("coin", 2));
+			else if (!done && !can) status = m_Lang.Text("Not enough coins");
 			if (!status.empty()) dl->AddText({ r0.x + 16.0f * s, r0.y + big->FontSize + line + 16.0f * s }, open ? red : dim, status.c_str());
 			if (open)
 			{
@@ -10208,7 +10198,7 @@ private:
 				// only what can be bought now
 				int can = 0;
 				for (const Perk& p : hands.Perks) can += m_Game.Offer(p.Id).Affordable;
-				const std::string label = m_Lang.Text("Only what I can buy ({0})", can);
+				const std::string label = m_Lang.Text("Available ({0})", can);
 				const ImVec2 ts = ImGui::CalcTextSize(label.c_str());
 				const ImVec2 a(x + 20.0f * s, p0.y + 12.0f * s), b(a.x + ts.x + 50.0f * s, p0.y + 26.0f * s + ts.y);
 				const bool hover = inside(a, b);
@@ -10298,13 +10288,7 @@ private:
 			if (o.Maxed) state.clear();
 			else if (o.Locked) { state = NodeNeeds(p, o); stateColour = red; }
 			else if (o.Affordable) { state = m_Lang.Text("Buy: {0}", Big(o.Cost) + " " + ResourceName("coin", o.Cost)); stateColour = gold; }
-			else
-			{
-				// the price, and what is missing when the card is wide enough for it
-				state = Big(o.Cost) + " " + ResourceName("coin", o.Cost);
-				const std::string more = state + "  " + m_Lang.Text("({0} more)", Big(o.Cost - m_Game.Count("coin")));
-				if (font->CalcTextSizeA(small, 1e9f, 0.0f, more.c_str()).x <= b.x - tx - 6.0f * s) state = more;
-			}
+			else state = Big(o.Cost) + " " + ResourceName("coin", o.Cost);
 			// (a card too low for a third line has it at the end of the second)
 			if (!state.empty() && lastY < ty - 3.0f * s) dl->AddText(font, small, { b.x - font->CalcTextSizeA(small, 1e9f, 0.0f, state.c_str()).x - 9.0f * s, ty - small - 1.0f * s }, stateColour, state.c_str());
 			else if (!state.empty()) dl->AddText(font, small, { tx, std::max(ty, lastY) }, stateColour, state.c_str());
@@ -10334,7 +10318,7 @@ private:
 			std::sort(can.begin(), can.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
 			if (can.empty())
 			{
-				const std::string none = m_Lang.Text("Nothing you can buy yet") + (near ? ". " + m_Lang.Text("The nearest: {0}, {1} coins to go", m_Lang.Name("perk", near->Id, near->Id), Whole(nearest - m_Game.Count("coin"))) : "");
+				const std::string none = m_Lang.Text("No upgrades available") + (near ? ". " + m_Lang.Text("Next: {0} ({1} coins)", m_Lang.Name("perk", near->Id, near->Id), Whole(nearest)) : "");
 				dl->AddText({ p0.x + 26.0f * s, top + 16.0f * s }, text, none.c_str());
 			}
 			const int lines = std::max(1, (static_cast<int>(can.size()) + 1) / 2);
