@@ -128,6 +128,8 @@ namespace GB::Incremental
 		if (resource == Data->Clay.Output) return Clay.Built;
 		if (const FurnitureDesign* d = Data->Carpentry.Find(resource))
 			return CarpentryOpen() && std::all_of(d->Cost.begin(), d->Cost.end(), [&](const auto& c) { return CanMake(c.first); });
+		if (const ForgeDesign* d = Data->Village.Design(resource))
+			return VillageHere("forge") && std::all_of(d->Cost.begin(), d->Cost.end(), [&](const auto& c) { return Data->Mine.Ores.count(c.first) ? MineOpen() : GateOpen(Data->Village.After); });
 		if (IsCrop(resource)) return GardenOpen() && BedsOwned() > 0;
 		for (const Hands::Recipe& r : h.Recipes) if (r.Output == resource) return ActiveRecipe(resource) != nullptr;
 		return true;
@@ -159,9 +161,14 @@ namespace GB::Incremental
 	{
 		if (!Hours.InPort || Hours.Done()) return 0;
 		// (what the current goal still needs of the stock stays, as at the box)
-		const int arms = stock ? 0 : Available(Hours.Resource) - Count(Hours.Resource);
-		const int spare = std::max(0, Count(Hours.Resource) - std::max(0, MaterialNeeded(CurrentSiteIndex(), Hours.Resource)));
-		return std::min(Hours.Count - Hours.Given, arms + spare);
+		const int arms = stock ? Available(Hours.Resource) - Count(Hours.Resource) : 0;
+		return std::min(Hours.Count - Hours.Given, Spare(Hours.Resource) - arms);
+	}
+
+	int Game::Spare(const std::string& resource) const
+	{
+		const int arms = Available(resource) - Count(resource);
+		return arms + std::max(0, Count(resource) - std::max(0, MaterialNeeded(CurrentSiteIndex(), resource)));
 	}
 
 	double Game::OrderBonus() const { return std::round(UnitPrice(Hours.Resource, Stats()) * Hours.Count * Data->Hours.OrderBonus); }
@@ -191,6 +198,7 @@ namespace GB::Incremental
 	{
 		std::fill(Hours.Lit.begin(), Hours.Lit.end(), static_cast<char>(0));
 		Hours.InPort = false;
+		for (AskState* a : { &Village.Market, &Village.Errand }) a->Count = a->Given = 0;
 	}
 
 	void Game::TickHours(float dt)

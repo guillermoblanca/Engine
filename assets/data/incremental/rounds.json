@@ -4,7 +4,7 @@
   "remembers": 0.25,
   "leave": [20.5, 5.5],
   "wait": 30,
-  "stays": ["the story", "the fish", "the furniture", "the old automatons", "your lights"],
+  "stays": ["the story", "the fish", "the furniture", "the old automatons", "the village", "your lights"],
   "goes": ["the coins", "the tools", "the tree", "the works", "the automatons", "the mine"],
   "_lamps": "the tree of lights, four branches of three: each one is bought once with lights and is there in every round from then on. does: said on its card. What it gives: tools (owned from the start), tier (the tools come already made of it), bots (one of each trade, awake on arrival, over the number one may have and out of their price), cap (so many more of each trade), built (goal: the gate after which it is there, for nothing), boxes (the small sale boxes, once each could be bought), zip (the cable of the zip line, the same), skills (the three, from the start), beds (so many of the garden, once it opens), mine (stretches of it lit, once it opens)",
   "branches": ["hands", "company", "ways", "land"],

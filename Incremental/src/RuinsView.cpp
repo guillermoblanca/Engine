@@ -45,7 +45,7 @@ namespace GB::Incremental
 		}
 	}
 
-	void RuinsView::Update(GB::Scene& scene, const glm::vec3& eye, float dt, bool walker)
+	void RuinsView::Update(GB::Scene& scene, const glm::vec3& eye, float dt, bool walker, float gloom)
 	{
 		for (Crow& c : m_Crows)
 		{
@@ -64,7 +64,7 @@ namespace GB::Incremental
 			}
 		}
 		if (!m_Air.Has()) return;
-		const float t = m_Air.At(WorldToPlan(eye.x, eye.z));
+		const float t = gloom * m_Air.At(WorldToPlan(eye.x, eye.z));
 		if (m_Mist && t > 0.0f)
 		{
 			if (m_Inside <= 0.0f) { m_Mist->Reset(); for (int i = 0; i < 80; ++i) m_Mist->Update(0.25f); }   // (it was lying there already)

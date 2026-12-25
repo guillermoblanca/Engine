@@ -143,6 +143,7 @@ namespace GB::Incremental
 	{
 		content.Elders.There = look.Elders;
 		content.Clay.There = look.Clay;
+		content.Village.There = look.Village && !content.Village.Parts.empty();
 		content.Rides.There = look.Clay;   // (its posts come with the same look)
 		for (const DecorPiece& p : look.Pieces)
 		{
@@ -276,6 +277,26 @@ namespace GB::Incremental
 			next.Story = j.value("story", "");
 			next.Elders = j.value("elders", false);
 			next.Clay = j.value("clay", false);
+			if (const auto it = j.find("village"); it != j.end())
+			{
+				next.Village = true;
+				next.Hearth = { it->at("hearth").at(0).get<float>(), it->at("hearth").at(1).get<float>() };
+				next.Anvil = { it->at("anvil").at(0).get<float>(), it->at("anvil").at(1).get<float>() };
+				for (const Json& v : it->at("people"))
+				{
+					LookPerson p;
+					p.Body = v.at("body").get<size_t>();
+					p.At = PlanToWorld({ v.at("x").get<float>(), v.at("y").get<float>() });
+					p.Yaw = v.value("yaw", 0.0f);
+					p.Lift = v.value("lift", 0.0f);
+					p.Act = v.value("act", "");
+					p.Needs = v.value("needs", "");
+					p.Every = v.value("every", 0.0f);
+					p.Lasts = v.value("lasts", p.Lasts);
+					if (const auto h = v.find("hours"); h != v.end()) p.Hours = { h->at(0).get<float>(), h->at(1).get<float>() };
+					next.Villagers.push_back(p);
+				}
+			}
 			if (const auto it = j.find("day"); it != j.end())
 				if (const std::string e = ReadDay(*it, next.Day); !e.empty()) return file + ": day: " + e;
 			if (const auto it = j.find("air"); it != j.end())
@@ -383,6 +404,7 @@ namespace GB::Incremental
 					l.Radius = v.value("radius", l.Radius);
 					if (const auto c = v.find("color"); c != v.end()) l.Color = { c->at(0).get<float>(), c->at(1).get<float>(), c->at(2).get<float>() };
 					l.Needs = v.value("needs", "");
+					l.Until = v.value("until", "");
 					l.Always = v.value("always", l.Always);
 					l.Early = v.value("early", l.Early);
 					l.Shy = v.value("shy", l.Shy);
@@ -566,6 +588,7 @@ namespace GB::Incremental
 					DecorPiece p;
 					p.Model = v.at("model").get<std::string>();
 					p.Needs = v.value("needs", "");
+					p.Until = v.value("until", "");
 					p.At = PlanToWorld({ v.at("x").get<float>(), v.at("y").get<float>() });
 					p.Height = v.value("lift", 0.0f);
 					p.AtSea = v.value("atSea", false);
@@ -649,7 +672,7 @@ namespace GB::Incremental
 		for (const DecorPiece& p : placed)
 		{
 			const auto it = look.Solids.find(p.Model);
-			if (it == look.Solids.end() || (!p.Needs.empty() && !built(p.Needs))) continue;
+			if (it == look.Solids.end() || (!p.Needs.empty() && !built(p.Needs)) || (!p.Until.empty() && built(p.Until))) continue;
 			if (!p.Hand && p.Up.y < 0.8f) continue;   // (set into the wall of a cliff: the ground itself stops who walks at it)
 			shapes.clear();
 			for (const Look::SolidBox& b : it->second)

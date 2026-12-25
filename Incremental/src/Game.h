@@ -662,7 +662,32 @@ namespace GB::Incremental
 		int ReapBeds(int bed);                     // Harvest with a sickle: the ripe beds round it too; how much
 
 		int GardenerLoad(const HandStats& s) const;
+
+		// The village (village.json; Village.cpp): what of it has come back, and what is done there.
+		bool VillageBack(const std::string& part) const;   // repaired, in this round or one before
+		bool VillageHere(const std::string& part) const;   // and the way to it open
+		bool VillageOpen(const std::string& part) const;   // it can be repaired now
+		const VillagePart* NextVillagePart() const;        // the first not repaired (nullptr: none left)
+		bool RestoreVillage(const std::string& part);      // a light for it
+		bool CanDrink() const;
+		bool Drink();
+		const ForgeDesign* ForgeNow() const;       // what is in the fire, or what E would put in
+		int ForgeBatch() const;                    // how many of it there is ore for
+		void CycleForge();
+		float ForgeMark() const;                   // 0..1; 0.5 is the moment
+		CarveResult Forge(float mark = -1.0f);     // into the fire, or a blow (mark: as Carve)
+		int AskTakes(const AskState& a) const;
+		double AskPrice(const AskState& a, const AskDef& d) const;
+		AskResult SellMarket();
+		AskResult GiveErrand();
+		bool FeastTime() const;                    // the square is back and it is a night of lights
 	private:
+		void TickVillage(float dt);
+		void BringAsk(const AskDef& d, AskState& a, int turn);
+		AskResult GiveAsk(const AskDef& d, AskState& a);
+		int Spare(const std::string& resource) const;   // in the arms, and of the stock what the current goal does not need
+		bool BuffHelps(const std::string& stat, const BuffState& food) const;
+		void TakeBuff(const std::string& stat, const BuffState& food);
 		void TickCarpentry(float dt);
 		glm::vec2 BesideBed(int bed) const;        // where one stands to work it
 		int GardenerBed(const Bot& b) const;       // the bed that wants it, or -1
@@ -771,6 +796,7 @@ namespace GB::Incremental
 		CarpentryState Carpentry;               // the furniture on the bench (Carpentry.cpp; state to save)
 		int BotHarvested = 0;                   // crops the gardener has picked
 		std::set<std::string> Boxes;            // the small sale boxes set up (economy.json stalls with a cost; state to save)
+		VillageState Village;                     // what came back of the village (Village.cpp; state to save)
 		RoundsState Rounds;                       // the rounds done, the lights and the lamps bought (Rounds.cpp; state to save)
 		bool ZipBuilt = false;                  // the zip line has its cable (Rides.cpp; state to save)
 		HoursState Hours;                       // the lanterns and the boat's order (Hours.cpp; state to save)

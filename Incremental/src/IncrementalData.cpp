@@ -832,6 +832,15 @@ namespace GB::Incremental
 				for (const auto& [res, n] : d.Cost) if (n <= 0 || res == "coin") return "carpentry.json: " + d.Id + " is made of things, some of each";
 			}
 		}
+		if (std::string e = Village.Load(dir); !e.empty()) return e;
+		if (!Village.Parts.empty())
+		{
+			if (!Econ.FindGoal(Village.After) && std::none_of(Econ.Hitos.begin(), Econ.Hitos.end(), [&](const Hito& o) { return o.Id == Village.After; })) return "village.json: it waits for no known goal";
+			for (const ForgeDesign& d : Village.Designs) if (!Econ.SalePrices.count(d.Id) || !Econ.CarryWeight.count(d.Id)) return "village.json: " + d.Id + " needs a price and a weight";
+			for (const AskDef* a : { &Village.Market, &Village.Errand })
+				for (const std::string& r : a->Goods) if (!Econ.SalePrices.count(r)) return "village.json: somebody asks for " + r + ", which has no price";
+			for (const std::string& s : Village.DrinkStats) if (s != "walk" && s != "load" && s != "damage") return "village.json: water does nothing to " + s;
+		}
 		if (std::string e = Fishing.Load(dir); !e.empty()) return e;
 		for (const FishDef& d : Fishing.Fish)
 		{

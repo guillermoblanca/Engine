@@ -155,7 +155,7 @@ namespace
 	// What the crosshair is on.
 	struct Target
 	{
-		enum class Kind { None, Node, Site, Pile, Static, Hito, Furniture, Bed, Choice, Lantern, Order, Elder, ElderPart, Kiln, Zip, Joinery, Water, Boat, MineGate, MineBox, Vein, Wagon, Heap, Tip, Lamp, Points, Bell } What = Kind::None;   // Furniture: Index into hands.json house furniture; Bed: into Game::Beds; Lantern: into HoursDef::Lanterns; Elder, ElderPart: into EldersDef::List; Lamp: the stretch it would light; Water: into fishing.json waters, Point where the float falls; Vein, Heap: into mine.json veins, stops
+		enum class Kind { None, Node, Site, Pile, Static, Hito, Furniture, Bed, Choice, Lantern, Order, Elder, ElderPart, Kiln, Village, Zip, Joinery, Water, Boat, MineGate, MineBox, Vein, Wagon, Heap, Tip, Lamp, Points, Bell } What = Kind::None;   // Furniture: Index into hands.json house furniture; Bed: into Game::Beds; Lantern: into HoursDef::Lanterns; Elder, ElderPart: into EldersDef::List; Lamp: the stretch it would light; Water: into fishing.json waters, Point where the float falls; Vein, Heap: into mine.json veins, stops
 		int Index = -1;
 		glm::vec3 Point{ 0.0f };   // where a strike lands (the chips)
 		glm::vec3 Centre{ 0.0f };  // of the thing, and its size: the HUD's marks round it
@@ -615,6 +615,7 @@ protected:
 		UpdateStory(dt);
 		UpdateElders(dt);
 		UpdateClay(dt);
+		UpdateVillage(dt);
 		UpdateZip();
 		m_JoineryAge = std::min(9.0f, m_JoineryAge + dt);
 		m_CastAge = std::min(9.0f, m_CastAge + dt);
@@ -655,6 +656,7 @@ protected:
 			if (r && !m_RWasDown && m_Target.What == Target::Kind::Choice) ChooseEnd(1);
 			if (r && !m_RWasDown && m_Target.What == Target::Kind::Site) RemakeTool(m_Target.Index);
 			if (r && !m_RWasDown && m_Target.What == Target::Kind::Kiln) BuildClayWork();
+			if (r && !m_RWasDown && m_Target.What == Target::Kind::Village && VillageAt(m_Target).Id == "forge" && m_Game.VillageHere("forge")) { m_Game.CycleForge(); PlaySfx("ui", 0.35f); }
 			if (r && !m_RWasDown && m_Target.What == Target::Kind::Joinery) { m_Game.CycleDesign(); PlaySfx("ui", 0.35f); }
 			m_QWasDown = q;
 			m_RWasDown = r;
@@ -742,9 +744,9 @@ protected:
 		{
 			ApplyHour();
 			LightLamps(std::clamp(m_Time - m_RuinsTime, 0.0f, 0.1f));
-			m_Ruins.Update(m_Scene, camera.Position, std::clamp(m_Time - m_RuinsTime, 0.0f, 0.1f), !m_FixedCamera);
+			m_Ruins.Update(m_Scene, camera.Position, std::clamp(m_Time - m_RuinsTime, 0.0f, 0.1f), !m_FixedCamera, VillageGloom());
 			m_Lighthouse.Update(m_Scene, m_Game.Told.count("lit") > 0, m_Game.Told.count("peace") > 0, std::clamp(m_Time - m_RuinsTime, 0.0f, 0.1f));
-			m_Life.Update(m_Scene, camera.Position, m_Time, std::clamp(m_Time - m_RuinsTime, 0.0f, 0.1f), !m_FixedCamera, [this](const std::string& goal) { return goal == "kiln_fire" ? m_Game.Clay.Burning > 0 : m_Game.Built(goal); }, HourNow());
+			m_Life.Update(m_Scene, camera.Position, m_Time, std::clamp(m_Time - m_RuinsTime, 0.0f, 0.1f), !m_FixedCamera, [this](const std::string& goal) { return There(goal); }, HourNow());
 			m_RuinsTime = m_Time;
 			if (m_Ruins.Startled()) PlaySound("step_grass", 1.7f, 0.8f);
 		}
@@ -859,6 +861,16 @@ private:
 	// Which of a model's variants stands at a place: the game's own models have one each.
 	int VariantAt(const glm::mat4& world) const { return m_HasLook ? DecorVariant(world[3].x, world[3].z) : 0; }
 
+	// Whether what the look waits for is so: a goal built, a part of the village back, the fire of the kiln or of the forge, a night of lights.
+	bool There(const std::string& what) const
+	{
+		if (what == "kiln_fire") return m_Game.Clay.Burning > 0;
+		if (what.rfind("village:", 0) != 0) return m_Game.Built(what);
+		const std::string part = what.substr(8);
+		return part == "fire" ? !m_Game.Village.Piece.empty() : part == "night" ? m_Game.VillageBack("feast") && InHours(HourNow(), m_Content.Village.FeastHours) : m_Game.VillageBack(part);
+	}
+	bool DecorThere(const DecorPiece& p) const { return (p.Needs.empty() || There(p.Needs)) && (p.Until.empty() || !There(p.Until)); }
+
 	void AddDecor(const DecorPiece& p)
 	{
 		glm::mat4 world = ElementMatrix(glm::vec3(p.At.x, p.Height, p.At.y), p.Yaw, p.Scale);
@@ -898,7 +910,7 @@ private:
 			// lit by hand: they burn until dawn, when they go out one after another as the others do
 			bool on = hand >= 0 ? m_Game.Hours.Lit[static_cast<size_t>(hand)] && (hour > 12.0f || m_Look.Day.Lit(hour, l.Turn)) : l.Always || (l.Hours != glm::vec2(0.0f) ? HoursShare(hour, l.Hours) > 0.0f : m_Look.Day.Lit(hour, l.Turn, l.Early));
 			if (l.Shy > 0.0f && glm::length(eye - at) < l.Shy) on = false;
-			if (!l.Needs.empty() && !m_Game.Built(l.Needs)) on = false;
+			if ((!l.Needs.empty() && !There(l.Needs)) || (!l.Until.empty() && There(l.Until))) on = false;
 			float& burn = m_LampBurn[i];
 			const float want = on ? 1.0f : 0.0f;
 			burn = burn < 0.0f || dt <= 0.0f ? want : burn + std::clamp(want - burn, -dt / 0.5f, dt / 1.2f);
@@ -912,6 +924,11 @@ private:
 			const ClayDef& d = m_Content.Clay;
 			const glm::vec2 at = glm::mix(d.KilnAt, d.Front, 0.62f);
 			lit.push_back({ { at.x, GroundAt(d.KilnAt) + 0.55f, at.y }, { 1.0f, 0.42f, 0.12f }, 2.6f * Flame(), 6.0f, 0.0f, true, m_LampShadows });
+		}
+		if (m_HasLook && !m_Game.Village.Piece.empty() && m_Game.VillageBack("forge"))
+		{
+			const glm::vec2 at = PlanToWorld(m_Look.Hearth);
+			lit.push_back({ { at.x, GroundAt(at) + 1.15f, at.y }, { 1.0f, 0.42f, 0.12f }, 5.0f * Flame(), 7.0f, 0.0f, true, m_LampShadows });
 		}
 		if (glm::mat4 boat; BoatLantern(boat)) lit.push_back({ glm::vec3(boat[3]), { 1.0f, 0.62f, 0.30f }, 5.0f * (1.0f + 0.05f * std::sin(m_Time * 7.3f)), 9.0f, 0.0f, false, false });
 		if (LanternHeld() && !InMine())
@@ -934,7 +951,7 @@ private:
 		for (const Lantern& l : m_Lanterns)
 		{
 			const DecorPiece& p = l.Piece;
-			if (!p.Needs.empty() && !m_Game.Built(p.Needs)) continue;
+			if (!DecorThere(p)) continue;
 			glm::mat4 world = ElementMatrix(glm::vec3(p.At.x, p.Height, p.At.y), p.Yaw, p.Scale);
 			if (!p.Move.Type.empty()) world = world * MotionMatrix(p.Move, m_Time, true);
 			const size_t first = m_Scene.Objects.size();
@@ -979,7 +996,7 @@ private:
 				turn.Rate = p.Spin;
 				m_Moving.push_back({ p.Model, ElementMatrix(glm::vec3(p.At.x, p.Height, p.At.y), p.Yaw, p.Scale), turn, 1.0f, true });
 			}
-			else if (p.Needs.empty()) AddDecor(p);
+			else if (p.Needs.empty() && p.Until.empty()) AddDecor(p);
 			else m_DecorWaiting.push_back(p);
 		}
 		for (const StoryProp& p : m_Story.Props)
@@ -2211,7 +2228,7 @@ private:
 			g.Rounds.Done = 5;
 			g.Told = { "arrival", "ruins", "mural" };
 		}
-		else if (state == "hito1" || state == "hito1work" || state == "forest" || state == "flume" || state == "ruins" || state == "faro" || state == "faro_lit" || state == "faro_peace" || state == "boat" || state == "leave" || state == "lights")
+		else if (state == "hito1" || state == "hito1work" || state == "forest" || state == "flume" || state == "ruins" || state == "faro" || state == "faro_lit" || state == "faro_peace" || state == "boat" || state == "leave" || state == "lights" || state.rfind("village", 0) == 0)
 		{
 			// hito 1 (instrucciones 2026-12-18 section 9 step 3): the mill complete and the planks for the hito (hito1); paid, its work half
 			// done (hito1work); done, the forest open (forest); the log flume built with logs floating down it (flume)
@@ -2233,6 +2250,20 @@ private:
 				}
 			}
 			g.Stock["plank"] += 12;
+			// the village come back (village.json): village0, all of it to repair in the sixth round; village1..5, so many parts of it back; a letter
+			// more: f, the forge's fire lit; h, its bars on the anvil; r, the next part repaired just now
+			if (state.rfind("village", 0) == 0)
+			{
+				const size_t parts = state.size() > 7 && state[7] >= '0' && state[7] <= '9' ? static_cast<size_t>(state[7] - '0') : m_Content.Village.Parts.size();
+				g.Rounds.Done = std::max(5, static_cast<int>(parts));
+				g.Told.insert({ "arrival", "ruins", "mural" });
+				for (size_t i = 0; i < std::min(parts, m_Content.Village.Parts.size()); ++i) g.Village.Back.insert(m_Content.Village.Parts[i].Id);
+				for (const VillagePart& p : m_Content.Village.Parts) for (const auto& [res, n] : p.Cost) g.Stock[res] += n;
+				g.Stock["native_copper"] += 9;
+				g.Stock["iron_ore"] += 9;
+				if (state.size() > 8 && state[8] == 'r' && parts < m_Content.Village.Parts.size()) { Target t; t.What = Target::Kind::Village; t.Index = static_cast<int>(parts); UseVillage(t); }
+				else if (state.size() > 8) { g.Forge(); if (state[8] == 'h') { g.Village.Heat = 0.0f; g.Village.Blows = 2; } }
+			}
 			// the end of the story: the choice at the lighthouse open (faro), and each of its two ends
 			if (state.rfind("faro", 0) == 0) g.Told.insert("done");
 			if (state == "faro_lit" || state == "boat" || state == "leave" || state == "lights") g.Told.insert({ "done", "lit", "watching", "new_mark" });
@@ -3004,12 +3035,12 @@ private:
 			if (m_ArrivalClock < 0.0f || m.Model != "real_llaut")   // (it is the boat one arrives in: moored once it has come)
 				m_VisualCache->AddModel(m.Model == "real_llaut" && BoatWaits() ? "real_llaut_sail" : m.Model, m.Fill, 0, m.Move.Type == "bob" ? Afloat(m.Base * MotionMatrix(m.Move, m_Time, m.Running), 2.4f) : m.Base * MotionMatrix(m.Move, m_Time, m.Running), m_Scene);
 		if (!m_Solo.empty()) return;
-		for (const DecorPiece& p : m_DecorWaiting) if (m_Game.Built(p.Needs)) AddDecor(p);
+		for (const DecorPiece& p : m_DecorWaiting) if (DecorThere(p)) AddDecor(p);
 		if (m_ArrivalClock >= 0.0f) m_VisualCache->AddModel("real_llaut_sail", 1.0f, 0, m_ArrivalBoat, m_Scene);
 		if (m_ArrivalClock >= 0.0f && m_Leaving) DrawSitting();
 		if (glm::mat4 lamp; BoatLantern(lamp)) m_VisualCache->AddModel("real_hand_lantern", 1.0f, 0, lamp, m_Scene, 120.0f);
 		DrawLanterns();
-		if (m_HasLook) { DrawStoryProps(m_Scene, false); DrawElders(); DrawClay(); DrawZip(); DrawJoinery(); m_Ruins.Draw(*m_VisualCache, m_Scene, m_Time); m_Life.Draw(*m_VisualCache, m_Scene); DrawPeople(); }
+		if (m_HasLook) { DrawStoryProps(m_Scene, false); DrawElders(); DrawClay(); DrawForge(); DrawZip(); DrawJoinery(); m_Ruins.Draw(*m_VisualCache, m_Scene, m_Time); m_Life.Draw(*m_VisualCache, m_Scene); DrawPeople(); }
 
 		const Hands& hands = m_Content.Hand;
 		for (size_t ni = 0; ni < m_Game.Nodes.size(); ++ni)
@@ -3364,7 +3395,8 @@ private:
 				return 1.0f;
 			};
 			CollectWorldSolids(in, m_World.Solids);
-			if (m_HasLook) AddDecorSolids(m_Look, m_DecorSolid, [this](const std::string& goal) { return m_Game.Built(goal); }, m_World.Solids);
+			if (m_HasLook) AddDecorSolids(m_Look, m_DecorSolid, [this](const std::string& goal) { return There(goal); }, m_World.Solids);
+			if (m_HasLook) AddDecorSolids(m_Look, VillagerSolids(), [](const std::string&) { return true; }, m_World.Solids);
 			if (m_HasLook) AddDecorSolids(m_Look, ElderSolids(false), [](const std::string&) { return true; }, m_World.Solids);
 			if (m_HasLook) AddDecorSolids(m_Look, ClayPieces(false), [](const std::string&) { return true; }, m_World.Solids);
 			if (m_HasLook) AddDecorSolids(m_Look, ZipPieces(), [](const std::string&) { return true; }, m_World.Solids);
@@ -4137,6 +4169,231 @@ private:
 			line((g.CanAfford(w->Cost) ? "[R] " : "") + m_Lang.Name("clayWork", w->Id, w->Id) + ": " + CostText(w->Cost) + "\n" + ClayGain(*w));
 	}
 
+	// ---- the village that comes back (village.json; Village.cpp)
+	const VillagePart& VillageAt(const Target& t) const { return m_Content.Village.Parts[static_cast<size_t>(t.Index)]; }
+
+	std::string VillageName(const std::string& part) const { return m_Lang.Name("village", part, part); }
+
+	// The part that can be repaired now ("" none).
+	std::string VillageNews() const
+	{
+		for (const VillagePart& p : m_Content.Village.Parts) if (m_Game.VillageOpen(p.Id)) return p.Id;
+		return "";
+	}
+
+	// How much of the ruins' cold air is left: less with each part back.
+	float VillageGloom() const
+	{
+		const size_t all = m_Content.Village.Parts.size();
+		return all == 0 ? 1.0f : 1.0f - 0.85f * static_cast<float>(m_Game.Village.Back.size()) / static_cast<float>(all);
+	}
+
+	bool VillagerHere(const LookPerson& p) const { return (p.Needs.empty() || There(p.Needs)) && (p.Hours == glm::vec2(0.0f) || InHours(HourNow(), p.Hours)); }
+
+	std::vector<DecorPiece> VillagerSolids() const
+	{
+		std::vector<DecorPiece> list;
+		for (const LookPerson& p : m_Look.Villagers)
+		{
+			if (!VillagerHere(p)) continue;
+			DecorPiece d;
+			d.Model = "villager";   // (a round of its own in the look's solids)
+			d.At = p.At;
+			d.Height = GroundAt(p.At);
+			d.Hand = true;
+			list.push_back(d);
+		}
+		return list;
+	}
+
+	void UpdateVillage(float dt)
+	{
+		const Game& g = m_Game;
+		m_ForgeAge = std::min(9.0f, m_ForgeAge + dt);
+		if (!m_HasLook || !m_Content.Village.There) return;
+		if (const std::string part = VillageNews(); part != m_VillageTold)
+		{
+			if (!part.empty())
+			{
+				AddFloater(m_Lang.Text("The village: {0} can be repaired", VillageName(part)), Rgba(255, 220, 140), true);
+				PlaySfx("points", 0.4f);
+			}
+			m_VillageTold = part;
+		}
+		// its people, near enough to be seen
+		int here = 0;
+		for (size_t i = 0; i < m_Look.Villagers.size(); ++i)
+		{
+			const LookPerson& p = m_Look.Villagers[i];
+			const size_t place = static_cast<size_t>(kPlayersMost) + i;
+			const bool on = VillagerHere(p);
+			here = 31 * here + on;
+			const glm::vec3 at(p.At.x, GroundAt(p.At) + p.Lift, p.At.y), eye = EyePosition();
+			if (!on || InMine() || glm::length(at - eye) > 90.0f || !m_People.Load(m_ContentDir, GB_ASSET_DIR)) { m_People.Remove(place); continue; }
+			PersonState s;
+			s.At = at;
+			s.Yaw = glm::radians(p.Yaw);
+			// (who only stands turns to whoever comes close)
+			if (const glm::vec2 to(eye.x - at.x, eye.z - at.z); p.Act != "sit" && glm::length(to) < 3.5f) s.Yaw = std::atan2(to.x, to.y);
+			s.Act = p.Act;
+			if (p.Every > 0.0f)
+			{
+				const float turn = m_Time / p.Every + 0.37f * static_cast<float>(i);
+				s.ActCount = static_cast<int>(turn) % 256;
+				if (glm::fract(turn) * p.Every > p.Lasts) s.Act.clear();
+			}
+			m_People.Update(place, s, dt, p.Body);
+		}
+		if (here != m_VillagersSeen) { m_VillagersSeen = here; UpdateObstacles(); }
+		// the last line, in the square, on a night of lights
+		if (const VillagePart* f = m_Content.Village.Find("feast"); f && !g.Village.Feast && g.FeastTime() && m_ArrivalClock < 0.0f && glm::length(glm::vec2(EyePosition().x, EyePosition().z) - f->At) < 7.0f)
+		{
+			m_Game.FirstUse("feast");
+			m_StoryLine = m_Lang.Text(m_Content.Village.FeastLine);
+			m_StoryAge = -1.0f;
+			PlaySfx("bell", 0.35f, 0.02f);
+			SaveNow();
+		}
+	}
+
+	void UseVillage(const Target& t)
+	{
+		Game& g = m_Game;
+		const VillageDef& d = m_Content.Village;
+		const VillagePart& p = VillageAt(t);
+		if (!g.VillageHere(p.Id))
+		{
+			if (!g.RestoreVillage(p.Id)) { PlaySfx("tick", 0.4f); return; }
+			for (const auto& [res, n] : p.Cost) AddFloater("-" + Big(n) + " " + ResourceName(res, n), Rgba(230, 180, 120), false);
+			AddFloater(m_Lang.Text("{0}: repaired", VillageName(p.Id)), Rgba(255, 220, 140), true);
+			AddFloater(m_Lang.Text("+1 light"), Rgba(255, 206, 60), false);
+			PlaySfx("built", 0.7f);
+			m_StoryLine = m_Lang.Text(p.Opened);
+			m_StoryAge = -1.5f;
+			OnBought();
+			UpdateObstacles();
+			SaveNow();
+			return;
+		}
+		if (p.Id == "fountain")
+		{
+			if (!g.Drink()) { PlaySfx("tick", 0.4f); return; }
+			AddFloater(VillageGain(p.Id), Rgba(140, 210, 240), true);
+			PlaySfx("splash", 0.5f, 0.05f);
+			DoAct("stoop");
+			return;
+		}
+		if (p.Id == "forge")
+		{
+			const ForgeDesign* f = g.ForgeNow();
+			const int batch = g.Village.Piece.empty() ? g.ForgeBatch() : g.Village.Batch;
+			const CarveResult r = g.Forge();
+			if (r != CarveResult::None && r != CarveResult::Started) { m_ForgeAge = 0.0f; DoAct("work"); m_Fx.Strike(AnvilAt(), glm::vec3(0, 1, 0), "stone", r == CarveResult::Joint ? 0 : 1); PlaySfx("hit_stone", r == CarveResult::Joint ? 0.5f : 0.8f); }
+			if (r == CarveResult::None && g.Village.Piece.empty()) PlaySfx("tick", 0.4f);
+			if (r == CarveResult::Started)
+			{
+				for (const auto& [res, n] : f->Cost) AddFloater("-" + Big(n * batch) + " " + ResourceName(res, n * batch), Rgba(230, 180, 120), false);
+				PlaySfx("lamp", 0.8f);
+			}
+			if (r == CarveResult::Good) AddFloater(m_Lang.Text("A clean blow: x{0}", d.Good), Rgba(255, 206, 60), false);
+			if (r == CarveResult::Done)
+			{
+				AddFloater("+" + std::to_string(batch) + " " + ResourceName(f->Id, batch), Rgba(160, 230, 170), true);
+				PlaySfx("built", 0.5f);
+				SaveNow();
+			}
+			return;
+		}
+		if (p.Id != "market" && p.Id != "neighbour") return;
+		const std::string res = (p.Id == "market" ? g.Village.Market : g.Village.Errand).Resource;
+		const AskResult r = p.Id == "market" ? g.SellMarket() : g.GiveErrand();
+		if (r.Count <= 0) { PlaySfx("tick", 0.4f); return; }
+		AddFloater("-" + std::to_string(r.Count) + " " + ResourceName(res, r.Count) + "  +" + Big(static_cast<double>(r.Coins)) + " " + ResourceName("coin", 2), Rgba(160, 210, 120), r.Done);
+		m_Fx.Coins(t.Point, static_cast<int>(std::min<long long>(r.Coins, 1000000)));
+		PlaySfx("coins", 0.6f);
+		m_CoinPulse = 1.0f;
+		if (!r.Line.empty()) { m_StoryLine = m_Lang.Text(r.Line); m_StoryAge = -0.6f; }
+		if (r.Done) SaveNow();
+	}
+
+	glm::vec3 AnvilAt() const
+	{
+		const glm::vec2 at = PlanToWorld(m_Look.Anvil);
+		return { at.x, GroundAt(at) + 0.82f, at.y };
+	}
+
+	// What a part gives, for good.
+	std::string VillageGain(const std::string& part) const
+	{
+		const VillageDef& d = m_Content.Village;
+		if (part == "fountain") return m_Lang.Text("+{0} % walking and load for {1} s", PctFine(d.DrinkPower), m_Lang.Num(d.DrinkSeconds, 0));
+		if (part == "forge") return m_Lang.Text("Ore becomes pieces worth much more");
+		if (part == "market") return m_Lang.Text("One product a day at +{0} %", Pct(static_cast<float>(d.Market.Bonus)));
+		if (part == "neighbour") return m_Lang.Text("One errand a day at +{0} %", Pct(static_cast<float>(d.Errand.Bonus)));
+		return m_Lang.Text("The square lights up every night");
+	}
+
+	void VillageLabel(const Target& t, std::string& name, std::string& action, float& health) const
+	{
+		const Game& g = m_Game;
+		const VillageDef& d = m_Content.Village;
+		const VillagePart& p = VillageAt(t);
+		name = UpperFirst(VillageName(p.Id));
+		if (!g.VillageBack(p.Id))
+		{
+			const std::string gives = m_Lang.Text("Reward: {0}", VillageGain(p.Id)) + "\n" + m_Lang.Text("+1 light");
+			if (g.Rounds.Done + 1 < p.Round) action = m_Lang.Text("Locked: round {0}", p.Round);
+			else if (!g.VillageOpen(p.Id)) action = m_Lang.Text("Locked: repair the rest of the village");
+			else action = g.CanAfford(p.Cost) ? m_Lang.Text("[E] repair: {0}", CostText(p.Cost)) : m_Lang.Text("Cost: {0}", CostText(p.Cost));
+			action += "\n" + gives;
+			return;
+		}
+		if (p.Id == "fountain") { action = g.CanDrink() ? m_Lang.Text("[E] drink: {0}", VillageGain(p.Id)) : m_Lang.Text("You are not thirsty"); return; }
+		if (p.Id == "forge")
+		{
+			const ForgeDesign* f = g.ForgeNow();
+			const VillageState& v = g.Village;
+			if (!v.Piece.empty())
+			{
+				name += " \xC2\xB7 " + std::to_string(v.Batch) + " " + ResourceName(f->Id, v.Batch);
+				health = v.Heat > 0.0f ? 1.0f - v.Heat / std::max(d.Heat, 0.1f) : static_cast<float>(v.Blows) / static_cast<float>(f->Blows);
+				action = v.Heat > 0.0f ? m_Lang.Text("Heating: {0} s", static_cast<int>(std::ceil(v.Heat))) : m_Lang.Text("[E] strike, with the mark in the gold: x{0}", d.Good);
+				return;
+			}
+			const int n = g.ForgeBatch();
+			std::map<std::string, int> cost;
+			for (const auto& [res, k] : f->Cost) cost[res] = k * std::max(n, 1);
+			cost[d.Fuel] += 1;
+			action = (n > 0 ? m_Lang.Text("[E] forge: {0}", std::to_string(n) + " " + ResourceName(f->Id, n)) : UpperFirst(ResourceName(f->Id, 1))) + "\n" + CostText(cost) + "\n"
+				+ m_Lang.Text("{0} coins at the box", Big(g.UnitPrice(f->Id, g.Stats()))) + "\n" + m_Lang.Text("[R] another design");
+			return;
+		}
+		if (p.Id == "feast") return;
+		const bool market = p.Id == "market";
+		const AskDef& ask = market ? d.Market : d.Errand;
+		const AskState& a = market ? g.Village.Market : g.Village.Errand;
+		if (a.Count == 0) { action = InHours(g.Hour(), ask.Hours) ? m_Lang.Text("Nothing for now") : m_Lang.Text("Opens in the morning"); return; }
+		name += "  -  " + std::to_string(a.Given) + "/" + std::to_string(a.Count) + " " + ResourceName(a.Resource, a.Count);
+		health = static_cast<float>(a.Given) / static_cast<float>(a.Count);
+		if (a.Done()) { action = m_Lang.Text("Done for today"); return; }
+		const int take = g.AskTakes(a);
+		action = take > 0 ? m_Lang.Text("[E] hand over {0}: +{1} coins", std::to_string(take) + " " + ResourceName(a.Resource, take), Big(std::round(g.AskPrice(a, ask) * take))) : m_Lang.Text("Bring {0}", ResourceName(a.Resource));
+		action += "\n" + m_Lang.Text("Pays +{0} %", Pct(static_cast<float>(ask.Bonus)));
+	}
+
+	void DrawForge()
+	{
+		if (!m_HasLook || m_Game.Village.Piece.empty() || !m_Game.VillageBack("forge")) return;
+		// what is in the fire, then on the anvil, red
+		const glm::vec2 hearth = PlanToWorld(m_Look.Hearth);
+		const bool hot = m_Game.Village.Heat <= 0.0f;
+		const glm::vec3 at = hot ? AnvilAt() + glm::vec3(0.0f, m_ForgeAge < 0.15f ? 0.01f : 0.0f, 0.0f) : glm::vec3(hearth.x, GroundAt(hearth) + 0.92f, hearth.y);
+		const size_t first = m_Scene.Objects.size();
+		m_VisualCache->AddModel("real_village_billet", 1.0f, 0, glm::rotate(glm::translate(glm::mat4(1.0f), at), 0.5f, glm::vec3(0, 1, 0)), m_Scene, 50.0f);
+		const float glow = hot ? 0.8f + 0.2f * Flame() : 1.0f - m_Game.Village.Heat / std::max(m_Content.Village.Heat, 0.1f);
+		for (size_t i = first; i < m_Scene.Objects.size(); ++i) m_Scene.Objects[i].Mat.Emissive *= glow;
+	}
+
 	// ---- the hand lantern (hands.json tools, role light): lit it hangs from the left hand; put out, it hangs from the belt and is not seen
 	bool LanternHeld() const { return m_Game.HandLight() && !Waiting() && !m_FixedCamera && !m_Title && m_ArrivalClock < 0.0f && !m_Ride.On(); }
 	glm::vec3 LanternAt() const
@@ -4723,6 +4980,13 @@ private:
 			const RidesDef::Post& foot = m_Content.Rides.Posts.front();
 			consider(Target::Kind::Zip, 0, glm::vec3(foot.At.x, GroundAt(foot.At) + 1.4f, foot.At.y), 1.2f);
 		}
+		if (m_HasLook && m_Content.Village.There && m_Game.GateOpen(m_Content.Village.After) && m_Game.Rounds.Done > 0)   // (in the first round the ruins are only ruins)
+			for (size_t i = 0; i < m_Content.Village.Parts.size(); ++i)
+			{
+				const VillagePart& p = m_Content.Village.Parts[i];
+				if (p.Id == "feast" && m_Game.VillageBack(p.Id)) continue;
+				consider(Target::Kind::Village, static_cast<int>(i), glm::vec3(p.At.x, GroundAt(p.At) + p.Height, p.At.y), p.Size);
+			}
 		if (m_Game.ClayOpen()) consider(Target::Kind::Kiln, 0, glm::vec3(m_Content.Clay.KilnAt.x, GroundAt(m_Content.Clay.KilnAt) + 1.0f, m_Content.Clay.KilnAt.y), 1.15f);
 		if (glm::vec3 mouth; m_Game.MineOpen() && MineMouth(mouth)) consider(Target::Kind::MineGate, 0, mouth, 1.7f);
 		for (size_t i = 0; i < m_Game.Nodes.size(); ++i)
@@ -5158,6 +5422,7 @@ private:
 		if (t.What == Target::Kind::Boat) { if (BoatWaits()) OpenLights(true); return; }
 		if (t.What == Target::Kind::Elder || t.What == Target::Kind::ElderPart) { UseElder(t); return; }
 		if (t.What == Target::Kind::Kiln) { UseKiln(); return; }
+		if (t.What == Target::Kind::Village) { UseVillage(t); return; }
 		if (t.What == Target::Kind::Zip) { UseZip(); return; }
 		if (t.What == Target::Kind::Joinery) { UseJoinery(); return; }
 		if (t.What == Target::Kind::Lantern)
@@ -6306,6 +6571,7 @@ private:
 		}
 		if (t.What == Target::Kind::Elder || t.What == Target::Kind::ElderPart) { ElderLabel(t, name, action); return; }
 		if (t.What == Target::Kind::Kiln) { KilnLabel(name, action); return; }
+		if (t.What == Target::Kind::Village) { VillageLabel(t, name, action, health); return; }
 		if (t.What == Target::Kind::Zip) { ZipLabel(name, action); return; }
 		if (t.What == Target::Kind::Joinery) { JoineryLabel(name, action, health); return; }
 		if (t.What == Target::Kind::Choice)
@@ -6610,10 +6876,10 @@ private:
 			const ImVec2 c(33.0f * s + r, y + r + 2.0f * s);
 			const Hands::Crop* crop = nullptr;
 			for (const Hands::Crop& cr : m_Content.Hand.Garden.Crops) if (cr.Stat == stat) crop = &cr;
-			const bool dish = b->From == "dish";
-			const ImU32 colour = dish ? Holo::Amber : crop && crop->Id == "veg_tomato" ? Rgba(181, 64, 43) : crop && crop->Id == "veg_potato" ? Rgba(169, 113, 75) : Rgba(157, 176, 78);
+			const bool dish = b->From == "dish", water = b->From == "water";
+			const ImU32 colour = water ? Rgba(70, 150, 190) : dish ? Holo::Amber : crop && crop->Id == "veg_tomato" ? Rgba(181, 64, 43) : crop && crop->Id == "veg_potato" ? Rgba(169, 113, 75) : Rgba(157, 176, 78);
 			// the full time of the food it came from: a dish's, or its crop's
-			const float full = dish ? std::max(g.Stats().DishSeconds, 1.0f) : crop ? crop->Seconds : 120.0f;
+			const float full = water ? m_Content.Village.DrinkSeconds : dish ? std::max(g.Stats().DishSeconds, 1.0f) : crop ? crop->Seconds : 120.0f;
 			const float share = std::clamp(b->Left / full, 0.0f, 1.0f);
 			const bool ending = b->Left < 10.0f;
 			dl->AddCircleFilled(c, r, colour, 20);
@@ -7498,14 +7764,15 @@ private:
 		}
 		else if (m_Game.Me().Rod.Phase == FishingPhase::Biting)
 			dl->AddCircle({ c.x, c.y }, (20.0f + 5.0f * std::sin(m_Time * 24.0f)) * s, Rgba(255, 226, 130), 32, 3.5f * s);
-		if (m_Target.What == Target::Kind::Joinery && !m_Game.Carpentry.Piece.empty())
+		const bool atBench = m_Target.What == Target::Kind::Joinery && !m_Game.Carpentry.Piece.empty();
+		if (atBench || (m_Target.What == Target::Kind::Village && VillageAt(m_Target).Id == "forge" && !m_Game.Village.Piece.empty() && m_Game.Village.Heat <= 0.0f))
 		{
-			// the swing of the bench: the mark goes to and fro, gold in the middle is the moment for E
-			const CarpentryDef& d = m_Content.Carpentry;
-			const float wide = 170.0f * s, y0 = c.y + 30.0f * s, tall = 12.0f * s, x0 = c.x - 0.5f * wide, x = x0 + wide * m_Game.CarveMark();
-			const bool on = std::fabs(m_Game.CarveMark() - 0.5f) <= d.Window, rest = m_Game.Carpentry.Wait > 0.0f;
+			// the swing of the bench, or of the hammer: the mark goes to and fro, gold in the middle is the moment for E
+			const float mark = atBench ? m_Game.CarveMark() : m_Game.ForgeMark(), window = atBench ? m_Content.Carpentry.Window : m_Content.Village.Window;
+			const float wide = 170.0f * s, y0 = c.y + 30.0f * s, tall = 12.0f * s, x0 = c.x - 0.5f * wide, x = x0 + wide * mark;
+			const bool on = std::fabs(mark - 0.5f) <= window, rest = (atBench ? m_Game.Carpentry.Wait : m_Game.Village.Wait) > 0.0f;
 			dl->AddRectFilled({ x0 - 3.0f * s, y0 - 3.0f * s }, { x0 + wide + 3.0f * s, y0 + tall + 3.0f * s }, Rgba(8, 26, 34, 190), 4.0f * s);
-			dl->AddRectFilled({ c.x - wide * d.Window, y0 }, { c.x + wide * d.Window, y0 + tall }, rest ? Rgba(150, 120, 60, 150) : on ? Rgba(255, 226, 130) : Holo::Amber, 2.0f * s);
+			dl->AddRectFilled({ c.x - wide * window, y0 }, { c.x + wide * window, y0 + tall }, rest ? Rgba(150, 120, 60, 150) : on ? Rgba(255, 226, 130) : Holo::Amber, 2.0f * s);
 			dl->AddRectFilled({ x - 2.0f * s, y0 - 4.0f * s }, { x + 2.0f * s, y0 + tall + 4.0f * s }, rest ? Rgba(150, 190, 200, 160) : Rgba(240, 252, 255), 1.0f * s);
 		}
 		if (m_WeakAt.What == Target::Kind::None || m_WeakAt.What != m_Target.What || m_WeakAt.Index != m_Target.Index) return;
@@ -8355,6 +8622,7 @@ private:
 		m_Mending = -1;
 		m_OrdersAlone = m_Game.Elders.Filled;
 		m_ClayWasOpen = m_Game.ClayOpen();
+		m_VillageTold = VillageNews();
 		m_ZipWasOpen = m_Game.ZipOpen();
 		if (!m_RideStaged) StopRide();
 		m_RideStaged = false;
@@ -9113,6 +9381,10 @@ private:
 		else if (what == "strikeVein") { if (at >= 0 && at < static_cast<int>(m_Content.Mine.Veins.size())) blow(m_MineShape.World(m_Content.Mine.Veins[static_cast<size_t>(at)].At, 1.2f), "metal", -1); }
 		else if (what == "sell" || what == "giveOrder") { m_Fx.Coins(body, 60); PlaySfx("coins", 0.6f, 0.03f, &body); }
 		else if (what == "deliver" || what == "pickUp" || what == "drop") PlaySfx("pickup", 0.4f, 0.1f, &body);
+		else if (what == "sellMarket" || what == "giveErrand") { m_Fx.Coins(body, 60); PlaySfx("coins", 0.6f, 0.03f, &body); }
+		else if (what == "forge") { PlaySfx("hit_stone", 0.6f, 0.05f, &body); }
+		else if (what == "drink") PlaySfx("splash", 0.4f, 0.05f, &body);
+		else if (what == "restoreVillage") news(m_Lang.Text("{0}: repaired", m_Lang.Name("village", word, word)));
 		else if (what == "lightLantern" || what == "lightKiln") PlaySfx("lamp", 0.7f, 0.04f, &body);
 		else if (what == "ringBell") PlaySfx("bell", 0.8f, 0.02f, &body);
 		else if (what == "buy") news(m_Lang.Name("perk", word, word));
@@ -9939,6 +10211,8 @@ private:
 		dl->AddText(big, big->FontSize, { a.x, a.y }, Holo::Amber, head.c_str());
 		std::string more = m_Lang.Text("Round {0}", g.Rounds.Done + 1);
 		if (g.Rounds.Done > 0) more += "   -   " + m_Lang.Text("What you sell pays +{0} % for the rounds done", Pct(d.Remembers * static_cast<float>(g.Rounds.Done)));
+		if (const VillagePart* v = g.NextVillagePart(); v && g.Rounds.Done > 0)
+			more += "   -   " + m_Lang.Text("Village {0}/{1}", g.Village.Back.size(), m_Content.Village.Parts.size()) + (g.Rounds.Done + 1 < v->Round ? ": " + m_Lang.Text("{0}, round {1}", VillageName(v->Id), v->Round) : ": " + VillageName(v->Id));
 		if (LitForTheBoat()) more += "   -   " + m_Lang.Text("{0} coins to the next light", Big(g.NextLight()));
 		dl->AddText({ a.x + big->CalcTextSizeA(big->FontSize, 1e9f, 0.0f, head.c_str()).x + 26.0f * s, a.y + 0.5f * (big->FontSize - line) }, Holo::Dim, more.c_str());
 		const float top = a.y + big->FontSize + 14.0f * s, foot = m_AtBoat ? 3.4f * line + 30.0f * s : 0.0f;
@@ -10496,7 +10770,9 @@ private:
 	std::string m_CatchModel;
 	bool m_VWasDown = false, m_HoldLeft = false;   // (HoldLeft: a capture that reels)
 	bool m_ClayWasOpen = false;               // the kiln of the vega: told once it can be rebuilt, and when a firing ends
-	int m_ClayBurned = 0;
+	int m_ClayBurned = 0, m_VillagersSeen = 0;
+	std::string m_VillageTold;                // the part of the village last said to be ready for repair
+	float m_ForgeAge = 9.0f;                  // seconds since the last blow at its anvil
 	float m_JoineryAge = 9.0f;                // seconds since the last stroke at the carpenter's bench
 	int m_Mending = -1, m_OrdersAlone = 0;
 	int m_StagedTell = -1;                    // a capture's: listened to

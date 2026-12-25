@@ -17,7 +17,7 @@
 // they are doing goes apart, many times a second, and may be lost.
 namespace GB::Incremental
 {
-	constexpr int kCoopProtocol = 2;
+	constexpr int kCoopProtocol = 3;
 	constexpr int kCoopPort = 27315;                 // UDP; the next ones if it is taken
 	constexpr float kPoseEvery = 1.0f / 20.0f;       // seconds
 	constexpr float kSyncEvery = 3.0f;

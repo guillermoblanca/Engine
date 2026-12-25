@@ -1,4 +1,4 @@
-"""The people of the island: the other players of a shared game. Four persons made with MakeHuman's data: its body and its shapes (mpfb2, CC0), its photo skins, its clothes and
+"""The people of the island: the other players of a shared game (four) and those who come back to the village (three). Persons made with MakeHuman's data: its body and its shapes (mpfb2, CC0), its photo skins, its clothes and
 its hair (the assets of MakeHuman, CC0 since 2020; its images could already be taken as CC0 in the 1.1.1 package they are read from, see the README), dressed for work and
 bound to the skeleton of the Mixamo clips of packs/full, so every clip of the game moves them. The clips are baked apart: clips.py."""
 import gzip
@@ -33,6 +33,16 @@ PEOPLE = {
     "person_4": dict(shape=(0.0, 0.66, 0.5, 0.56, 0.45, 0.65), skin="middleage_darkskinned_female_diffuse", eyes="brown", hair="braid01", brows="eyebrow011",
         face={"head/head-round": 0.3},
         wear=["clothes/male_casualsuit03", "clothes/shoes04"], paint={"male_casualsuit03": "shirt", "shoes04": "leather", "braid01": (0.05, 0.038, 0.032)}),
+    # the village's (look_real.json `village`): who comes back first, who keeps the stall, who comes for the feast
+    "person_5": dict(loose=0.09, shape=(0.0, 1.0, 0.2, 0.55, 0.30, 0.3), skin="old_lightskinned_female_diffuse", eyes="brown", hair="ponytail01", brows="eyebrow010",
+        face={"head/head-oval": 0.3, "nose/nose-hump-incr": 0.25},
+        wear=["clothes/female_elegantsuit01", "clothes/shoes04"], paint={"female_elegantsuit01": "blouse_grey", "shoes04": "leather", "ponytail01": (0.36, 0.35, 0.335), "eyebrow010": (0.45, 0.43, 0.41), "skin": (0.95, 0.83, 0.74)}),
+    "person_6": dict(shape=(1.0, 0.72, 0.5, 0.74, 0.46, 0.45), skin="middleage_lightskinned_male_diffuse2", eyes="brown", hair="short01", brows="eyebrow001",
+        face={"head/head-round": 0.5, "nose/nose-scale-horiz-incr": 0.3, "stomach/stomach-tone-decr": 0.4},
+        wear=["clothes/male_casualsuit01", "clothes/shoes04"], hat=True, paint={"male_casualsuit01": "smock", "shoes04": "leather", "short01": (0.16, 0.12, 0.09), "skin": (0.88, 0.74, 0.62)}),
+    "person_7": dict(loose=0.10, shape=(0.0, 0.56, 0.5, 0.5, 0.5, 0.65), skin="young_darkskinned_female_diffuse", eyes="brown", hair="long01", brows="eyebrow011",
+        face={"head/head-oval": 0.3},
+        wear=["clothes/female_elegantsuit01", "clothes/shoes04"], paint={"female_elegantsuit01": "blouse_red", "shoes04": "leather", "long01": (0.045, 0.034, 0.03)}),
 }
 
 
@@ -337,6 +347,17 @@ def paint(how, c, seed=3, seen=None):
         lower[:int(0.60 * s), int(0.05 * s):int(0.83 * s)] = True
         blue = soft((c[..., 2] > c[..., 0] + 0.02).astype(np.float32), s / 200) > 0.35
         out = np.where((lower & blue)[..., None], dyed(c, (0.30, 0.285, 0.235), 1.0, 0.42), striped(c, seed))
+    elif how in ("blouse_grey", "blouse_red"):   # a striped blouse and a plain skirt
+        red = soft((c[..., 0] > c[..., 1] + 0.10).astype(np.float32), c.shape[0] / 90) > 0.12
+        blouse, line, skirt = {"blouse_grey": ((0.66, 0.62, 0.56), (0.40, 0.38, 0.42), (0.155, 0.15, 0.165)), "blouse_red": ((0.72, 0.66, 0.55), (0.46, 0.14, 0.09), (0.26, 0.10, 0.075))}[how]
+        k = np.clip((c[..., 0] - 0.16) * 3.2, 0, 1)[..., None]
+        top = np.array(blouse, np.float32) * (1 - k) + np.array(line, np.float32) * k
+        out = np.where(red[..., None], top, np.array(skirt, np.float32)) * weave(c.shape[:2], seed)[..., None]
+    elif how == "smock":   # a shirt of faded green over grey trousers
+        s = c.shape[0]
+        trousers = np.zeros(c.shape[:2], bool)
+        trousers[:, int(0.355 * s):int(0.71 * s)] = True
+        out = np.where(trousers[..., None], dyed(c, (0.21, 0.195, 0.17), 1.0, 0.30), dyed(c, (0.36, 0.40, 0.29), 0.9, 0.28)) * weave(c.shape[:2], seed)[..., None]
     elif how == "leather":
         g = grey(c)
         out = np.array([0.36, 0.215, 0.125], np.float32) * (0.35 + 2.6 * g)[..., None]
@@ -438,12 +459,13 @@ def save(path, base, heads, parts, materials):
     return sum(len(t[4]) for t in parts.values())
 
 
-def build(models, tex, cache, tex_uri):
+def build(models, tex, cache, tex_uri, only=None):
     data, assets = sources(cache)
     base, out = Base(data), {}
     (tex / "people").mkdir(exist_ok=True)
     uri = tex_uri + "/people"
     for name, who in PEOPLE.items():
+        if only and name not in only: continue
         v = base.shaped(who)
         floor = v[:13380, 1].min()
         parts, mats, hidden = {}, {}, set()
@@ -453,7 +475,7 @@ def build(models, tex, cache, tex_uri):
             kind = path.split("/")[0]
             if kind == "clothes" and stem.startswith("shoes"): floor = min(floor, p[:, 1].min())
             if kind == "hair" and who.get("hat"): p = under_hat(p, band(base, v))
-            if kind == "clothes": p = p + 0.02 * normals(p, f)   # (2 mm looser: no skin comes through in a stride)
+            if kind == "clothes": p = p + who.get("loose", 0.02) * normals(p, f)   # (2 mm looser: no skin comes through in a stride)
             parts[stem] = corners(p, normals(p, f), w, uv, f, ft)
             image = {"clothes": f"{stem}_diffuse.png", "hair": f"{stem}_diffuse.png", "eyebrows": f"{stem}.png", "eyelashes": f"{stem}.png"}.get(kind)
             src = folder / image if image else assets / "eyes/materials" / f"{who['eyes']}_eye.png"
@@ -500,7 +522,8 @@ if __name__ == "__main__":
     import argparse
     a = argparse.ArgumentParser()
     a.add_argument("--out", type=Path, default=Path(__file__).resolve().parents[3] / "assets" / "realistic")
+    a.add_argument("--only", help="person_5,person_6...: just these")
     a = a.parse_args()
     (a.out / "models").mkdir(parents=True, exist_ok=True)
     (a.out / "tex").mkdir(parents=True, exist_ok=True)
-    print("people (triangles, height in m):", build(a.out / "models", a.out / "tex", a.out / ".cache", "../tex"))
+    print("people (triangles, height in m):", build(a.out / "models", a.out / "tex", a.out / ".cache", "../tex", a.only and a.only.split(",")))

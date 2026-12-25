@@ -1,0 +1,34 @@
+{
+  "_doc": "The village comes back (Village.h; the prestige's 3C, the director 2026-12-25): each round the lighthouse was lit in, somebody saw it and one more part of the ruined village can be repaired. Its own branch: nothing waits for it. What is repaired stays from one round to the next and gives one light. There when the look asks for it (look_real.json `village`); what is seen of each part is the look's too (decor, lights and effects whose needs or until is `village:<part>`)",
+  "after": "hito1",
+  "_parts": "round: the first round (the first of all is 1) in which it can be repaired; all: only with the others back. x, y: the plan's metres, height: what is looked at to use it, over the ground, size: metres round it. cost: the arms first, then the stock. opened: the line of the story as it comes back",
+  "parts": [
+    { "id": "fountain", "round": 2, "x": -0.7, "y": 167.1, "height": 0.8, "size": 1.9, "cost": { "coin": 150000, "stone": 150 }, "opened": "The water knew the way. It only wanted the stones out of it." },
+    { "id": "forge", "round": 3, "x": -4.0, "y": 172.0, "height": 0.9, "size": 1.3, "cost": { "coin": 300000, "stone": 200, "tile": 60, "plank": 60 }, "opened": "The bellows still had air in them." },
+    { "id": "market", "round": 4, "x": -9.4, "y": 169.6, "height": 1.0, "size": 1.3, "cost": { "coin": 400000, "planed": 60, "esparto": 12 }, "opened": "Seven hooks under the awning, and a name scratched beside each one." },
+    { "id": "neighbour", "round": 5, "x": -16.2, "y": 170.2, "height": 1.2, "size": 0.9, "cost": { "coin": 700000, "stone": 200, "tile": 120, "planed": 40 }, "opened": "Somebody came in the night, with a lamp and an old key." },
+    { "id": "feast", "round": 6, "all": true, "x": -5.4, "y": 165.0, "height": 0.7, "size": 1.0, "cost": { "coin": 1000000, "chair": 4, "table": 2, "copperware": 6 }, "opened": "There was a lantern for each house. They had kept them dry." }
+  ],
+  "_fountain": "a drink of it: these stats x(1 + power) for so many seconds, as a food (hands.json garden): it renews, never adds",
+  "fountain": { "stats": ["walk", "load"], "power": 0.2, "seconds": 240 },
+  "_forge": "E puts up to `most` pieces in the fire with one of `fuel`; `heat` seconds later they are struck at the anvil: the mark goes to and fro in `period` seconds, a blow within `window` of the middle counts for `good`, and `rest` between two. blows: what a batch takes; cost: the ore of each piece. R changes the design",
+  "forge": { "fuel": "log", "most": 3, "heat": 8, "period": 1.4, "window": 0.14, "good": 2, "rest": 0.4,
+    "designs": [
+      { "id": "copperware", "blows": 6, "cost": { "native_copper": 3 } },
+      { "id": "ironware", "blows": 8, "cost": { "iron_ore": 3 } }
+    ] },
+  "_market": "the stall asks for one thing each day, from one hour to the other, `loads` of the player's own loads of it at most; each pays the box's price and `bonus` times that more. rest: seconds of play between two at least",
+  "market": { "hours": [7, 20], "loads": 3, "rest": 900, "bonus": 0.75, "goods": ["tile", "planed", "chair", "copperware", "veg_tomato", "plank", "ironware", "veg_bean", "table", "esparto"] },
+  "_neighbour": "the one who came back: a short errand each day, as the market's, and with each one filled a line of what happened here",
+  "neighbour": { "hours": [7.5, 20.5], "loads": 1, "rest": 900, "bonus": 1.5, "goods": ["veg_potato", "planed", "tile", "veg_tomato", "chair", "copperware", "veg_bean"],
+    "lines": [
+      "I was nine when we left. My father locked the door as if we were coming back.",
+      "The marks on the wall are theirs. One for each day without us.",
+      "We told them to wait. Nobody told them until when.",
+      "I looked this way every night, from the other coast. One night there was light.",
+      "Yesterday one of them stood up to let me by. It still knew my name.",
+      "I will not lock it again."
+    ] },
+  "_feast": "with the whole village back: from one hour to the other the square is lit and full of people; line: said once, to whoever walks in then",
+  "feast": { "hours": [19.5, 5], "line": "Tonight nobody counted the day." }
+}

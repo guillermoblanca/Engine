@@ -2114,6 +2114,7 @@ namespace GB::Incremental
 		TickElders(dt);
 		TickClay(dt);
 		TickCarpentry(dt);
+		TickVillage(dt);
 		AdvanceSteps();
 		LyingIntegral += static_cast<double>(LyingLogs()) * static_cast<double>(dt);
 		const Hands& h = Data->Hand;

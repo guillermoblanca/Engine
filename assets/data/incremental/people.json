@@ -1,6 +1,6 @@
 {
-  "_": "Who is seen of the others in a shared game (People.h). people: the model of each place (the first is the host's), of the pack (tools/realistic/people.py). clips: how each clip of people_clips.gltf is played: speed, the metres a second it walks (by the hips' travel in the clip it was made from; a clip that goes nowhere has none), loop, and hit, the second of its blow or of what it does. walk and run: the clips ahead, back, to the left and to the right. acts: what somebody does -> its clip.",
-  "people": [ "person_1", "person_2", "person_3", "person_4" ],
+  "_": "Who is seen of the others in a shared game (People.h). people: the model of each place (the first is the host's), and after the four players' those of the village (look_real.json `village`), of the pack (tools/realistic/people.py). clips: how each clip of people_clips.gltf is played: speed, the metres a second it walks (by the hips' travel in the clip it was made from; a clip that goes nowhere has none), loop, and hit, the second of its blow or of what it does. walk and run: the clips ahead, back, to the left and to the right. acts: what somebody does -> its clip.",
+  "people": [ "person_1", "person_2", "person_3", "person_4", "person_5", "person_6", "person_7" ],
   "models": "realistic/models",
   "clips": {
     "walk": { "speed": 1.65 }, "back": { "speed": 1.2 }, "left": { "speed": 1.71 }, "right": { "speed": 1.71 },

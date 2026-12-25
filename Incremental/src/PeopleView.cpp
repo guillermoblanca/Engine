@@ -14,11 +14,11 @@ namespace GB::Incremental
 		return m_People.Ready();
 	}
 
-	void PeopleView::Update(size_t place, const PersonState& state, float dt)
+	void PeopleView::Update(size_t place, const PersonState& state, float dt, size_t body)
 	{
 		if (!m_People.Ready()) return;
 		if (place >= m_Persons.size()) m_Persons.resize(place + 1);
-		if (!m_Persons[place]) m_Persons[place] = std::make_unique<Person>(m_People, place);
+		if (!m_Persons[place]) m_Persons[place] = std::make_unique<Person>(m_People, body);
 		m_Persons[place]->Update(state, dt);
 	}
 

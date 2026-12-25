@@ -91,7 +91,7 @@ int GBTest_incremental_coop(int, char**)
 	const std::string error = content.Load(dir);
 	Check(error.empty(), error);
 	if (failures) return 1;
-	content.Elders.There = content.Clay.There = content.Rides.There = true;
+	content.Elders.There = content.Clay.There = content.Rides.There = content.Village.There = true;
 	if (content.Rides.Posts.empty()) content.Rides.Posts.resize(2);
 	if (content.Hours.Lanterns.empty()) content.Hours.Lanterns = { { 1.0f, 2.0f }, { 5.0f, 2.0f } };
 	Game blank;
@@ -186,6 +186,12 @@ int GBTest_incremental_coop(int, char**)
 			{ "buildClayWork", [](Game& g) { g.Clay.Built = true; }, [](Game& g) { g.BuildClayWork(); } },
 			{ "cycleDesign", none, [](Game& g) { g.CycleDesign(); } },
 			{ "carve", none, [](Game& g) { g.Carve(); } },
+			{ "restoreVillage", [](Game& g) { g.Rounds.Done = 5; }, [](Game& g) { g.RestoreVillage("fountain"); } },
+			{ "drink", [](Game& g) { g.Village.Back.insert("fountain"); }, [](Game& g) { g.Drink(); } },
+			{ "cycleForge", [](Game& g) { g.Village.Back.insert("forge"); }, [](Game& g) { g.CycleForge(); } },
+			{ "forge", [](Game& g) { g.Village.Back.insert("forge"); g.Stock["native_copper"] = 9; }, [](Game& g) { g.Forge(); } },
+			{ "sellMarket", [](Game& g) { g.Village.Back.insert("market"); g.Village.Market.Resource = "stone"; g.Village.Market.Count = 20; }, [](Game& g) { g.SellMarket(); } },
+			{ "giveErrand", [](Game& g) { g.Village.Back.insert("neighbour"); g.Village.Errand.Resource = "stone"; g.Village.Errand.Count = 20; }, [](Game& g) { g.GiveErrand(); } },
 			{ "gatherLights", [](Game& g) { g.CoinsEarned = 2000000000; for (const Perk& p : g.Data->Hand.Perks) g.PerkLevel[p.Id] = 1; }, [](Game& g) { g.GatherLights(); } },
 			{ "buyLamp", [](Game& g) { g.Rounds.Lights = 99; }, [&](Game& g) { for (const auto& l : content.Rounds.Lamps) if (g.CanBuyLamp(l.Id)) { g.BuyLamp(l.Id); return; } } },
 			{ "tell", none, [](Game& g) { g.Tell("a_beat"); } },

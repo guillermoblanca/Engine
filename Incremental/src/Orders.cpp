@@ -135,6 +135,12 @@ namespace GB::Incremental
 				{ "buildClayWork", Plain([](Game& g) { g.BuildClayWork(); }) },
 				{ "cycleDesign", Plain([](Game& g) { g.CycleDesign(); }) },
 				{ "carve", [](Game& g, const Order& o) { g.Carve(o.Float(0, 0.0f, 1.0f, 0.0f)); } },
+				{ "restoreVillage", Word([](Game& g, const std::string& w, const Order&) { g.RestoreVillage(w); }) },
+				{ "drink", Plain([](Game& g) { g.Drink(); }) },
+				{ "cycleForge", Plain([](Game& g) { g.CycleForge(); }) },
+				{ "forge", [](Game& g, const Order& o) { g.Forge(o.Float(0, 0.0f, 1.0f, 0.0f)); } },
+				{ "sellMarket", Plain([](Game& g) { g.SellMarket(); }) },
+				{ "giveErrand", Plain([](Game& g) { g.GiveErrand(); }) },
 				{ "gatherLights", Plain([](Game& g) { g.GatherLights(); }) },
 				{ "buyLamp", Word([](Game& g, const std::string& w, const Order&) { if (g.CanBuyLamp(w)) g.BuyLamp(w); }) },
 				// the story, and the lines said once

@@ -7,6 +7,7 @@
 #include "Rides.h"
 #include "Rounds.h"
 #include "Clay.h"
+#include "Village.h"
 #include "Elders.h"
 #include "MineData.h"
 #include <array>
@@ -530,6 +531,7 @@ namespace GB::Incremental
 		FishingDef Fishing;                           // fishing.json
 		RidesDef Rides;                               // rides.json
 		RoundsDef Rounds;                             // rounds.json
+		VillageDef Village;                           // village.json; whether it is there is the look's
 		ClayDef Clay;                                 // clay.json; whether it is there is the look's
 		EldersDef Elders;                             // elders.json; whether they are there is the look's
 		HoursDef Hours;                               // hours.json; where its lanterns and its slate stand comes from the look

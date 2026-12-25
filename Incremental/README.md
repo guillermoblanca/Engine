@@ -252,7 +252,7 @@ El prestigio del juego. Solo al final, con nada por comprar (`Game::CanLeave`), 
    nuevo; otra vez `E`, y se sale: los autómatas se sientan en el muelle (`arrival.leave` de `story.json`, `Arrival::Leaving`).
 3. Se llega otra vez (`arrival.again`) a la isla en ruinas, con una marca más en la pared del pueblo (`mark`).
 
-Se quedan la historia, los peces, los muebles, los autómatas viejos reparados, el mapa andado y las luces; lo demás empieza de nuevo (`Game::NewRound`).
+Se quedan la historia, los peces, los muebles, los autómatas viejos reparados, el pueblo reparado, el mapa andado y las luces; lo demás empieza de nuevo (`Game::NewRound`).
 Cada vuelta dada sube un 25 % lo que paga la venta (`remembers`). La partida terminada queda apartada (`.before`), como con una partida nueva.
 
 El **árbol de luces** (12 lámparas en cuatro ramas, 24 luces) se abre en la puerta del faro, en la barca o en `Tab` → «Luces». Cada lámpara se compra una
@@ -262,6 +262,28 @@ tirolina en pie en cuanto toca; habilidades, bancales y mina con luz. `Game::Lig
 Se guarda en el bloque `rounds`; una partida de antes carga igual, y si ya tenía el faro encendido puede irse. Test `incremental_rounds`; ritmo de varias
 vueltas seguidas: `GBRenderTests incremental_skills rounds [vueltas] [semilla]` (medido el 2026-12-25 con tres semillas, en minutos: 204, 137, 110, 93,
 83, 73; la primera es la de siempre). Capturas: `--state=lights`, `--state=boat`, `--state=leave --intro=<s>` (pasados 28 s, la nueva llegada), `--state=again` (la sexta vuelta: cinco marcas).
+
+### El pueblo vuelve (`village.json`; reglas en `Incremental/src/Village.cpp`)
+
+Rama opcional del prestigio: en cada vuelta se puede reparar una parte más del pueblo en ruinas. Nada la espera. Lo reparado se queda entre vueltas y cada
+parte da una luz. Solo está con el aspecto que la pide (`village` de `look_real.json`) y tras abrir el camino del pueblo (`after`).
+
+| Vuelta | Parte | Qué da |
+|---|---|---|
+| 2 | `fountain`, la fuente | Beber: +20 % de velocidad y carga durante 240 s |
+| 3 | `forge`, la fragua | `E` mete hasta tres piezas en el fuego con un tronco; a los 8 s se golpean con la barra (zona dorada: x2). `R` cambia entre cobre y hierro |
+| 4 | `market`, el mercado | Cada día pide una cosa y la paga un 75 % más |
+| 5 | `neighbour`, la casa de Catalina | Un encargo corto al día, un 150 % más; con cada uno cuenta un trozo de lo que pasó (seis en total) |
+| 6 | `feast`, la plaza | Con lo demás reparado: farolillos, mesa y vecinos de 19:30 a 5:00, y el cierre de la historia la primera vez que se entra |
+
+- **Lo que se ve** sale de `look_real.json`: `needs` y `until` de `decor`, `lights` y `effects` aceptan `village:<parte>`, `village:fire` (el fuego de la
+  fragua) y `village:night` (la fiesta encendida). `village.people` dice quién está, a qué horas y qué hace; son modelos de `people.json` detrás de los cuatro
+  de los jugadores. La niebla del pueblo se levanta con cada parte (`VillageGloom`).
+- El mercado y los encargos solo piden lo que la isla sabe hacer (`Game::CanMake`) y nunca lo mismo a la vez. Dormir muchas veces no trae más (`rest`).
+- Se guarda en el bloque `village`; una partida anterior carga con el pueblo en ruinas. En multijugador, cada acción lleva su orden.
+- Modelos: `tools/realistic/regreso.py` (cada uno con las medidas de su ruina) y `people.py --only person_5,person_6,person_7`. Test `incremental_village`
+  (`ground` enseña los caminos del pueblo; `ground x y` da la altura). Capturas: `--state=village0` (todo por reparar) a `village5` (todo en pie), con `f` (fuego
+  encendido), `h` (hierros en el yunque) o `r` (la siguiente parte, recién reparada) detrás: `village4r`.
 
 ### Varios en la misma isla (`Incremental/src/Players.*`)
 
@@ -653,6 +675,7 @@ Todo el contenido está en `assets/data/incremental/`. Para añadir una máquina
 | `ages.json` | Las seis edades: recurso protagonista, meta, coste de la meta y el hito de la edad |
 | `economy.json` | Curva de costes (×1,12), los cinco hitos y sus precios (90 tablones, 300 tejas, 750 monedas, 4.000 monedas + 50 lingotes, 20.000 monedas + 30 bloques), mejoras de velocidad, progreso offline (8 h al 60 %), cuánto se lleva encima, metas cercanas y ritmos objetivo |
 | `rounds.json` | Las vueltas: cuántas monedas valen una luz, a qué horas espera la barca y el árbol de luces |
+| `village.json` | El pueblo que vuelve: la vuelta y el coste de cada parte, la fuente, la fragua, lo que piden el mercado y Catalina, y la fiesta |
 | `machines.json` | Las 14 automatizaciones: edad, capa, trabajo manual que quitan y coste |
 | `stations.json` | Las estaciones manuales y sus pasos (como mucho 3; el acuñado, 4) |
 | `hands.json` | El modelo de golpes (`sistema-golpes.md`): ritmo, crítico, alcance, velocidad cargando, daño de cada herramienta y dónde se hace, salud y rendimiento de cada nodo, plantar (tiempos de brote y de pino joven), cortar (tablones por tronco y por golpe en cada banco) las herramientas (mano, hacha, sierra de mano, sierra mecánica: daño, papel, dónde se hacen), serrar en el sitio y los árboles de perks (Leñador y uno por herramienta) con sus ramas, niveles, coste y crecimiento |
@@ -718,6 +741,7 @@ Los modelos y la colocación se generan: `python -I Incremental/tools/phase1_mod
 | `tests/incremental_data_test.cpp` | Comprueba el contenido, las fórmulas, la isla v2 (perfil, pendientes, vistas, primer viaje) y los presupuestos de los visuales. Etiqueta `rapido` |
 | `tests/incremental_loop_test.cpp` | Las reglas deterministas sobre partidas nuevas: golpes por material y herramienta, el árbol, la suerte, el rebrote, toboganes, recetas, la casa y sus fases, los oficios de autómatas (precios, topes, puertas, batería y cola del cargador, el porteador primero con tus troncos, el leñador solo, los canteros en la casa), sus caminos (ningún tramo más empinado que el camino más empinado: no cruzan cantiles), la rueda de la sierra de agua y dormir. Ya no juega la partida con un bot frente al modelo (el director, 22-12). Etiqueta `rapido` |
 | `Incremental/src/Rides.*` | Las bajadas: el canal montado en un tronco y la tirolina. CPU; test `incremental_rides` |
+| `Incremental/src/Village.*` | El pueblo que vuelve: qué se repara en cada vuelta, la fuente, la fragua, el mercado, los encargos y la fiesta. CPU; test `incremental_village` |
 | `Incremental/src/Carpentry.*` | El banco de carpintero: diseños, golpes y muebles. CPU; test `incremental_carpentry` (también el jardinero de `Garden.cpp`) |
 | `Incremental/src/Fishing.*` | La caña (aguas, peces por hora, picada y pelea) y el farol de mano. CPU; test `incremental_fishing` (también la hoz de `Game.cpp` y `Garden.cpp`) |
 | `Incremental/src/Clay.*` | La arcilla: el horno, su carga y su fuego, lo que se hace con tejas y el alfarero. CPU; test `incremental_clay` |

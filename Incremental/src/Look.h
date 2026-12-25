@@ -41,7 +41,7 @@ namespace GB::Incremental
 
 	struct DecorPiece   // one copy, by hand or from a rule
 	{
-		std::string Model, Needs;            // Needs: a goal that must be built for it to be there ("" = always)
+		std::string Model, Needs, Until;     // Needs: a goal that must be built for it to be there ("" = always); Until: one with which it goes
 		bool Hand = false;                   // placed by the look's list, not by a rule
 		glm::vec3 Up{ 0.0f, 1.0f, 0.0f };    // the way its top points
 		bool Stack = false;                  // a wall: courses of it go down under the piece until they reach the ground
@@ -57,6 +57,16 @@ namespace GB::Incremental
 		Motion Move;                         // moves by itself ("motion", as an element's part: a buoy bobs, a lantern swings), by hand only
 	};
 
+	struct LookPerson   // somebody of the village (village.json), while what they need is there and it is their hour
+	{
+		size_t Body = 0;                     // which of people.json
+		glm::vec2 At{ 0.0f };                // world x, z
+		float Yaw = 0.0f, Lift = 0.0f;       // degrees; metres over the ground (the seat of who sits)
+		std::string Act, Needs;
+		float Every = 0.0f, Lasts = 1e9f;    // seconds: does it again so often, for so long (0: all the time)
+		glm::vec2 Hours{ 0.0f };
+	};
+
 	struct LookLight   // a lantern, lit from dusk to dawn (DayLook::Lit)
 	{
 		glm::vec2 At{ 0.0f };                // world x, z
@@ -65,7 +75,7 @@ namespace GB::Incremental
 		bool Shadow = false;                 // what stands round it throws a shadow (GB::LampShadows)
 		float Intensity = 4.0f, Radius = 4.0f;
 		glm::vec3 Color{ 1.0f, 0.55f, 0.2f };
-		std::string Needs;                   // a goal that must be built for it to be there
+		std::string Needs, Until;            // a goal that must be built for it to be there, and one that takes it away
 		bool Always = false;                 // it burns by day too
 		float Early = 0.0f;                  // hours it is lit before the others
 		glm::vec2 Hours{ 0.0f };             // it burns only from one hour to another (past midnight too), whatever the others do
@@ -139,6 +149,9 @@ namespace GB::Incremental
 		std::set<std::string> Lanterns;      // the models of the decor whose glass shines only while they burn (as the light within a metre of them does)
 		std::string HandLantern, OrderBoard;
 		bool Elders = false;                  // the old automatons that can be mended (elders.json) are there
+		std::vector<LookPerson> Villagers;
+		glm::vec2 Hearth{ 0.0f }, Anvil{ 0.0f };   // the forge's, plan x, y
+		bool Village = false;                 // the village can be repaired (village.json)
 		bool Clay = false;                    // the old kiln of the vega (clay.json) is there
 		LookLamp Lamp;
 		// Zones and the pass at Pass that open with another hito in this look (the village's, whose own is not in this version yet: nothing is

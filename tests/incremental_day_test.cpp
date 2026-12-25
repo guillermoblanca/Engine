@@ -105,7 +105,7 @@ int GBTest_incremental_day(int, char**)
 	Check(day.Lit(18.0f, 1.0f, 2.6f), "one that is early burns before the others");
 	Check(Near(HoursShare(1.0f, { 20.0f, 5.0f }), 1.0f, 1e-4f) && HoursShare(12.0f, { 20.0f, 5.0f }) == 0.0f && HoursShare(12.0f, glm::vec2(0.0f)) == 1.0f, "hours go past midnight; none are all");
 	size_t own = 0, porch = 0;
-	for (const LookLight& l : look.Lights) { own += l.Hours != glm::vec2(0.0f); porch += !l.Needs.empty(); Check(l.Needs.empty() || content.Econ.FindGoal(l.Needs) != nullptr, "a light waits for a goal there is: " + l.Needs); }
+	for (const LookLight& l : look.Lights) { own += l.Hours != glm::vec2(0.0f); porch += !l.Needs.empty(); if (l.Needs.rfind("village:", 0) != 0) Check(l.Needs.empty() || content.Econ.FindGoal(l.Needs) != nullptr, "a light waits for a goal there is: " + l.Needs); }
 	Check(own > 0 && porch >= 3, "the empty house's light has hours of its own, and the house's wait for the house");
 	for (const DecorPiece& p : look.Pieces)
 	{

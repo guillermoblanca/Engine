@@ -113,13 +113,13 @@ int GBTest_incremental_people(int argc, char** argv)
 	const std::string error = people.Load(DefaultContentDir(), DefaultContentDir() + "/../..");
 	Check(error.empty(), error);
 	if (failures) return 1;
-	Check(people.Count() == static_cast<size_t>(kPlayersMost), "a body for each place");
+	Check(people.Count() >= static_cast<size_t>(kPlayersMost), "a body for each place");
 	for (size_t i = 0; i < people.Count(); ++i)
 	{
 		const Model& m = people.Body(i);
 		const std::string who = "person " + std::to_string(i + 1);
-		Check(m.GetSkins().size() == 1 && m.GetSkins()[0].Joints.size() == 52 && m.GetTriangleCount() > 15000 && m.GetTriangleCount() < 36000, who + ": its bones and its triangles");
-		Check(m.GetBoundsMax().y > 1.5f && m.GetBoundsMax().y < 1.95f && std::abs(m.GetBoundsMin().y) < 0.02f, who + ": of a person's height, on its feet");
+		Check(m.GetSkins().size() == 1 && m.GetSkins()[0].Joints.size() == 52 && m.GetTriangleCount() > 15000 && m.GetTriangleCount() < 42000, who + ": its bones and its triangles");
+		Check(m.GetBoundsMax().y > 1.4f && m.GetBoundsMax().y < 1.95f && std::abs(m.GetBoundsMin().y) < 0.02f, who + ": of a person's height, on its feet");
 		for (const Model::Primitive& p : m.GetPrimitives(0))
 		{
 			float worst = 0.0f;
@@ -176,7 +176,7 @@ int GBTest_incremental_people(int argc, char** argv)
 		for (float t = 0.0f; t < seconds - 0.001f; t += 0.02f) p->Update(s, 0.02f);
 		return p;
 	};
-	for (size_t i = 0; i < people.Count(); ++i)
+	for (size_t i = 0; i < static_cast<size_t>(kPlayersMost); ++i)   // (those of the village do not work)
 	{
 		PersonState s;
 		s.Act = "chop";

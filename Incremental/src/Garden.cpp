@@ -199,6 +199,9 @@ namespace GB::Incremental
 		}
 	}
 
+	bool Game::BuffHelps(const std::string& stat, const BuffState& food) const { return Improves(Me().Buffs, stat, food); }
+	void Game::TakeBuff(const std::string& stat, const BuffState& food) { Apply(Me().Buffs, stat, food); }
+
 	bool Game::CanEat(const std::string& crop) const
 	{
 		const Hands::Crop* c = Data->Hand.Garden.Find(crop);

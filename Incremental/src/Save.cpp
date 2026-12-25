@@ -790,6 +790,51 @@ namespace GB::Incremental
 			if (Get(b, "works", ids, c)) for (const std::string& id : ids) if (g.Data->Clay.Find(id) >= 0) k.Works.insert(id);
 		}
 
+		// ---- village: what of it came back, what is in the forge's fire and what is asked for (Village.h)
+		json AskOut(const AskState& a) { return { { "resource", a.Resource }, { "count", a.Count }, { "given", a.Given }, { "number", a.Number }, { "since", std::min(a.Since, 1e6f) } }; }
+		void AskIn(const Game& g, const json& b, const char* key, AskState& a, Ctx& c)
+		{
+			const auto it = b.find(key);
+			if (it == b.end() || !it->is_object()) return;
+			Get(*it, "resource", a.Resource, c);
+			Get(*it, "count", a.Count, c);
+			Get(*it, "given", a.Given, c);
+			Get(*it, "number", a.Number, c);
+			Get(*it, "since", a.Since, c);
+			a.Number = std::clamp(a.Number, 0, 1000000);
+			a.Since = std::isfinite(a.Since) ? std::max(a.Since, 0.0f) : 0.0f;
+			a.Count = std::max(a.Count, 0);
+			a.Given = std::clamp(a.Given, 0, a.Count);
+			if (!a.Resource.empty() && !g.Data->Econ.SalePrices.count(a.Resource)) { a.Resource.clear(); a.Count = a.Given = 0; }
+		}
+		void WriteVillage(const Game& g, const SaveFile&, json& b)
+		{
+			const VillageState& v = g.Village;
+			b = { { "back", v.Back }, { "errands", v.Errands }, { "feast", v.Feast }, { "choice", v.Choice }, { "piece", v.Piece }, { "batch", v.Batch }, { "blows", v.Blows },
+				{ "heat", v.Heat }, { "forged", v.Forged }, { "market", AskOut(v.Market) }, { "errand", AskOut(v.Errand) } };
+		}
+		void ReadVillage(Game& g, SaveFile&, const json& b, Ctx& c)
+		{
+			VillageState& v = g.Village;
+			std::vector<std::string> ids;
+			if (Get(b, "back", ids, c)) for (const std::string& id : ids) if (g.Data->Village.Find(id)) v.Back.insert(id);
+			for (const auto& [key, to] : { std::pair{ "errands", &v.Errands }, std::pair{ "batch", &v.Batch }, std::pair{ "blows", &v.Blows }, std::pair{ "forged", &v.Forged } })
+			{
+				Get(b, key, *to, c);
+				*to = std::clamp(*to, 0, 1000000);
+			}
+			Get(b, "feast", v.Feast, c);
+			Get(b, "choice", v.Choice, c);
+			Get(b, "piece", v.Piece, c);
+			Get(b, "heat", v.Heat, c);
+			v.Heat = std::isfinite(v.Heat) ? std::clamp(v.Heat, 0.0f, g.Data->Village.Heat) : 0.0f;
+			v.Batch = std::min(v.Batch, g.Data->Village.ForgeMost);
+			if (!g.Data->Village.Design(v.Choice)) v.Choice.clear();
+			if (!g.Data->Village.Design(v.Piece) || v.Batch < 1) { v.Piece.clear(); v.Batch = v.Blows = 0; }
+			AskIn(g, b, "market", v.Market, c);
+			AskIn(g, b, "errand", v.Errand, c);
+		}
+
 		// ---- fishing: what has been caught (Fishing.h; the line that is out is not kept)
 		void WriteFishing(const Game& g, const SaveFile&, json& b) { b = { { "caught", g.Fishing.Caught }, { "used", g.Fishing.Used } }; }
 		void ReadFishing(Game& g, SaveFile&, const json& b, Ctx& c)
@@ -972,6 +1017,7 @@ namespace GB::Incremental
 				{ "elders", WriteElders, ReadElders },
 				{ "clay", WriteClay, ReadClay },
 				{ "carpentry", WriteCarpentry, ReadCarpentry },
+				{ "village", WriteVillage, ReadVillage },
 				{ "fishing", WriteFishing, ReadFishing },
 				{ "rides", WriteRides, ReadRides },
 				{ "rounds", WriteRounds, ReadRounds },

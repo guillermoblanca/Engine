@@ -28,7 +28,8 @@ python Incremental/tools/realistic/build_pack.py [--only textures,plants,props,m
 | `faroles.py` | El farol en su poste junto a los caminos y la ventana encendida de la casa; la pizarra del encargo del barco |
 | `dock.py` | El muelle de la cala, con las medidas del juego |
 | `pueblo.py` | El pueblo en ruinas: muros de mampostería con el encalado caído, casas, casa alta con glicinia, fragua, fuente seca, enlosado, bancos, farol, cántaros, autómatas viejos, cuervos (posado y en tres piezas para volar), el faro, las piedras con marcas de cuenta y el derrumbe del paso del bosque. Las pinturas de `murals/` son del usuario; de ellas salen `mural_0..3.png`. |
-| `people.py` | Las cuatro personas de la partida compartida, hechas con MakeHuman (cuerpo, ropa de faena, pelo, ojos; el sombrero de paja es de aquí), con el esqueleto de Mixamo |
+| `regreso.py` | El pueblo que vuelve: la fuente con agua, la fragua techada, el puesto del mercado y su ruina, la casa de Catalina, los farolillos y la mesa de la fiesta |
+| `people.py` | Las cuatro personas de la partida compartida y las tres del pueblo, hechas con MakeHuman (cuerpo, ropa de faena, pelo, ojos; el sombrero de paja es de aquí), con el esqueleto de Mixamo |
 | `clips.py` | Los gestos de oficio que no trae `packs/full` (hacha, pico, sierra, hoz, caña, martillo, farol, agacharse, sentarse, colgar, llevar carga): claves resueltas por cinemática inversa y añadidas a `people_clips.gltf` |
 
 - Todo lo de fuera es CC0 (polyhaven.com/license), menos los clips de Mixamo de las personas (abajo): se puede usar y repartir sin atribución.

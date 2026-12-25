@@ -81,6 +81,7 @@ namespace GB::Incremental
 		const Ordered said(*this, "used", { what });
 		if (what == "fishing") Fishing.Used = true;
 		if (what == "carpentry") Carpentry.Used = true;
+		if (what == "feast") Village.Feast = true;
 	}
 
 	void Game::TickPlayers(float dt)

@@ -15,9 +15,9 @@ namespace GB::Incremental
 	{
 	public:
 		void Init(const Look& look, const std::function<float(float, float)>& ground);
-		// The scene's light, which has just been set for the hour, as an eye at `eye` has it; the mist and the crows move on by dt. `walker`: somebody
+		// The scene's light, which has just been set for the hour, as an eye at `eye` has it; the mist and the crows move on by dt. `gloom`: how much of its air is left (0..1). `walker`: somebody
 		// whom the crows see.
-		void Update(GB::Scene& scene, const glm::vec3& eye, float dt, bool walker);
+		void Update(GB::Scene& scene, const glm::vec3& eye, float dt, bool walker, float gloom = 1.0f);
 		void Draw(GB::VisualCache& visuals, GB::Scene& scene, float time) const;
 		float Inside() const { return m_Inside; }
 		bool Startled() { const bool s = m_Startled; m_Startled = false; return s; }   // a crow has just flown off

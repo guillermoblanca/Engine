@@ -250,7 +250,7 @@ int GBTest_incremental_look(int, char**)
 		}
 		Check(within && moves, "a buoy bobs within its swell");
 	}
-	for (const auto& [model, boxes] : look.Solids) Check(visuals.Models.count(model) && !boxes.empty(), "a solid's model exists");
+	for (const auto& [model, boxes] : look.Solids) Check((visuals.Models.count(model) || model == "villager") && !boxes.empty(), "a solid's model exists");
 	{
 		std::set<std::string> placed;
 		for (const DecorPiece& p : look.Pieces) if (!p.Model.empty() && p.Ride.empty()) placed.insert(p.Model);

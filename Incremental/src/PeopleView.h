@@ -14,7 +14,8 @@ namespace GB::Incremental
 		// Reads the bodies and their clips the first time they are wanted; false when they are not there (said once in the log).
 		bool Load(const std::string& contentDir, const std::string& assets);
 		// The person of a place as they are now; `dt` since the last time.
-		void Update(size_t place, const PersonState& state, float dt);
+		void Update(size_t place, const PersonState& state, float dt) { Update(place, state, dt, place); }
+		void Update(size_t place, const PersonState& state, float dt, size_t body);   // (somebody of the village: whose body it is)
 		bool Is(size_t place) const { return place < m_Persons.size() && m_Persons[place]; }
 		void Remove(size_t place) { if (place < m_Persons.size()) m_Persons[place].reset(); }
 		void Draw(GB::Scene& scene) const;

@@ -165,6 +165,10 @@ namespace GB::Incremental
 		for (const std::string& beat : forget) told.erase(beat);
 		EldersState elders = std::move(Elders);
 		std::map<std::string, int> caught = std::move(Fishing.Caught);
+		VillageState village;   // (what was repaired stays; what was in the fire does not)
+		village.Back = std::move(Village.Back);
+		village.Errands = Village.Errands;
+		village.Feast = Village.Feast;
 		const bool fished = Fishing.Used, carved = Carpentry.Used;
 		// (those who came along come back too, their arms empty)
 		std::vector<PlayerState> players(Players.size());
@@ -177,6 +181,7 @@ namespace GB::Incremental
 		Told = std::move(told);
 		Furniture = std::move(furniture);
 		Elders = std::move(elders);
+		Village = std::move(village);
 		Fishing.Caught = std::move(caught);
 		Fishing.Used = fished;
 		Carpentry.Used = carved;
