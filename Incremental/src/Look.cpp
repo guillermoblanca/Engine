@@ -815,15 +815,16 @@ namespace GB::Incremental
 		const auto through = [&](const DecorPiece& p, const std::string& where)
 		{
 			const auto it = look.Spread.find(p.Model);
-			if (it == look.Spread.end() || where == "cliff" || where == "coast") return false;
-			const float reach = it->second * p.Scale;
-			for (int k = 0; k < 8; ++k)
+			if (it == look.Spread.end()) return false;
+			const bool wall = where == "cliff" || where == "coast";   // (set into a rock face: only its middle stays out of what is built)
+			const float reach = wall ? 0.0f : it->second * p.Scale;
+			for (int k = 0; k < 8 && !wall; ++k)
 				if (const float a = 0.785398f * static_cast<float>(k); taken(p.At.x + 0.7f * reach * std::cos(a), p.At.y + 0.7f * reach * std::sin(a))) return true;
 			return std::any_of(hand.begin(), hand.end(), [&](const GB::SolidObstacle& o)
 			{
 				if (o.Bottom > p.Height + 1.5f || o.Top < p.Height - 0.5f) return false;
 				const glm::vec2 d = p.At - o.Center, own(std::cos(o.Yaw) * d.x - std::sin(o.Yaw) * d.y, std::sin(o.Yaw) * d.x + std::cos(o.Yaw) * d.y);
-				return o.Round ? glm::length(d) < o.HalfSize.x + reach : glm::length(glm::max(glm::abs(own) - o.HalfSize, glm::vec2(0.0f))) < reach;
+				return o.Round ? glm::length(d) < o.HalfSize.x + reach : glm::length(glm::max(glm::abs(own) - o.HalfSize, glm::vec2(0.0f))) <= reach;
 			});
 		};
 		const Heightmap& hm = terrain.GetHeightmap();
