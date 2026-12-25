@@ -619,6 +619,7 @@ namespace GB::TerrainLayerTextures
 					look.TileMetres = l.TileMetres;
 					look.Triplanar = l.Triplanar;
 					look.BrokenTiles = l.BrokenTiles;
+					look.Fine = true;
 					look.Flat = false;
 					look.Contrast = l.Contrast;
 					look.MeanColor = MeanOf(l.Albedo, [](float c) { return c; });

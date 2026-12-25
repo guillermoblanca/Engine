@@ -1,7 +1,9 @@
 """Downloads the CC0 textures, the sky and the scans of the realistic look from Poly Haven and prepares them for the engine."""
+import io
 import json
 import math
 import urllib.request
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from PIL import Image, ImageDraw
@@ -10,7 +12,7 @@ AGENT = {"User-Agent": "realistic-pack-builder/1.0"}
 # our name: (Poly Haven asset, mean colour it is brought to, sRGB 0..255; None keeps its own)
 SURFACES = {
     "bark": ("pine_bark", (112, 84, 64)), "stone": ("sandstone_cracks", (190, 164, 126)),
-    "plaster": ("painted_plaster_wall", (236, 229, 214)), "tiles": ("clay_roof_tiles_03", (176, 98, 62)), "clay": ("dirt_floor", (170, 98, 62)),
+    "plaster": ("painted_plaster_wall", (224, 215, 198), 1.0, "2k", 2.4), "tiles": ("clay_roof_tiles_03", (176, 98, 62)), "clay": ("dirt_floor", (170, 98, 62)),
     "earth": ("dirt_floor", (124, 90, 62)), "paint": ("weathered_brown_planks", (96, 116, 128), 0.12),
     "cliff": ("marble_cliff_03", (190, 158, 114)), "rockface": ("rock_face_03", (178, 146, 106)),
 }
@@ -125,14 +127,89 @@ def toward(rgb, mean):
     return (np.clip(linear, 0, 1) ** (1 / 2.2) * 255 + 0.5).astype(np.uint8)
 
 
-def surface(cache, out, name, asset, mean, own=1.0):
-    """`own`: how much of the picture's own colour stays (0: its light and dark alone, for paint)."""
+def surface(cache, out, name, asset, mean, own=1.0, size="2k", relief=1.0):
+    """`own`: how much of the picture's own colour stays (0: its light and dark alone, for paint). `relief`: times its slopes (a trowel's marks are lost in the sun)."""
     info = files(asset)
-    rgb = np.asarray(channel(cache, info, "Diffuse").convert("RGB")).astype(np.float32)
+    rgb = np.asarray(channel(cache, info, "Diffuse", size).convert("RGB")).astype(np.float32)
     rgb = rgb.mean(2, keepdims=True) * (1 - own) + rgb * own
-    Image.fromarray(toward(rgb, mean)).save(out / f"{name}_albedo.jpg", quality=92)
-    channel(cache, info, "nor_gl").convert("RGB").save(out / f"{name}_normal.jpg", quality=95)
-    channel(cache, info, "arm").convert("RGB").save(out / f"{name}_arm.jpg", quality=92)
+    Image.fromarray(toward(rgb, mean)).save(out / f"{name}_albedo.jpg", quality=90)
+    normal = channel(cache, info, "nor_gl", size).convert("RGB")
+    if relief != 1.0:
+        n = np.asarray(normal, np.float32) / 127.5 - 1
+        n[..., :2] *= relief
+        normal = Image.fromarray(((n / np.linalg.norm(n, axis=2, keepdims=True) * 0.5 + 0.5) * 255).astype(np.uint8))
+    normal.save(out / f"{name}_normal.jpg", quality=91)
+    channel(cache, info, "arm").convert("RGB").save(out / f"{name}_arm.jpg", quality=90)   # (half the side: roughness and occlusion change slowly)
+
+
+def ambient(cache, name, size="1K"):
+    """The pictures of an ambientCG material (CC0) by what they are: Color, NormalGL, Roughness, Metalness, AmbientOcclusion (what it has)."""
+    path = cache / f"{name}_{size}-JPG.zip"
+    if not path.exists(): path.write_bytes(get(f"https://ambientcg.com/get?file={path.name}"))
+    with zipfile.ZipFile(path) as z:
+        return {n.rsplit("_", 1)[1][:-4]: Image.open(io.BytesIO(z.read(n))).convert("RGB") for n in z.namelist() if n.endswith(".jpg") and "_" in n}
+
+
+def packed(maps, side):
+    """The occlusion, roughness and metal of an ambientCG material as one picture."""
+    one = lambda k, default: np.asarray(maps[k].convert("L").resize((side, side), Image.LANCZOS)) if k in maps else np.full((side, side), default, np.uint8)
+    return np.dstack([one("AmbientOcclusion", 255), one("Roughness", 230), one("Metalness", 0)])
+
+
+def tangled(normal, more, share):
+    """The slopes of two normal maps added up (the second one's by `share`)."""
+    a, b = (np.asarray(m, np.float32) / 127.5 - 1 for m in (normal, more))
+    n = np.dstack([a[..., 0] / np.maximum(a[..., 2], 0.2) + share * b[..., 0] / np.maximum(b[..., 2], 0.2), a[..., 1] / np.maximum(a[..., 2], 0.2) + share * b[..., 1] / np.maximum(b[..., 2], 0.2), np.ones_like(a[..., 0])])
+    return ((n / np.linalg.norm(n, axis=2, keepdims=True) * 0.5 + 0.5) * 255).astype(np.uint8)
+
+
+def old_wood(cache, out, side=2048, mean=(135, 103, 71)):
+    """The wood of one board, its grain along u and no joint across it: a scanned old timber with its cracks (half a metre of it, laid twice each way)
+    whose tone is a second board's, over the whole tile, so the eye does not catch the first one's repeat."""
+    info = files("rough_wood")
+    turn = lambda im: im.convert("RGB").resize((side // 2, side // 2), Image.LANCZOS).transpose(Image.ROTATE_90)
+    twice = lambda a: np.tile(a, (2, 2, 1))
+    crack = twice(np.asarray(turn(channel(cache, info, "Diffuse", "1k")), np.float32) / 255) ** 2.2
+    n = np.asarray(turn(channel(cache, info, "nor_gl", "1k")), np.float32)
+    n = twice(np.dstack([255 - n[..., 1], n[..., 0], n[..., 2]]))   # (the slopes turn with the picture)
+    arm = twice(np.asarray(turn(channel(cache, info, "arm", "1k"))))
+    board_ = ambient(cache, "Wood049")
+    tone = np.asarray(board_["Color"].resize((side, side), Image.LANCZOS), np.float32) / 255
+    tone = tone ** 2.2
+    rgb = crack * 0.75 * (0.35 + 0.65 * tone / tone.mean((0, 1))) + 0.25 * tone * crack.mean() / tone.mean()
+    grey = rgb.mean(2, keepdims=True)
+    rgb = grey * np.array([1.18, 0.98, 0.78]) * 0.55 + rgb * 0.45   # (dry pine, not driftwood)
+    rgb *= ((np.array(mean) / 255.0) ** 2.2) / rgb.mean((0, 1))
+    Image.fromarray((np.clip(rgb, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)).save(out / "wood_albedo.jpg", quality=90)
+    grain = np.asarray(board_["NormalGL"].resize((side, side), Image.LANCZOS), np.float32)
+    Image.fromarray(tangled(n, grain, 0.6)).save(out / "wood_normal.jpg", quality=91)
+    arm = arm.copy()
+    arm[..., 2] = 0
+    Image.fromarray(arm).resize((side // 2, side // 2), Image.LANCZOS).save(out / "wood_arm.jpg", quality=90)
+
+
+# our name: (ambientCG material or Poly Haven asset, mean colour, ...): what is not stone nor wood. The cloth keeps the mean the clothes' colours were chosen on.
+SCANNED = {"iron": ("Metal021", (112, 108, 106), 1024, "1K", 0.6), "moss": ("Moss001", (62, 74, 22))}
+CLOTH = {"linen": ("hessian_230", (124, 90, 62), 0.3), "leather": ("brown_leather", (150, 104, 70))}
+
+
+def materials(cache, out):
+    """What the photos of SURFACES do not give: the wood of a board, iron, moss, cloth and leather."""
+    old_wood(cache, out)
+    for name, v in SCANNED.items(): scanned(cache, out, name, *v)
+    for name, v in CLOTH.items(): surface(cache, out, name, *v, size="1k")
+
+
+def scanned(cache, out, name, asset, mean, side=1024, size="1K", metal=None):
+    """A surface of ambientCG as the pack's: its colour brought to `mean`, its four other maps in one."""
+    maps = ambient(cache, asset, size)
+    Image.fromarray(toward(np.asarray(maps["Color"].resize((side, side), Image.LANCZOS)), mean)).save(out / f"{name}_albedo.jpg", quality=91)
+    maps["NormalGL"].resize((side, side), Image.LANCZOS).save(out / f"{name}_normal.jpg", quality=92)
+    arm = packed(maps, side)
+    if metal is not None:   # (iron left out in the weather: under its skin of rust it mirrors little)
+        arm[..., 2] = (arm[..., 2] * metal).astype(np.uint8)
+        arm[..., 1] = (110 + arm[..., 1] * 0.55).clip(0, 255).astype(np.uint8)
+    Image.fromarray(arm).save(out / f"{name}_arm.jpg", quality=91)
 
 
 def ground(cache, out, name, asset, mean, side=1024):
@@ -333,7 +410,7 @@ def sky(cache, out, name):
 
 def download(cache, out):
     mine_ground(cache, out)
-    board(out)
+    materials(cache, out)
     log_end(out)
     needles(out)
     with ThreadPoolExecutor(8) as pool:

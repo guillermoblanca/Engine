@@ -13,25 +13,7 @@ from props import stone
 
 
 # ------------------------------------------------------------------------------------------------ the pictures
-def moss_picture(out, side=512, seed=71):
-    """Moss, about half a metre of it: cushions of tiny stars, bright on their tops and near black between them. Repeats both ways."""
-    from textures import bumps, waves
-    r = np.random.default_rng(seed)
-    cushion, star, hair = waves(r, 9, 9, side), waves(r, 46, 46, side), waves(r, 120, 120, side)
-    h = np.clip(0.5 * cushion + 0.32 * star + 0.18 * hair, 0, 1)
-    h = (h - h.min()) / (h.max() - h.min())
-    deep, mid, tip = np.array([0.055, 0.075, 0.018]), np.array([0.19, 0.25, 0.05]), np.array([0.44, 0.47, 0.12])
-    t = h[..., None]
-    rgb = np.where(t < 0.5, deep + (mid - deep) * t * 2, mid + (tip - mid) * (t * 2 - 1))
-    brown = np.clip((waves(r, 5, 5, side) - 0.62) / 0.2, 0, 1)[..., None]
-    rgb = rgb * (1 - 0.45 * brown) + np.array([0.30, 0.23, 0.10]) * t * 0.45 * brown
-    Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8)).save(out / "moss_albedo.jpg", quality=93)
-    Image.fromarray(bumps(h, 7.0)).save(out / "moss_normal.jpg", quality=94)
-    Image.fromarray((np.dstack([0.45 + 0.55 * h, np.full_like(h, 0.96), np.zeros_like(h)]) * 255).astype(np.uint8)).save(out / "moss_arm.jpg", quality=90)
-
-
 def cards(out):
-    moss_picture(out)
     leafy_card(out / "card_oak.png", 72, (20, 33, 16), (74, 92, 42), 0.082, 0.036, 15, 34, back=(84, 94, 60), spread=1.1, height=0.9)
 
 

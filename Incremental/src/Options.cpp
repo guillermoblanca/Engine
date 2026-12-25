@@ -7,12 +7,12 @@ namespace GB::Incremental
 {
 	namespace
 	{
-		struct Picture { const char* Name; int Samples, Shadows; bool Lanterns, Sky, Shafts; float Scale; const char* Grass; };
+		struct Picture { const char* Name; int Samples, Shadows; bool Lanterns, Sky, Shafts, Relief; float Scale; const char* Grass; };
 		constexpr Picture kPictures[] = {
-			{ "low", 2, 1024, false, false, false, 0.75f, "low" },
-			{ "medium", 4, 2048, false, true, true, 1.0f, "medium" },
-			{ "high", 4, 4096, true, true, true, 1.0f, "medium" },
-			{ "ultra", 8, 4096, true, true, true, 1.0f, "high" } };
+			{ "low", 2, 1024, false, false, false, false, 0.75f, "low" },
+			{ "medium", 4, 2048, false, true, true, true, 1.0f, "medium" },
+			{ "high", 4, 4096, true, true, true, true, 1.0f, "medium" },
+			{ "ultra", 8, 4096, true, true, true, true, 1.0f, "high" } };
 
 		std::string Grass(const Settings& s) { return s.GrassQuality.empty() ? "medium" : s.GrassQuality; }
 		std::string Percent(float v) { return std::to_string(static_cast<int>(std::lround(100.0f * v))) + " %"; }
@@ -46,7 +46,7 @@ namespace GB::Incremental
 
 		struct Switch { const char* Id; bool Settings::* Value; };
 		constexpr Switch kSwitches[] = { { "invertY", &Settings::InvertY }, { "lanternShadows", &Settings::LanternShadows }, { "skyShade", &Settings::SkyShade },
-			{ "sunShafts", &Settings::SunShafts }, { "vsync", &Settings::VSync }, { "fullscreen", &Settings::Fullscreen }, { "hudLag", &Settings::HudLag } };
+			{ "sunShafts", &Settings::SunShafts }, { "relief", &Settings::Relief }, { "vsync", &Settings::VSync }, { "fullscreen", &Settings::Fullscreen }, { "hudLag", &Settings::HudLag } };
 	}
 
 	const char* OptionTabName(OptionTab tab)
@@ -63,7 +63,7 @@ namespace GB::Incremental
 	std::string PictureOf(const Settings& s)
 	{
 		for (const Picture& p : kPictures)
-			if (s.Samples == p.Samples && s.ShadowSize == p.Shadows && s.LanternShadows == p.Lanterns && s.SkyShade == p.Sky && s.SunShafts == p.Shafts &&
+			if (s.Samples == p.Samples && s.ShadowSize == p.Shadows && s.LanternShadows == p.Lanterns && s.SkyShade == p.Sky && s.SunShafts == p.Shafts && s.Relief == p.Relief &&
 				std::fabs(s.RenderScale - p.Scale) < 0.01f && Grass(s) == p.Grass) return p.Name;
 		return "custom";
 	}
@@ -78,6 +78,7 @@ namespace GB::Incremental
 				s.LanternShadows = p.Lanterns;
 				s.SkyShade = p.Sky;
 				s.SunShafts = p.Shafts;
+				s.Relief = p.Relief;
 				s.RenderScale = p.Scale;
 				s.GrassQuality = p.Grass;
 			}
@@ -135,6 +136,7 @@ namespace GB::Incremental
 			onOff("lanternShadows", "Lanterns throw shadows", s.LanternShadows);
 			onOff("skyShade", "Shade in the corners", s.SkyShade);
 			onOff("sunShafts", "Sun shafts", s.SunShafts);
+			onOff("relief", "Deep surfaces", s.Relief, "Joints, cracks and bark have depth from close by");
 			choice("grass", "Grass", Grass(s), true, "How thick it is and how far it grows");
 			slider("fov", "Field of view", std::to_string(static_cast<int>(std::lround(s.Fov))) + "\xC2\xB0", "Wider shows more of the island and draws more");
 			onOff("vsync", "Vertical sync", s.VSync, "Off: more frames, and the picture may tear");

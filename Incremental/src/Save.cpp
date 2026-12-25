@@ -1558,6 +1558,7 @@ namespace GB::Incremental
 		Get(root, "lanternShadows", s.LanternShadows, c);
 		Get(root, "skyShade", s.SkyShade, c);
 		Get(root, "sunShafts", s.SunShafts, c);
+		Get(root, "relief", s.Relief, c);
 		Get(root, "renderScale", s.RenderScale, c);
 		Get(root, "fov", s.Fov, c);
 		Get(root, "vsync", s.VSync, c);
@@ -1573,7 +1574,7 @@ namespace GB::Incremental
 		s.Shake = std::clamp(s.Shake, 0.0f, 1.0f);
 		s.Volume = std::clamp(s.Volume, 0.0f, 1.0f);
 		static const std::set<std::string> known = { "version", "shake", "volume", "grassQuality", "controller", "uiScale", "hud", "hudLag", "slot", "name", "effects", "ambience", "interface",
-			"mouse", "invertY", "keys", "samples", "shadowSize", "lanternShadows", "skyShade", "sunShafts", "renderScale", "fov", "vsync", "fullscreen" };
+			"mouse", "invertY", "keys", "samples", "shadowSize", "lanternShadows", "skyShade", "sunShafts", "relief", "renderScale", "fov", "vsync", "fullscreen" };
 		for (const auto& [key, v] : root.items())
 			if (!known.count(key)) s.Unknown[key] = v.dump();
 		return s;
@@ -1607,6 +1608,7 @@ namespace GB::Incremental
 		root["shadowSize"] = s.ShadowSize;
 		root["lanternShadows"] = s.LanternShadows;
 		root["skyShade"] = s.SkyShade;
+		root["relief"] = s.Relief;
 		root["sunShafts"] = s.SunShafts;
 		root["renderScale"] = s.RenderScale;
 		root["fov"] = s.Fov;

@@ -224,6 +224,24 @@ namespace
 				pd.Layer[D::SlotGlassExtra] == glm::vec4(0.9f, 8.0f, 0.0f, 0.0f), "their values are in their slots");
 			Check(!GB::GlassOn(GB::Material{}) && GB::PackMaterial(GB::Material{}, {}).Data.Layer[D::SlotCrystal] == glm::vec4(0.0f), "a plain material has neither");
 		}
+		{
+			// the relief of a surface (Material::ParallaxDepth): on only with a reach, a map to hold the height and no height map of its own
+			GB::Material m;
+			m.MetallicRoughnessMap = reinterpret_cast<const GB::Texture2D*>(&m);   // (only asked whether it is there)
+			m.ParallaxDepth = 0.06f;
+			GB::MaterialContext near{};
+			near.ReliefReach = 16.0f;
+			const auto on = [&](const GB::Material& of, const GB::MaterialContext& c) { return (GB::PackMaterial(of, c).Data.Tex.x & D::TexParallax) != 0; };
+			const glm::vec4 packed = GB::PackMaterial(m, near).Data.ModelParams;
+			Check(on(m, near) && packed.x == 0.06f && packed.y == 16.0f, "a map with a height is looked into, as deep and as far as it says");
+			Check(!on(m, {}) && GB::PackMaterial(m, {}).Data.ModelParams.x == m.HeightScale, "without a reach the material is the one of always");
+			GB::Material other = m;
+			other.HeightMap = m.MetallicRoughnessMap;
+			Check(!on(other, near), "a height map of its own keeps its place");
+			other = m;
+			other.Translucency = 0.5f;
+			Check(!on(other, near), "nor a leaf");
+		}
 		Check(!GB::LoadVisuals(R"({ "visuals": { "materials": { "x": { "layers": { "reflection": {} } } } } })", bad).empty(), "visuals: a reflection on an opaque material is a mistake");
 	}
 
@@ -236,7 +254,7 @@ namespace
 		const Constant constants[] = {
 			{ "TEX_ALBEDO", D::TexAlbedo }, { "TEX_NORMAL", D::TexNormal }, { "TEX_HEIGHT_MAP", D::TexHeightMap }, { "TEX_HEIGHT", D::TexHeight },
 			{ "TEX_MR", D::TexMR }, { "TEX_OCCLUSION", D::TexOcclusion }, { "TEX_EMISSIVE", D::TexEmissive }, { "TEX_MACRO", D::TexMacro },
-			{ "TEX_TERRAIN_NORMALS", D::TexTerrainNormals }, { "TEX_INTERIOR", D::TexInterior },
+			{ "TEX_TERRAIN_NORMALS", D::TexTerrainNormals }, { "TEX_INTERIOR", D::TexInterior }, { "TEX_PARALLAX", D::TexParallax },
 			{ "FLAG_FOLIAGE_NORMALS", D::FlagFoliageNormals }, { "FLAG_ALPHA_TO_COVERAGE", D::FlagAlphaToCoverage }, { "FLAG_DOUBLE_SIDED", D::FlagDoubleSided }, { "FLAG_PUSH", D::FlagPush }, { "FLAG_BAKED_LIGHT", D::FlagBakedLight },
 			{ "LAYER_GRAIN", D::LayerGrain }, { "LAYER_MOSS", D::LayerMoss }, { "LAYER_SAND", D::LayerSand }, { "LAYER_WATER_LINE", D::LayerWaterLine },
 			{ "LAYER_TRAIL", D::LayerTrail }, { "LAYER_MACRO", D::LayerMacro }, { "LAYER_TRANSMISSION", D::LayerTransmission },

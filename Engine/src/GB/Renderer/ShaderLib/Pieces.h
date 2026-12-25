@@ -81,6 +81,7 @@ float FogKeep(float dist, float y)
 	uvec4 Flags;        // x LAYER_* bits, y shading model, z alpha mode (0 opaque, 1 mask, 2 blend), w FLAG_* bits
 	vec4 Wind;          // x sway, y height of full sway, z flutter
 	vec4 ModelParams;   // standard: x height (displacement) scale, y cavity strength, z index of refraction, w transmission (LAYER_TRANSMISSION)
+	                    // with TEX_PARALLAX: x its depth (uv), y how far off it is seen (m)
 	vec4 Layer[16];     // the layers' slots (SLOT_*)
 };
 layout(std430, binding = 3) readonly buffer MaterialBuffer { MaterialData uMaterials[]; };
@@ -96,6 +97,7 @@ const uint TEX_EMISSIVE = 64u;
 const uint TEX_MACRO = 128u;
 const uint TEX_TERRAIN_NORMALS = 256u;
 const uint TEX_INTERIOR = 512u;
+const uint TEX_PARALLAX = 1024u;
 const uint FLAG_FOLIAGE_NORMALS = 1u;
 const uint FLAG_ALPHA_TO_COVERAGE = 2u;
 const uint FLAG_DOUBLE_SIDED = 4u;
@@ -627,8 +629,10 @@ layout(binding = 14) uniform sampler2DArray uSplat;          // the weights by h
 layout(binding = 15) uniform sampler2DArray uLayerAlbedo;    // by kind: rgb albedo, a height
 layout(binding = 16) uniform sampler2DArray uLayerSurface;   // by kind: rg normal xy, b roughness, a occlusion
 uniform vec4 uSplatRect;          // xy the first sample's position, z the spacing, w the resolution
-uniform vec4 uLayerParams[13];    // by kind: x 1 / metres per tile, y flags (1 triplanar, 2 broken tiles, 4 no surface map), z edge contrast, w roughness without a surface map
+uniform vec4 uLayerParams[13];    // by kind: x 1 / metres per tile, y flags (1 triplanar, 2 broken tiles, 4 no surface map, 8 finer again close up), z edge contrast, w roughness without a surface map
 uniform vec4 uLayerMacro[13];     // by kind: rgb the flat colour the macro map paints for it (linear)
+
+const float TL_FINE_REACH = 24.0;   // m: where the finer relief of a photo ends
 
 struct TerrainSurface { vec3 Albedo; vec3 N; float Roughness; float AO; };
 
@@ -821,6 +825,28 @@ TerrainSurface TerrainLayersAt(vec3 pos, vec3 N, vec3 macro)
 	}
 	pert -= N * dot(pert, N);
 	layered.N = normalize(N + pert);
+
+	// A photo of several metres has no grain under the feet of who walks on it: close up, the leading layer's own relief again, some four times
+	// finer (flag 8). One look-up, from the side the ground faces; nothing where two sides are alike, so there is no seam between them.
+	int lead = b[1] > b[0] ? (b[2] > b[1] ? 2 : 1) : (b[2] > b[0] ? 2 : 0);
+	if (dist < TL_FINE_REACH && TlFlag(ids[lead], 8))
+	{
+		int kind = ids[lead];
+		float scale = uLayerParams[kind].x * 4.3;
+		vec3 side = TlFlag(kind, 1) ? abs(N) : vec3(0.0, 1.0, 0.0);
+		float most = max(side.x, max(side.y, side.z)), next = side.x + side.y + side.z - most - min(side.x, min(side.y, side.z));
+		float share = (1.0 - smoothstep(0.35 * TL_FINE_REACH, TL_FINE_REACH, dist)) * smoothstep(0.02, 0.22, most - next) * smoothstep(0.4, 0.8, b[lead] / max(bsum, 1e-5));
+		vec3 u = vec3(1.0, 0.0, 0.0), v = vec3(0.0, 0.0, 1.0);
+		if (side.x == most) { u = vec3(0.0, 0.0, N.x < 0.0 ? -1.0 : 1.0); v = vec3(0.0, 1.0, 0.0); }
+		else if (side.z == most) { u = vec3(N.z < 0.0 ? 1.0 : -1.0, 0.0, 0.0); v = vec3(0.0, 1.0, 0.0); }
+		vec4 a, s;
+		vec2 slope;
+		TlRead(float(kind), vec2(dot(pos, u), dot(pos, v)) * scale, vec2(dot(gx, u), dot(gx, v)) * scale, vec2(dot(gy, u), dot(gy, v)) * scale, 3.0, false, 1.0, a, s, slope);
+		vec3 fine = u * slope.x + v * slope.y;
+		layered.N = normalize(layered.N + (fine - N * dot(fine, N)) * (0.8 * share));
+		layered.Albedo *= mix(1.0, 0.6 + 0.8 * a.a, share);
+		layered.AO *= mix(1.0, s.a, share);
+	}
 
 	// The macro map's own detail (its colour over the layers' flat colours there), where one layer leads
 	vec3 ratio = clamp(macro / max(flatColor, vec3(1e-3)), vec3(0.45), vec3(3.0));   // (wide enough for a zone's tint: the steppe's straw, the reg's rust)

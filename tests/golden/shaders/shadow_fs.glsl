@@ -9,6 +9,7 @@ struct MaterialData
 	uvec4 Flags;        // x LAYER_* bits, y shading model, z alpha mode (0 opaque, 1 mask, 2 blend), w FLAG_* bits
 	vec4 Wind;          // x sway, y height of full sway, z flutter
 	vec4 ModelParams;   // standard: x height (displacement) scale, y cavity strength, z index of refraction, w transmission (LAYER_TRANSMISSION)
+	                    // with TEX_PARALLAX: x its depth (uv), y how far off it is seen (m)
 	vec4 Layer[16];     // the layers' slots (SLOT_*)
 };
 layout(std430, binding = 3) readonly buffer MaterialBuffer { MaterialData uMaterials[]; };
@@ -24,6 +25,7 @@ const uint TEX_EMISSIVE = 64u;
 const uint TEX_MACRO = 128u;
 const uint TEX_TERRAIN_NORMALS = 256u;
 const uint TEX_INTERIOR = 512u;
+const uint TEX_PARALLAX = 1024u;
 const uint FLAG_FOLIAGE_NORMALS = 1u;
 const uint FLAG_ALPHA_TO_COVERAGE = 2u;
 const uint FLAG_DOUBLE_SIDED = 4u;

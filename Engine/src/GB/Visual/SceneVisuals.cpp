@@ -3,6 +3,7 @@
 #include "GB/Log.h"
 #include "GB/Assets/AssetPath.h"
 #include "GB/Assets/Model.h"
+#include "GB/Renderer/SurfaceMaps.h"
 #include "GB/Visual/BuildingVisuals.h"
 #include "GB/Visual/ProcTexture.h"
 #include <algorithm>
@@ -35,7 +36,11 @@ namespace GB
 		{
 			std::unique_ptr<Texture2D> texture;
 			if (std::filesystem::exists(file))
-				if (const Image img = Image::Load(file, false); img.IsValid()) texture = std::make_unique<Texture2D>(img, encoding, use);   // (row 0 at v = 0, as a glTF's)
+				if (Image img = Image::Load(file, false); img.IsValid())
+				{
+					if (encoding == TextureEncoding::Linear && use == TextureUse::Picture) SurfaceMaps::AddHeight(img, file);
+					texture = std::make_unique<Texture2D>(img, encoding, use);   // (row 0 at v = 0, as a glTF's)
+				}
 			if (!texture) GB_CORE_WARN("visuals: the map '{}' could not be loaded", file);
 			it = m_Textures.emplace(file, std::move(texture)).first;
 		}
@@ -50,6 +55,7 @@ namespace GB
 		m.MetallicRoughnessMap = m.OcclusionMap = FileTexture(v.Maps + "_arm.jpg", TextureEncoding::Linear);
 		m.HeightMap = nullptr;
 		m.HeightScale = m.CavityStrength = 0.0f;
+		m.ParallaxDepth = m.MetallicRoughnessMap && !SurfaceMaps::HeightBeside(ResolveAssetPath(v.Maps + "_arm.jpg", AssetDir)).empty() ? SurfaceMaps::kDepth : 0.0f;
 		if (m.MetallicRoughnessMap) m.Metallic = 1.0f;   // (a factor: the map says how much)
 		m.UVScale = v.UVScale;
 	}

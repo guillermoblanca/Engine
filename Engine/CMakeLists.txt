@@ -380,6 +380,7 @@ add_library(GB_Render STATIC
     src/GB/Renderer/LightField.cpp
     src/GB/Renderer/MeshLod.cpp
     src/GB/Renderer/TextureCompression.cpp
+    src/GB/Renderer/SurfaceMaps.cpp
     src/GB/Renderer/Occlusion.cpp
     src/GB/Renderer/Particles.cpp
     src/GB/Renderer/ParticleRenderer.cpp

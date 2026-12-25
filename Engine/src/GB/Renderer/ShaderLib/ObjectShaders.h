@@ -268,6 +268,68 @@ vec3 Transmitted(vec3 N, vec3 V, float roughness, float thickness)
 #include "lib/glass"
 #endif
 )GLSL" R"GLSL(
+#ifndef GB_TERRAIN_LAYERS
+#ifndef GB_FOLIAGE
+#define GB_RELIEF
+#endif
+#endif
+#ifdef GB_RELIEF
+// Parallax occlusion mapping: a surface whose map at unit 4 has a height in its alpha (1: the mesh, 0: MATERIAL.ModelParams.x of a tile under it)
+// is looked into along the view until the height is met, and every map is read there. From the screen derivatives (no tangent: the scans and the
+// pieces laid by hand turn their uv any way). What is far reads its maps where it always did.
+bool rRelief = false;   // (a uniform of the draw: the lookups below keep their derivatives)
+vec2 rUv, rDx, rDy;
+float rSun = 1.0;       // how much of the sun gets into the hollow
+vec4 Map(sampler2D map) { return rRelief ? textureGrad(map, rUv, rDx, rDy) : texture(map, vUV); }
+float ReliefHeight(vec2 uv) { return textureGrad(uMRMap, uv, rDx, rDy).a; }
+
+void LookInto(vec3 Ng, vec3 V, vec3 L)
+{
+	rUv = vUV; rDx = dFdx(vUV); rDy = dFdy(vUV);
+	vec3 px = dFdx(vPos), py = dFdy(vPos);
+	float reach = MATERIAL.ModelParams.y;
+	float share = 1.0 - smoothstep(0.5 * reach, reach, length(uCamPos - vPos));
+	vec3 rx = cross(py, Ng), ry = cross(Ng, px);
+	float det = dot(px, rx);
+	if (share <= 0.0 || abs(det) < 1e-14) return;
+	vec3 gu = (rx * rDx.x + ry * rDy.x) / det, gv = (rx * rDx.y + ry * rDy.y) / det;   // how u and v grow over the surface, by the metre
+	float tiles = sqrt(max(length(gu) * length(gv), 1e-8));
+	float depth = MATERIAL.ModelParams.x * share / tiles;   // metres
+	float NoV = clamp(dot(Ng, V), 0.0, 1.0);
+	vec3 lateral = (Ng * NoV - V) / max(NoV, 0.22);   // (a grazing view would slide off)
+	vec2 way = vec2(dot(gu, lateral), dot(gv, lateral)) * depth;
+	int steps = int(mix(26.0, 9.0, NoV) * (0.4 + 0.6 * share));
+	float layer = 1.0 / float(steps), ray = 1.0, was = 1.0, h = ReliefHeight(rUv);
+	for (int i = 0; i < steps && h < ray; ++i)
+	{
+		ray -= layer;
+		rUv += way * layer;
+		was = h;
+		h = ReliefHeight(rUv);
+	}
+	float after = h - ray, before = ray + layer - was;
+	if (ray < 1.0 && after + before > 1e-5)   // (between the last two steps, where the two lines cross)
+	{
+		float back = clamp(after / (after + before), 0.0, 1.0);
+		rUv -= way * layer * back;
+		h = ray + layer * back;
+	}
+	float NoL = dot(Ng, L);
+	if (NoL <= 0.02) return;
+	vec3 toSun = (L - Ng * NoL) / max(NoL, 0.18);
+	vec2 up = vec2(dot(gu, toSun), dot(gv, toSun)) * depth;
+	float over = 0.0;
+	for (int i = 1; i <= 6; ++i)
+	{
+		float t = float(i) / 6.0 * (1.0 - h);
+		over = max(over, (ReliefHeight(rUv + up * t) - h - t) * (1.2 - float(i) * 0.12));
+	}
+	rSun = 1.0 - share * clamp(over * 9.0, 0.0, 1.0);
+}
+#else
+vec4 Map(sampler2D map) { return texture(map, vUV); }
+#endif
+
 void main()
 {
 	vec3 N = normalize(vNormal);
@@ -276,6 +338,10 @@ void main()
 	float handed = HasFlag(FLAG_BAKED_LIGHT) ? sign(vTangent.w) : vTangent.w;
 	float reaches = HasFlag(FLAG_BAKED_LIGHT) ? clamp(abs(vTangent.w), 0.0, 1.0) : 1.0;   // the share of the point lights that gets here
 	vec3 Ng = N;   // T101: the interpolated normal, before any map (the interior's parallax and the scatter's edges)
+#ifdef GB_RELIEF
+	rRelief = HasTex(TEX_PARALLAX);
+	if (rRelief) LookInto(Ng, V, normalize(-uSunDir));
+#endif
 	if (HasTex(TEX_TERRAIN_NORMALS))   // per-pixel smooth ground normal instead of the interpolated (faceted) vertex normal
 		N = normalize(texture(uTerrainNormals, clamp((vPos.xz - MATERIAL.Layer[SLOT_MACRO].xy) / MATERIAL.Layer[SLOT_MACRO].zw, vec2(0.0004), vec2(0.9996))).xyz * 2.0 - 1.0);
 	float trailT = 0.0;
@@ -302,7 +368,7 @@ void main()
 
 	if (HasTex(TEX_NORMAL))
 	{
-		vec3 tn = texture(uNormalMap, vUV).xyz * 2.0 - 1.0;
+		vec3 tn = Map(uNormalMap).xyz * 2.0 - 1.0;
 		if (tn.z < -0.99) tn.z = sqrt(max(1.0 - dot(tn.xy, tn.xy), 0.0));   // (a compressed map holds x and y; no normal points down)
 		tn.xy *= MATERIAL.Uv.zw;
 		tn.xy *= MATERIAL.Uv.y;
@@ -315,7 +381,7 @@ void main()
 	float alpha = MATERIAL.BaseColor.a;
 	if (HasTex(TEX_ALBEDO))
 	{
-		vec4 t = texture(uAlbedoMap, vUV);
+		vec4 t = Map(uAlbedoMap);
 		albedo *= t.rgb;
 		alpha *= t.a;
 #ifdef GB_FOLIAGE
@@ -410,7 +476,7 @@ void main()
 	}
 	float ao = MATERIAL.Surface.z;
 	if (HasTex(TEX_OCCLUSION))
-		ao *= mix(1.0, texture(uOcclusionMap, vUV).r, MATERIAL.Surface.w);
+		ao *= mix(1.0, Map(uOcclusionMap).r, MATERIAL.Surface.w);
 	if (HasTex(TEX_HEIGHT_MAP))
 	{
 		float h = texture(uHeightMap, vUV).r;
@@ -420,7 +486,7 @@ void main()
 	float roughness = MATERIAL.Surface.y;
 	if (HasTex(TEX_MR))
 	{
-		vec3 mr = texture(uMRMap, vUV).rgb;
+		vec3 mr = Map(uMRMap).rgb;
 		roughness *= mr.g;
 		metallic *= mr.b;
 	}
@@ -502,6 +568,9 @@ void main()
 	float leafShadow = sunShadow;
 #else
 	float sunShadow = Shadow(vPos, N, Ls);
+#ifdef GB_RELIEF
+	sunShadow *= rSun;
+#endif
 #endif
 #ifdef GB_FOLIAGE
 	// T107: occlusion from the pivot, no maps: dark where the plant meets the ground, fading out by `height` over the pivot, and in its core,
@@ -652,7 +721,7 @@ void main()
 
 	// RGBA16F overflows at 65504; a tiny GGX lobe can exceed that and the bloom would spread the inf.
 	vec3 emissive = MATERIAL.Emissive.rgb;
-	if (HasTex(TEX_EMISSIVE)) emissive *= texture(uEmissiveMap, vUV).rgb;
+	if (HasTex(TEX_EMISSIVE)) emissive *= Map(uEmissiveMap).rgb;
 	vec3 color = Lo + ambient + emissive;
 #ifdef GB_GLASS
 	color += mirrored;

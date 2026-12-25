@@ -146,7 +146,7 @@ namespace GB::Incremental
 		std::map<std::string, std::string> Keys;   // the keys moved from their place (Controls.h): action -> key name
 		int Samples = 4;             // of each pixel: 1, 2, 4, 8
 		int ShadowSize = 4096;       // of a shadow map's side: 1024, 2048, 4096
-		bool LanternShadows = true, SkyShade = true, SunShafts = true;
+		bool LanternShadows = true, SkyShade = true, SunShafts = true, Relief = true;
 		float RenderScale = 1.0f;    // the island is drawn at this share of the window and stretched: 0.5 .. 1
 		float Fov = 60.0f;           // degrees from top to bottom, 50 .. 85
 		bool VSync = true, Fullscreen = false;

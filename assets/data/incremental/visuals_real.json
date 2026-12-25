@@ -174,8 +174,8 @@
    "mine_timber": {"color": [0.66, 0.57, 0.48], "maps": "realistic/tex/wood", "uvScale": 0.8, "roughness": 1.0},
    "mine_plank": {"color": [0.7, 0.6, 0.5], "maps": "realistic/tex/wood", "uvScale": 0.8, "roughness": 1.0},
    "mine_sleeper": {"color": [0.6, 0.54, 0.5], "maps": "realistic/tex/wood", "uvScale": 0.8, "roughness": 1.0},
-   "mine_rail": {"color": [0.7, 0.52, 0.42], "maps": "realistic/tex/earth", "uvScale": 1.2, "roughness": 0.42, "metallic": 0.15},
-   "mine_iron_work": {"color": [0.34, 0.33, 0.34], "maps": "realistic/tex/earth", "uvScale": 1.2, "roughness": 0.6, "metallic": 0.4},
+   "mine_rail": {"color": [0.74, 0.66, 0.60], "maps": "realistic/tex/iron", "uvScale": 1.2, "roughness": 1.0, "metallic": 0.15},
+   "mine_iron_work": {"color": [0.62, 0.60, 0.58], "maps": "realistic/tex/iron", "uvScale": 1.2, "roughness": 1.0, "metallic": 0.4},
    "mine_copper": {"color": [1.25, 1.22, 1.2], "maps": "realistic/tex/patina", "uvScale": 0.9, "roughness": 0.85},
    "mine_iron": {"color": [1.25, 0.52, 0.27], "maps": "realistic/tex/rockface", "uvScale": 1.0, "roughness": 0.85},
    "mine_malachite": {

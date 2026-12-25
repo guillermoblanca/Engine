@@ -69,6 +69,9 @@ namespace GB
 		std::shared_ptr<const LakeMesh> Lakes;
 		const WaterRipples* Ripples = nullptr;
 		bool ScreenSpaceReflections = true;
+		// How far off (m) the surfaces whose maps hold a height (Material::ParallaxDepth) are looked into, not only shaded: the joints and the
+		// cracks go in and throw their shadow. It fades out over its farther half. 0, the default: never.
+		float ReliefReach = 0.0f;
 		// Quality knobs for slow GPUs (the editor's `quality minimum`): how far things are drawn. The defaults change nothing.
 		float DrawDistance = 0.0f;                      // > 0: objects with bounds (trees, rocks, props) farther than this are skipped, on top of their own MaxDistance
 		float GrassDistanceScale = 1.0f;                // multiplies the draw distance of every grass field

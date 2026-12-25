@@ -220,7 +220,7 @@ namespace GB
 		for (int k = 0; k < kKinds; ++k)
 		{
 			const TerrainLayerTextures::Look& look = TerrainLayerTextures::Looks(looks)[static_cast<size_t>(k)];
-			const float flags = (look.Triplanar ? 1.0f : 0.0f) + (look.BrokenTiles ? 2.0f : 0.0f) + (look.Flat ? 4.0f : 0.0f);
+			const float flags = (look.Triplanar ? 1.0f : 0.0f) + (look.BrokenTiles ? 2.0f : 0.0f) + (look.Flat ? 4.0f : 0.0f) + (look.Fine ? 8.0f : 0.0f);
 			m_LayerMaps.Params[k] = { 1.0f / look.TileMetres, flags, look.Contrast, maps->MeanRoughness[static_cast<size_t>(k)] };
 			m_LayerMaps.MacroColor[k] = { Linear(look.MacroColor.r), Linear(look.MacroColor.g), Linear(look.MacroColor.b), 0.0f };
 		}

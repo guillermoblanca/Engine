@@ -1,6 +1,7 @@
 #include "GB/Renderer/ModelGpu.h"
 #include "GB/Core/Jobs.h"
 #include "GB/Log.h"
+#include "GB/Renderer/SurfaceMaps.h"
 #include "GB/Scene/Image.h"
 #include <algorithm>
 #include <map>
@@ -19,20 +20,21 @@ namespace GB
 				if (std::shared_ptr<Texture2D> there = shared[source.SharedKey].lock())
 					return there;
 			// glTF UV (0,0) is the top-left of the image, which is row 0 of the uploaded data (no flip).
-			const Image image = !source.File.empty() ? Image::Load(source.File, false)
+			Image image = !source.File.empty() ? Image::Load(source.File, false)
 				: Image::LoadFromMemory(source.Encoded.data(), source.Encoded.size(), false);
 			if (!image.IsValid())
 			{
 				GB_CORE_WARN("model: could not decode an image; the material will render without it");
 				return nullptr;
 			}
+			if (!source.SRGB && use == TextureUse::Picture && !source.File.empty()) SurfaceMaps::AddHeight(image, source.File);
 			auto texture = std::make_shared<Texture2D>(image, source.SRGB ? TextureEncoding::SRGB : TextureEncoding::Linear, use);
 			if (!source.SharedKey.empty())
 				shared[source.SharedKey] = texture;
 			return texture;
 		}
 
-		Material ToMaterial(const ModelMaterial& src, const std::vector<std::shared_ptr<Texture2D>>& textures)
+		Material ToMaterial(const ModelMaterial& src, const std::vector<std::shared_ptr<Texture2D>>& textures, const std::vector<ModelImage>& images)
 		{
 			auto map = [&](int image) -> const Texture2D*
 			{
@@ -53,6 +55,7 @@ namespace GB
 			m.DoubleSided = src.DoubleSided;
 			m.AlbedoMap = map(src.AlbedoMap);
 			m.MetallicRoughnessMap = map(src.MetallicRoughnessMap);
+			if (m.MetallicRoughnessMap && !SurfaceMaps::HeightBeside(images[static_cast<size_t>(src.MetallicRoughnessMap)].File).empty()) m.ParallaxDepth = SurfaceMaps::kDepth;
 			m.NormalMap = map(src.NormalMap);
 			m.OcclusionMap = map(src.OcclusionMap);
 			m.EmissiveMap = map(src.EmissiveMap);
@@ -106,8 +109,8 @@ namespace GB
 		for (size_t i = 0; i < uses.size(); ++i)
 			m_Textures.push_back(UploadImage(model.GetImages()[i], uses[i]));
 		for (const ModelMaterial& material : model.GetMaterials())
-			m_Materials.push_back(ToMaterial(material, m_Textures));
-		m_Default = ToMaterial(model.GetMaterial(-1), m_Textures);
+			m_Materials.push_back(ToMaterial(material, m_Textures, model.GetImages()));
+		m_Default = ToMaterial(model.GetMaterial(-1), m_Textures, model.GetImages());
 
 		m_Meshes.resize(model.GetMeshCount());
 		for (size_t m = 0; m < m_Meshes.size(); ++m)

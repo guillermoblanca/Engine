@@ -9,7 +9,9 @@ python Incremental/tools/realistic/build_pack.py [--only textures,plants,props,m
 
 | Fichero | Qué hace |
 |---|---|
-| `textures.py` | Dibuja la madera de una tabla (veta a lo largo de u, sin juntas), el corte de un tronco y la pinocha; baja de Poly Haven (CC0) las fotos de madera, corteza, piedra, cal, teja, arena, tierra y hojarasca y el cielo HDR, y las lleva al color de la paleta. Para la mina: el suelo (`mineground`) y los minerales dibujados (`minerals`: `patina`, `quartz` y `gem_*`) Los seis cielos del día están en `SKIES` (la noche es la foto del mediodía en espejo, revelada como a la luz de la luna: `moonlit`). |
+| `textures.py` | Baja las fotos escaneadas con licencia CC0: de Poly Haven, corteza, piedra, cal, teja, arcilla, tierra y roca a 2K, la madera vieja, la tela y el cuero; de ambientCG, el hierro y el musgo. Las lleva al color de la paleta (`materials`, `SURFACES`, `CLOTH`, `SCANNED`). Dibuja lo que no tiene foto que sirva: el corte de un tronco y la pinocha. También el cielo HDR. Para la mina: el suelo (`mineground`) y los minerales dibujados (`minerals`: `patina`, `quartz` y `gem_*`) Los seis cielos del día están en `SKIES` (la noche es la foto del mediodía en espejo, revelada como a la luz de la luna: `moonlit`). |
+| `relief.py` | La altura de cada superficie (`<nombre>_height.jpg`), sacada de su mapa de normales |
+| `stretch.py` | Vuelve a poner la foto donde salía estirada (caras empinadas de rocas y musgo) |
 | `plants.py` | Pinos piñoneros (los grandes, con corteza de placas propia y versión ligera para lejos), olivos, cipreses, lentisco, retama, lavanda, hierba seca, hiedra y hortalizas: ramas y tarjetas de hojas propias |
 | `props.py` | Los modelos del juego (`assets/models/incremental`) con UV en metros y los muros de piedra seca; la casa de piedra (F2) sale encalada entera |
 | `house.py` | La casa: ruina de mampostería, tejado de teja curva, chimenea, porche enlosado con pérgola, mesa y tiestos, cañas del huerto, postes con cuerda y el suelo de las barcas |
@@ -54,6 +56,19 @@ De dónde sale cada cosa y con qué licencia:
   proxies; `LICENSE.md` del repositorio `makehuman`). Nada del programa MakeHuman, que sigue siendo AGPL, entra en el juego.
 - **Clips de andar, correr, saltar, sembrar, regar...**: de Mixamo (Adobe), pasados a este esqueleto. **No son CC0**: se pueden usar dentro de un juego, no repartir como colección
   (ver `packs/README.md`). Los de `clips.py` están hechos aquí.
+
+## Materiales
+
+- Cada superficie son cuatro mapas en `assets/realistic/tex`: `_albedo` (color), `_normal`, `_arm` (oclusión, rugosidad y metal, un canal cada uno) y `_height`
+  (altura). El motor junta los dos últimos al cargar: tres texturas en la gráfica (`GB/Renderer/SurfaceMaps.h`).
+- La altura sale del mapa de normales, así que las dos cuentan lo mismo: 1 es la superficie y 0 está un 6 % de la baldosa por debajo. Lo que no llega al 0,2 %
+  (hierro, tela) no lleva fichero. Al cambiar un mapa de normales, `relief.py <nombre>`.
+- Una foto nueva conserva el color medio de la anterior: los tintes de los modelos se eligieron sobre él.
+- `gltfio.made_of`: una pieza que se llama `iron`, `rail`, `sack`, `scarf`, `leather`... y pide la foto de la tierra toma la suya (hierro, tela o cuero).
+- `stretch.py` rehace las uv de los triángulos en los que la foto sale 1,6 veces más larga en un sentido que en otro; solo en fotos sin veta. Tras rehacer un
+  modelo suelto, `stretch.py <nombre>` y después `faces.py`.
+- No hay nada de Megascans: su licencia no deja repartir los ficheros en un repositorio público. En un `tex` propio, un material suyo con estos cuatro nombres
+  se usa sin tocar nada más.
 
 ## Caras, solapes y musgo
 

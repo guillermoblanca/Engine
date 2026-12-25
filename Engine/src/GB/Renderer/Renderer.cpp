@@ -708,7 +708,7 @@ namespace GB
 		m_CameraFrustum = cameraFrustum;
 		// T36: the materials' context for this frame and their buffer bound for both passes. The objects drawn alone have their material's id
 		// resolved here and the new materials uploaded at once; the draws set the ids (an instanced batch resolves its first object's then).
-		m_Materials.BeginFrame({ scene.Ground && scene.Ground->IsValid(), m_Samples > 1 }, scene.Objects.size());
+		m_Materials.BeginFrame({ scene.Ground && scene.Ground->IsValid(), m_Samples > 1, scene.ReliefReach }, scene.Objects.size());
 		{
 			const std::vector<RenderItem>& items = m_List.Items();
 			for (const uint32_t i : m_List.Visible())

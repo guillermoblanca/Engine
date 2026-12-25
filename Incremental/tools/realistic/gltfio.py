@@ -4,6 +4,24 @@ import struct
 import numpy as np
 
 
+# What a part's name says it is made of, for the ones that were given the photo of the bare earth in another colour: the picture it takes instead and
+# the colour (None: its own; the cloth's picture has the earth's mean), and whether it is metal.
+CLOTH = ("blanket", "blanket_blue", "canvas", "clay_cloth", "cord", "rag", "rag_red", "sack", "scarf", "shirt")
+MADE_OF = {**{k: ("linen", None, 0) for k in CLOTH}, "leather": ("leather", None, 0), "iron": ("iron", (0.62, 0.60, 0.58), 1), "rail": ("iron", (0.74, 0.66, 0.60), 1),
+    "bright": ("iron", (1.7, 1.7, 1.75), 1), "band": ("iron", (0.62, 0.50, 0.44), 1), "head": ("iron", (0.72, 0.58, 0.50), 1), "rivet": ("iron", (0.62, 0.50, 0.44), 1), "edge": ("iron", (1.2, 1.1, 1.05), 1)}
+
+
+def made_of(name, d):
+    """The maps and the colour of a part by what it is (MADE_OF)."""
+    what = MADE_OF.get(name)
+    if what is None or not d.get("arm", "").endswith(("/earth_arm.jpg", "/clay_arm.jpg")): return d
+    picture, colour, metal = what
+    out = {**d, **{k: d[k].rsplit("/", 1)[0] + f"/{picture}_{k}.jpg" for k in ("albedo", "normal", "arm")}}
+    if colour is not None: out["color"] = list(colour)
+    if metal: out["metallic"] = 1
+    return out
+
+
 class Mesh:
     """Triangles gathered by material: add(material, positions, normals, uvs, indices)."""
     def __init__(self):
@@ -40,7 +58,7 @@ class Mesh:
             return len(accessors) - 1
 
         for name, (p, n, uv, idx, _) in self.parts.items():
-            d = materials.get(name, {})
+            d = made_of(name, materials.get(name, {}))
             m = {"name": name, "pbrMetallicRoughness": {"baseColorFactor": list(d.get("color", [1, 1, 1])) + [1], "metallicFactor": d.get("metallic", 0), "roughnessFactor": d.get("roughness", 1)}}
             if "emissive" in d: m["emissiveFactor"] = list(d["emissive"])
             if "albedo" in d: m["pbrMetallicRoughness"]["baseColorTexture"] = {"index": texture(d["albedo"])}

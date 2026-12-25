@@ -317,6 +317,7 @@ public:
 		const std::string savings = options.GetValue("savings", GB::RHI::GetDevice().Limits().Software ? "tight,occlusion,lods,shadows" : "tight,occlusion,lods,shadows,textures");
 		m_SaveLods = savings.find("lods") != std::string::npos;
 		if (savings.find("textures") != std::string::npos) GB::TextureCompression::Enable((std::filesystem::path(UserDataDir()) / "textures").string());
+		m_ReliefAsked = static_cast<float>(std::atof(options.GetValue("relief", "-1").c_str()));   // (to compare: metres, 0 = none)
 		m_Lamps = !options.HasFlag("nolamps");   // (to compare: the lanterns throw no shadow and leave the grass dark)
 		GB::Mesh::KeepSurfaces(!options.HasFlag("nobounce"));   // (what the light field is made of)
 		BuildIsland();
@@ -8766,6 +8767,7 @@ private:
 		m_PictureStale = false;
 		m_LampShadows = m_Lamps && m_Settings.LanternShadows;
 		m_Mine.LampShadows = m_LampShadows;
+		m_Scene.ReliefReach = m_Mine.Scene().ReliefReach = m_ReliefAsked >= 0.0f ? m_ReliefAsked : m_Settings.Relief ? kReliefReach : 0.0f;
 		m_Mine.Scene().Post.SSAO = m_Settings.SkyShade;
 		if (m_HasLook) m_Scene.Post.SSAO = m_Look.SSAO && m_Settings.SkyShade;
 		if (m_HasLook && m_DaySkies.empty()) m_Scene.Post.SunShafts = m_Settings.SunShafts ? m_Look.SunShafts : 0.0f;
@@ -10794,6 +10796,8 @@ private:
 	GB::CharacterWorld m_World;
 	MineShape m_MineShape;                    // the mine under the monte: its rock and floor (built at the start), its scene (made when it opens)
 	MineView m_Mine;
+	static constexpr float kReliefReach = 16.0f;   // m: how far the joints and the cracks of a wall have depth (Scene::ReliefReach)
+	float m_ReliefAsked = -1.0f;
 	bool m_LampShadows = true;   // the lanterns throw shadows and light the grass (--nolamps: not)
 	GB::CharacterWorld m_MineWorld;
 	MineOpenings m_MineNow;                   // what is open of it (for the ground under the player)

@@ -37,6 +37,7 @@ namespace GB
 	{
 		bool GroundMarks = false;   // the scene has a valid ground marks map (scene.Ground)
 		bool Multisample = false;   // the scene target has more than one sample
+		float ReliefReach = 0.0f;   // m: Scene::ReliefReach
 	};
 
 	// T46: whether a material has the foliage layer on: one of its values on, and opaque or masked (the translucent pass draws with the base
@@ -78,6 +79,9 @@ namespace GB
 		// Transmission only on a Blend material; any other packs zeros, so the bytes (and ids) of every other material are as before T34.
 		const bool transmission = m.Alpha == AlphaMode::Blend && m.Transmission > 0.0f;
 		if (transmission && m.InteriorMap) tex |= D::TexInterior;
+		// (never with a height map of its own, whose values it would take the place of)
+		const bool relief = m.ParallaxDepth > 0.0f && context.ReliefReach > 0.0f && m.MetallicRoughnessMap && !m.HeightMap && !m.TerrainLayers && !FoliageOn(m);
+		if (relief) tex |= D::TexParallax;
 		d.Tex.x = tex;
 
 		const bool trail = context.GroundMarks && m.TrailDepth > 0.0f;
@@ -105,7 +109,7 @@ namespace GB
 		d.Flags = glm::uvec4(layers, 0u, static_cast<uint32_t>(m.Alpha), flags);
 
 		d.Wind = glm::vec4(m.WindSway, m.WindHeight, m.WindFlutter, m.WindBase);
-		d.ModelParams = glm::vec4(m.HeightScale, m.CavityStrength, transmission ? m.Ior : 0.0f, transmission ? m.Transmission : 0.0f);
+		d.ModelParams = glm::vec4(relief ? m.ParallaxDepth : m.HeightScale, relief ? context.ReliefReach : m.CavityStrength, transmission ? m.Ior : 0.0f, transmission ? m.Transmission : 0.0f);
 		d.Layer[D::SlotGrain] = glm::vec4(m.Grain, m.GrainScale, 0.0f, 0.0f);
 		d.Layer[D::SlotMoss] = glm::vec4(m.MossColor, m.Moss);
 		d.Layer[D::SlotSand] = glm::vec4(m.SandColor, m.Sand);

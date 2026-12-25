@@ -655,6 +655,10 @@ llamadas, triángulos y CPU de cada vista (`--view-frames=60`: lo que se para ta
 - **Versiones ligeras** (`GB/Renderer/MeshLod.h`, con meshoptimizer): se usan cuando su diferencia es de menos de 0,3 píxeles, o 0,4 texeles en las
   sombras. Cada una se mide contra la malla entera: lo que dice el simplificador no basta (se comía las láminas de dos caras sin avisar).
 - **Lotes**: las matrices de todas las copias suben de una vez por pasada (`InstanceBatches.h`), y lo opaco va de cerca a lejos con el terreno al final.
+- **Relieve de las superficies** (`Scene::ReliefReach`, 16 m aquí y 0 en el motor; `LookInto` en `ObjectShaders.h`): el rayo de la vista se mete en la altura
+  del material (juntas, grietas, corteza, musgo), que además se da sombra del sol, y se funde con la distancia. La altura va en el canal libre de la textura de
+  oclusión, rugosidad y metal: ni una textura más. El suelo repite su foto unas cuatro veces más fina a menos de 24 m (`Look::Fine`, `lib/terrain_layers`).
+  En opciones, «Relieve de las superficies» (apagado en calidad baja); `--relief=<m>` para comparar (0 = nada).
 - **Texturas comprimidas** (`GB/Renderer/TextureCompression.h`, con bc7enc): el color va en BC7 y los relieves en BC5 (x e y; el shader saca z), a un byte
   por texel: 155 MB en lugar de 621. Una textura se comprime solo si se crea con `TextureUse::Picture` o `Normals` y mide 128 o más por lado; la capa de relieve del
   suelo sigue entera (sus cuatro canales no se comprimen bien juntos). El primer arranque las comprime (unos 10 s con 4 núcleos) y las guarda en

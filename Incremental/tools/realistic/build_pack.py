@@ -67,6 +67,8 @@ def main():
     if "scans" in steps: say(f"scans (triangles, size): {scans.build({a: textures.scan(cache, a) for a in textures.SCANS}, models, tex, '../tex')}")
 
     import subprocess
+    if steps & {"textures", "plants", "props"}: subprocess.run([sys.executable, str(HERE / "relief.py"), "--tex", str(tex)], check=True, stdout=subprocess.DEVNULL); say("the heights of the surfaces")
+    if steps & {"plants", "props"} and args.out == ROOT / "assets" / "realistic": subprocess.run([sys.executable, str(HERE / "stretch.py")], check=True, stdout=subprocess.DEVNULL); say("the drawn out photos laid again")
     if steps & {"plants", "props", "scans"}: subprocess.run([sys.executable, str(HERE / "faces.py"), "--fix", "--models", str(models)], check=True, stdout=subprocess.DEVNULL); say("the faces turned and the open parts double sided")
 
 

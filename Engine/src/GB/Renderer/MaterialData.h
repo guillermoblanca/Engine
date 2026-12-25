@@ -39,6 +39,8 @@ namespace GB
 		static constexpr uint32_t TexTerrainNormals = 1u << 8;   // unit 10 (only with a macro map)
 		static constexpr uint32_t TexInterior = 1u << 9;         // unit 13: the inside of the ice (T101; only with LayerTransmission)
 
+		static constexpr uint32_t TexParallax = 1u << 10;        // unit 4's alpha is a height (SurfaceMaps.h): the surface is looked into
+
 		// Flags.w
 		static constexpr uint32_t FlagFoliageNormals = 1u << 0;   // the cards keep the crown normal on both faces (no flip on back faces)
 		static constexpr uint32_t FlagAlphaToCoverage = 1u << 1;  // masked alpha leaves as coverage (a mask on a multisampled target)
@@ -92,7 +94,7 @@ namespace GB
 		glm::uvec4 Flags{ 0u };          // x Layer* bits, y shading model (0: standard), z alpha mode (0 opaque, 1 mask, 2 blend), w Flag* bits
 		glm::vec4 Wind{ 0.0f };          // x sway, y height of full sway above w (negative: below), z flutter, w height where it starts (A11)
 		glm::vec4 ModelParams{ 0.0f };   // standard: x height (displacement) scale, y cavity strength, z index of refraction and w transmission
-		                                 // amount (T34; both 0 without LayerTransmission)
+		                                 // amount (T34; both 0 without LayerTransmission). With TexParallax: x its depth (uv units), y how far off it is seen (m)
 		glm::vec4 Layer[LayerSlots] = {};
 	};
 

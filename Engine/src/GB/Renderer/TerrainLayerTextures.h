@@ -43,6 +43,7 @@ namespace GB
 			// the rock's banding, a trail tinted in by the editor), not the layer colours a second time. Equal to MeanColor except where the
 			// near look is not the far one (the forest floor under the canopy the macro map paints).
 			glm::vec3 MacroColor;
+			bool Fine = false;        // its relief again, finer, close up (lib/terrain_layers): the photos
 		};
 		// The sets of looks a terrain can be drawn with (TerrainGpu's constructor). Standard is every world of the game. CrispMeadow (La isla
 		// que se hace sola, 22-12: the ground seen from the eyes of a walker, low-poly and warm) draws the grass, the dry grass and the damp

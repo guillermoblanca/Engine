@@ -40,6 +40,7 @@ namespace GB
 		float CavityStrength = 0.6f;
 
 		const Texture2D* MetallicRoughnessMap = nullptr;
+		float ParallaxDepth = 0.0f;   // > 0: MetallicRoughnessMap holds a height in its alpha (SurfaceMaps.h), this share of a tile deep (Scene::ReliefReach)
 		const Texture2D* OcclusionMap = nullptr;
 		float OcclusionStrength = 1.0f;
 		const Texture2D* EmissiveMap = nullptr;

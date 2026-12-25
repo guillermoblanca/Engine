@@ -1,6 +1,7 @@
 // GB/Renderer/TextureCompression.h without a window: the blocks of a normal map read back near what they were, the mips are all there, what is
 // kept on disk comes back the same, and nothing is compressed unless it is asked for.
 #include "GB/Core/Jobs.h"
+#include "GB/Renderer/SurfaceMaps.h"
 #include "GB/Renderer/TextureCompression.h"
 #include <algorithm>
 #include <cmath>
@@ -128,6 +129,29 @@ int GBTest_texture_compression(int, char**)
 	TextureCompression::Disable();
 	std::filesystem::remove(folder / "other.txt");
 	std::filesystem::remove(folder);
+
+	// ---- the height of a surface: a grey picture beside its AO, roughness and metal, put in their alpha (SurfaceMaps)
+	{
+		const std::filesystem::path beside = std::filesystem::temp_directory_path() / "gb_surface_maps_test";
+		std::filesystem::create_directories(beside);
+		const std::string arm = (beside / "wall_arm.ppm").string(), height = (beside / "wall_height.ppm").string();
+		std::filesystem::remove(height);   // (of a run that was cut)
+		Image surface;
+		surface.Width = surface.Height = 4;
+		surface.Pixels.assign(4 * 4 * 4, 200);
+		const std::vector<uint8_t> before = surface.Pixels;
+		Expect(SurfaceMaps::HeightBeside(arm).empty() && !SurfaceMaps::AddHeight(surface, arm) && surface.Pixels == before, "without a height the map stays as it is");
+		{ std::ofstream f(height, std::ios::binary); f << "P6\n2 2\n255\n"; for (const int v : { 0, 100, 0, 100 }) for (int i = 0; i < 3; ++i) f.put(static_cast<char>(v)); }
+		Expect(SurfaceMaps::HeightBeside(arm) == height && SurfaceMaps::HeightBeside((beside / "wall_albedo.ppm").string()).empty(), "it is looked for beside the _arm alone");
+		Expect(SurfaceMaps::AddHeight(surface, arm), "a height beside it goes in");
+		bool rest = true;
+		for (size_t i = 0; i < surface.Pixels.size(); ++i) rest &= i % 4 == 3 || surface.Pixels[i] == before[i];
+		const auto a = [&](size_t x) { return static_cast<int>(surface.Pixels[x * 4 + 3]); };
+		Expect(rest && a(1) == 25 && a(2) == 75, "in the alpha alone, between its points when it is smaller");
+		Expect(a(0) == 25 && a(3) == 75, "and round the edge, for the tile repeats");
+		std::filesystem::remove(height);
+		std::filesystem::remove(beside);
+	}
 
 	if (g_Failures) std::printf("FAILED (%d failures)\n", g_Failures);
 	else std::printf("OK\n");
