@@ -13,13 +13,13 @@ namespace GB::Incremental
 			{ "forward", "Forward", Key::W }, { "back", "Backward", Key::S }, { "left", "Left", Key::A }, { "right", "Right", Key::D },
 			{ "run", "Run", Key::LeftShift }, { "jump", "Jump", Key::Space }, { "use", "Use", Key::E }, { "upgrades", "Upgrades", Key::Tab },
 			{ "look", "Look round", Key::F }, { "eat", "Eat", Key::Q }, { "crop", "Another crop, remake a tool", Key::R }, { "bench", "Place the workbench", Key::B },
-			{ "sweep", "Sweeping blow", Key::Z }, { "whistle", "Whistle", Key::X }, { "eye", "Stonecutter's eye", Key::C } };
+			{ "sweep", "Sweeping blow", Key::Z }, { "whistle", "Whistle", Key::X }, { "eye", "Stonecutter's eye", Key::C }, { "lantern", "Hand lantern", Key::V } };
 		return keys;
 	}
 
-	std::array<Key, 15> KeyMap::Born()
+	std::array<Key, 16> KeyMap::Born()
 	{
-		std::array<Key, 15> born{};
+		std::array<Key, 16> born{};
 		for (size_t i = 0; i < born.size(); ++i) born[i] = GameKeys().at(i).Born;
 		return born;
 	}
@@ -32,11 +32,11 @@ namespace GB::Incremental
 	void KeyMap::Read(const std::map<std::string, std::string>& moved)
 	{
 		m_Now = Born();
-		std::array<Key, 15> next = m_Now;
+		std::array<Key, 16> next = m_Now;
 		for (size_t i = 0; i < next.size(); ++i)
 			if (const auto it = moved.find(GameKeys()[i].Id); it != moved.end())
 				if (Key key; GB::FindKey(it->second, key) && Free(key)) next[i] = key;
-		std::array<Key, 15> sorted = next;
+		std::array<Key, 16> sorted = next;
 		std::sort(sorted.begin(), sorted.end());
 		if (std::adjacent_find(sorted.begin(), sorted.end()) == sorted.end()) m_Now = next;
 		m_Moved = m_Now != Born();

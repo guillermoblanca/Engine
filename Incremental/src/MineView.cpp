@@ -313,6 +313,8 @@ namespace GB::Incremental
 			const glm::vec3 right = glm::normalize(glm::cross(look, glm::vec3(0, 1, 0)) + glm::vec3(1e-5f));
 			const float waver = 1.0f + 0.03f * std::sin(time * 7.0f) + 0.02f * std::sin(time * 17.0f);
 			m_Scene.PointLights.push_back({ eye - 0.35f * look - 0.25f * right + glm::vec3(0.0f, 0.3f, 0.0f), d.Hand.Color, d.Hand.Intensity * waver * glm::mix(1.0f, d.Hand.Lit, m_Round), d.Hand.Radius, 1.7f, false });
+			if (game.HandLight())   // (and the lantern in the hand: ahead of the arm, so it lights the way and not the sleeve)
+				m_Scene.PointLights.push_back({ eye + 1.3f * look - 0.3f * right + glm::vec3(0.0f, 0.1f, 0.0f), d.Hand.Color, 0.9f * d.Hand.Intensity * waver, 1.35f * d.Hand.Radius, 1.7f, false });
 		}
 		// the train's lanterns, one over each end: they go with it, so no wall's share counts for them either
 		const int wagons = game.TrainWagons();

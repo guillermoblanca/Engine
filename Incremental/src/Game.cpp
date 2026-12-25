@@ -454,7 +454,7 @@ namespace GB::Incremental
 
 	bool Game::CanStrike(int node) const
 	{
-		return node >= 0 && node < static_cast<int>(Nodes.size()) && Nodes[static_cast<size_t>(node)].State == NodeState::Standing &&
+		return node >= 0 && node < static_cast<int>(Nodes.size()) && Nodes[static_cast<size_t>(node)].State == NodeState::Standing && HeldTool().Role != "fish" &&
 			ZoneOpen(Nodes[static_cast<size_t>(node)].Zone) && GateOpen(Nodes[static_cast<size_t>(node)].Rule->After) && !Full(node);
 	}
 
@@ -544,6 +544,25 @@ namespace GB::Incremental
 			// what has a weight goes into the arms, like a log (propuesta-piedra-y-tala.md 2b); the rest into the stock
 			for (const auto& [res, count] : yields) { (Weight(res) > 0 ? Carried[res] : Stock[res]) += count; r.Gained[res] += count; }
 			golden(value(yields));
+			if (n.Rule->Tuft())
+			{
+				// grass: down to its stubble; with a sickle, the ones beside it go in the same stroke while they fit in the arms
+				ToStump(node);
+				const float reach = HeldTool().ReapTufts;
+				for (size_t i = 0; i < Nodes.size() && reach > 0.0f; ++i)
+				{
+					NodeInstance& m = Nodes[i];
+					if (m.Rule != n.Rule || glm::length(m.At - n.At) > reach || !CanStrike(static_cast<int>(i))) continue;
+					for (const auto& [res, count] : m.Rule->Yield)
+					{
+						const int got = YieldOf(m, count);
+						(Weight(res) > 0 ? Carried[res] : Stock[res]) += got;
+						r.Gained[res] += got;
+					}
+					m.Health = m.Rule->Health;
+					ToStump(static_cast<int>(i));
+				}
+			}
 			return r;
 		}
 		// a tree: the strike's damage beyond two of its full health gives more logs (economia-progresion-v3.md 3)
@@ -1702,18 +1721,17 @@ namespace GB::Incremental
 		const SiteInstance& st = Sites[static_cast<size_t>(site)];
 		if (!st.Built || st.Def->Id != t->CraftAt || Owns(tool)) return false;
 		if (!t->After.empty() && !Built(t->After)) return false;
-		for (const auto& [res, n] : t->CraftCost)
-			if (Count(res) < n) return false;
-		return true;
+		return CanAfford(t->CraftCost);
 	}
 
 	bool Game::Craft(const std::string& tool, int site)
 	{
 		if (!CanCraft(tool, site)) return false;
 		const Tool* t = Data->Hand.FindTool(tool);
-		for (const auto& [res, n] : t->CraftCost) Stock[res] -= n;
+		Pay(t->CraftCost);
 		Owned.insert(tool);
-		ToolId = tool;   // a tool just made is the active one (the director 2026-12-22)
+		if (t->Role == "light") LightOn = true;
+		else ToolId = tool;   // a tool just made is the active one (the director 2026-12-22)
 		return true;
 	}
 
@@ -1722,7 +1740,7 @@ namespace GB::Incremental
 		// hands.json's order (Owned is a set: alphabetical)
 		std::vector<std::string> slots;
 		for (const Tool& t : Data->Hand.Tools)
-			if (Owns(t.Id)) slots.push_back(t.Id);
+			if (Owns(t.Id) && t.Role != "light") slots.push_back(t.Id);
 		return slots;
 	}
 
@@ -1735,7 +1753,7 @@ namespace GB::Incremental
 
 	bool Game::Select(const std::string& tool)
 	{
-		if (!Owns(tool) || !Data->Hand.FindTool(tool)) return false;
+		if (!Owns(tool) || !Data->Hand.FindTool(tool) || Data->Hand.FindTool(tool)->Role == "light") return false;
 		ToolId = tool;
 		return true;
 	}
@@ -1791,6 +1809,15 @@ namespace GB::Incremental
 		r.Gained[Data->Hand.CutOutput] = s.SawPlanks;
 		if (n.Lying == 0) ToStump(node);
 		return r;
+	}
+
+	int Game::ToolNeeds(const std::string& resource) const
+	{
+		int n = 0;
+		if (resource == "coin") return n;
+		for (const Tool& t : Data->Hand.Tools)
+			if (const auto it = t.CraftCost.find(resource); it != t.CraftCost.end() && !Owns(t.Id) && !t.CraftAt.empty() && GateOpen(t.After)) n += it->second;
+		return n;
 	}
 
 	std::string Game::CraftableAt(int site) const
@@ -1898,13 +1925,13 @@ namespace GB::Incremental
 		if (CarriedLogs > 0) return { Data->Hand.CutResource, CarriedLogs };
 		if (CarriedPlanks > 0) return { Data->Hand.CutOutput, CarriedPlanks };
 		for (const auto& [res, n] : Carried)
-			if (n > 0 && ec.SalePrices.count(res)) return { res, n };
+			if (n > 0 && ec.SalePrices.count(res) && ToolNeeds(res) == 0) return { res, n };
 		if (carriedOnly) return { "", 0 };
 		const int site = CurrentSiteIndex();
 		for (const Economy::SaleItem& it : ec.SaleItems)
 		{
 			// the stock the current goal's materials still need stays (the house's stone is not sold from under it)
-			const int n = Count(it.Resource) - MaterialNeeded(site, it.Resource) - (it.Resource == Data->Clay.Output ? TilesKept() : 0);
+			const int n = Count(it.Resource) - MaterialNeeded(site, it.Resource) - (it.Resource == Data->Clay.Output ? TilesKept() : 0) - ToolNeeds(it.Resource);
 			const auto pr = ec.SalePrices.find(it.Resource);
 			if (n > 0 && pr != ec.SalePrices.end() && pr->second > 0) return { it.Resource, it.PerUse > 0 ? std::min(it.PerUse, n) : n };
 		}
@@ -2162,7 +2189,7 @@ namespace GB::Incremental
 				break;
 			case NodeState::Stump:
 				// the tree grows back alone (the director 2026-12-22 decision 10), from the bare stump
-				if (n.Rule->Plant)
+				if (n.Rule->Plant || n.Rule->Tuft())
 				{
 					n.Timer += dt * regrow;
 					if (n.Timer >= n.Rule->StumpSeconds) { n.State = NodeState::Sprout; n.Timer = 0.0f; }
@@ -2179,7 +2206,7 @@ namespace GB::Incremental
 					n.State = NodeState::Standing;
 					n.Timer = 0.0f;
 					n.Health = n.Rule->Health;
-					n.Scale = h.PlantScale;
+					if (n.Rule->Plant) n.Scale = h.PlantScale;
 				}
 				break;
 			default:

@@ -176,6 +176,20 @@
     {"element": "furn_board", "zone": "casa", "x": -6.4, "y": 37.77, "yaw": 0.0, "scale": 1.0},
     {"element": "furn_springs", "zone": "casa", "x": -7.2, "y": 33.7, "yaw": 0.0, "scale": 1.0},
     {"element": "furn_oilcan", "zone": "casa", "x": -5.7, "y": 33.5, "yaw": 0.0, "scale": 1.0},
-    {"element": "copper_vein", "zone": "cantera", "x": 46.0, "y": 32.0, "yaw": 328, "scale": 1.0}
+    {"element": "copper_vein", "zone": "cantera", "x": 46.0, "y": 32.0, "yaw": 328, "scale": 1.0},
+    {"element": "esparto", "zone": "faldas", "x": 22.0, "y": 48.0, "yaw": 0, "scale": 1.00},
+    {"element": "esparto", "zone": "faldas", "x": 23.3, "y": 48.4, "yaw": 137, "scale": 0.85},
+    {"element": "esparto", "zone": "faldas", "x": 22.4, "y": 49.4, "yaw": 274, "scale": 1.12},
+    {"element": "esparto", "zone": "faldas", "x": 12.0, "y": 38.5, "yaw": 51, "scale": 1.00},
+    {"element": "esparto", "zone": "faldas", "x": 13.3, "y": 38.9, "yaw": 188, "scale": 0.85},
+    {"element": "esparto", "zone": "faldas", "x": 12.4, "y": 39.9, "yaw": 325, "scale": 1.12},
+    {"element": "esparto", "zone": "faldas", "x": 30.0, "y": 34.5, "yaw": 153, "scale": 1.00},
+    {"element": "esparto", "zone": "faldas", "x": 31.3, "y": 34.9, "yaw": 290, "scale": 0.85},
+    {"element": "esparto", "zone": "faldas", "x": 30.4, "y": 35.9, "yaw": 67, "scale": 1.12},
+    {"element": "esparto", "zone": "pinar", "x": 21.5, "y": 93.5, "yaw": 255, "scale": 1.00},
+    {"element": "esparto", "zone": "pinar", "x": 22.8, "y": 93.9, "yaw": 32, "scale": 0.85},
+    {"element": "esparto", "zone": "pinar", "x": 21.9, "y": 94.9, "yaw": 169, "scale": 1.12},
+    {"element": "esparto", "zone": "faldas", "x": 2.0, "y": 51.0, "yaw": 97, "scale": 0.85},
+    {"element": "esparto", "zone": "faldas", "x": 3.3, "y": 51.4, "yaw": 194, "scale": 1.12}
   ]
 }

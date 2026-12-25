@@ -1093,6 +1093,9 @@
       "inc_pick_steel": {"note": "the pick remade of steel (hands.json tiers)", "parts": [{"name": "Pick", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_pick.glb"}]},
       "inc_crosscut_saw_iron": {"note": "the crosscut_saw remade of iron (hands.json tiers)", "parts": [{"name": "Crosscut Saw", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_crosscut_saw.glb"}]},
       "inc_crosscut_saw_steel": {"note": "the crosscut_saw remade of steel (hands.json tiers)", "parts": [{"name": "Crosscut Saw", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_crosscut_saw.glb"}]},
+      "inc_sickle": {"note": "the sickle (hands.json)", "parts": [{"name": "Handle", "shape": "cylinder", "size": [0.045, 0.3, 0.04], "pos": [0, 0.08, 0], "material": "inc_wood", "sides": 6}, {"name": "Back", "shape": "box", "size": [0.03, 0.34, 0.012], "pos": [0.05, 0.53, 0], "material": "inc_copper"}, {"name": "Point", "shape": "box", "size": [0.26, 0.03, 0.012], "pos": [-0.08, 0.7, 0], "material": "inc_copper"}]},
+      "inc_rod": {"note": "the fishing rod (hands.json)", "parts": [{"name": "Cane", "shape": "cylinder", "size": [0.032, 2.75, 0.01], "material": "inc_wood", "sides": 6}]},
+      "inc_esparto": {"note": "a tussock of esparto (hands.json nodes)", "parts": [{"name": "Esparto", "shape": "blade", "size": [0.07, 0.8, 0.3], "material": "inc_dry_grass", "count": 22, "layout": "scatter", "radius": 0.3, "jitter": 0.6}]},
       "inc_axe": {
         "note": "a felling axe (Blender model, inctools.py): a curved light-wood handle with a knob along +Y from the origin (y 0.22 in the fist), a broad iron head with a bright honed edge toward -X; the profile faces +-Z, toward the first-person camera.",
         "parts": [

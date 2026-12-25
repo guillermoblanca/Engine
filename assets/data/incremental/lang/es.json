@@ -1,6 +1,26 @@
 {
   "_doc": "Spanish text of La isla que se hace sola, read by GB::Editor::Lang (the same reader as assets/ui/lang/es.json, compiled into the Incremental executable). Saved as UTF-8: nlohmann rejects any other encoding. Keys are the English text the code writes.",
   "ui": {
+    "Hand lantern": "Farol de mano",
+    "It let go. The float is still out": "Lo ha soltado. El corcho sigue en el agua",
+    "The line snapped: let go while it pulls": "Se ha partido el sedal: afloja mientras tira",
+    "The first one: {0} of {1} kinds": "El primero: {0} de {1} especies",
+    "The hook was already tied. Someone meant to come back.": "El anzuelo ya estaba atado. Alguien pensaba volver.",
+    "nothing bites now": "ahora no pica nada",
+    "now bites: {0}": "ahora pica: {0}",
+    "[click] cast the line": "[clic] lanzar el sedal",
+    "Wait for the float to go under": "Espera a que se hunda el corcho",
+    "Now! [click]": "¡Ahora! [clic]",
+    "something pulls": "algo tira",
+    "It pulls: let go of the line": "Tira fuerte: suelta el sedal",
+    "[click] hold it: bring it in": "[clic] mantén pulsado: recoge",
+    "cut": "segado",
+    "Cuts esparto by clumps ({0} each); ripe beds, all at once and +{1}": "Siega el esparto por matas ({0} cada uno) y los bancales maduros a la vez, +{1}",
+    "It lights the night and the mine; squid come to it": "Alumbra la noche y la mina; atrae a los calamares",
+    "Fish the cove and the pools: {0} kinds, {1} to {2} coins": "Pesca en la cala y las pozas: {0} especies, de {1} a {2} monedas",
+    "In your left hand: [V] lights it and puts it out": "En la mano izquierda: [V] lo enciende y lo apaga",
+    "{0}: esparto and ripe beds": "{0}: esparto y bancales maduros",
+    "{0}: look at the water and click": "{0}: mira al agua y haz clic",
     "A clean joint: x{0}": "Junta limpia: x{0}",
     "The carpenter's bench": "El banco de carpintero",
     "[E] join, with the mark in the gold: x{0}": "[E] golpe; en lo dorado, x{0}",
@@ -712,7 +732,8 @@
     "of damage": "de daño",
     "Sow a bed in the vega (E) and harvest it": "Siembra un bancal de la vega (E) y cosecha lo que dé"
   },
-  "names": {
+  "names": { 
+    "water": {"cove": "El mar de la cala", "fall": "La poza del salto", "spring": "La poza del bosque"},
     "key": {"Space": "Espacio", "LeftShift": "Mayús", "RightShift": "Mayús dcha.", "LeftControl": "Ctrl", "RightControl": "Ctrl dcha.", "LeftAlt": "Alt", "RightAlt": "Alt Gr", "Backspace": "Retroceso", "Insert": "Insert", "Delete": "Supr", "Up": "Arriba", "Down": "Abajo", "Left": "Izquierda", "Right": "Derecha", "PageUp": "Re Pág", "PageDown": "Av Pág", "Home": "Inicio", "End": "Fin", "Comma": ",", "Period": ".", "Minus": "-", "Slash": "/", "Apostrophe": "'"},
     "mineWork": {"shoring": "Apuntalar la galería", "wagon": "Otra vagoneta", "miner": "Minero autómata", "drill": "Mejores picos", "haul": "Tren automático"},
     "mineSection": {"entrada": "la entrada", "ramal": "el ramal del hierro", "galeria": "la galería", "camara": "la gran cámara", "pasarela": "la pasarela", "paso": "el paso del ramal a la cámara", "fondo": "el fondo de la vía"},
@@ -731,7 +752,7 @@
       "hito4": "Se abre la bajada norte",
       "hito5": "Se abre la cumbre"
     },
-    "material": { "wood": "madera", "stone": "piedra", "clay": "arcilla", "metal": "metal" },
+    "material": { "grass": "esparto", "wood": "madera", "stone": "piedra", "clay": "arcilla", "metal": "metal" },
     "goal": {
       "workbench": "Banco de trabajo",
       "better_saw_bench": "Banco mejorado",
@@ -749,7 +770,7 @@
     },
     "elderPart": { "spring": "el muelle real", "gear": "una rueda dentada", "key": "la llave de dar cuerda", "lens": "la lente de un ojo", "valve": "la válvula de una lámpara" },
     "clayWork": { "clay_wheel": "Noria de barro", "clay_pipes": "Riego de caños", "second_chamber": "Segunda cámara" },
-    "resource": { "native_copper": "cobre nativo", "iron_ore": "mineral de hierro", "malachite": "malaquita", "hematite": "hematites", "silver_ore": "mineral de plata", "quartz": "cuarzo", 
+    "resource": { "esparto": "esparto", "fish_bream": "sargos", "fish_gilt": "doradas", "fish_squid": "calamares", "fish_trout": "truchas", "fish_eel": "anguilas", "native_copper": "cobre nativo", "iron_ore": "mineral de hierro", "malachite": "malaquita", "hematite": "hematites", "silver_ore": "mineral de plata", "quartz": "cuarzo", 
       "log": "troncos",
       "plank": "tablones",
       "tile": "tejas",
@@ -771,7 +792,7 @@
       "veg_potato": "patatas",
       "veg_bean": "habas"
     },
-    "element": {
+    "element": { "esparto": "Mata de esparto", "tool_sickle": "Hoz", "tool_rod": "Caña de pescar", "tool_lantern": "Farol de mano",
       "pine": "Pino piñonero",
       "pine_felled": "Pino talado",
       "olive": "Olivo",
@@ -900,7 +921,7 @@
       "furn_springs": "Muelles de reloj",
       "furn_oilcan": "Aceitera"
     },
-    "resource1": { "native_copper": "cobre nativo", "iron_ore": "mineral de hierro", "malachite": "malaquita", "hematite": "hematites", "silver_ore": "mineral de plata", "quartz": "cuarzo", 
+    "resource1": { "esparto": "esparto", "fish_bream": "sargo", "fish_gilt": "dorada", "fish_squid": "calamar", "fish_trout": "trucha", "fish_eel": "anguila", "native_copper": "cobre nativo", "iron_ore": "mineral de hierro", "malachite": "malaquita", "hematite": "hematites", "silver_ore": "mineral de plata", "quartz": "cuarzo", 
       "log": "tronco",
       "plank": "tablón",
       "seed": "semilla",
@@ -921,7 +942,7 @@
     },
     "skill": {"sweep": "Barrido", "whistle": "Silbato", "eye": "Ojo de cantero"},
     "tier": {"axe_stone": "Hacha de piedra", "axe_copper": "Hacha de cobre", "axe_iron": "Hacha de hierro", "axe_steel": "Hacha de acero", "hand_saw_copper": "Sierra de cobre", "hand_saw_iron": "Sierra de hierro", "hand_saw_steel": "Sierra de acero", "pick_copper": "Pico de cobre", "pick_iron": "Pico de hierro", "pick_steel": "Pico de acero", "crosscut_saw_iron": "Sierra grande de hierro", "crosscut_saw_steel": "Sierra grande de acero"},
-    "tool": {
+    "tool": { "sickle": "Hoz", "lantern": "Farol de mano", "rod": "Caña de pescar",
       "hands": "Mano",
       "axe": "Hacha",
       "hand_saw": "Sierra de mano",

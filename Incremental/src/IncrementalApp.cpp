@@ -153,7 +153,7 @@ namespace
 	// What the crosshair is on.
 	struct Target
 	{
-		enum class Kind { None, Node, Site, Pile, Static, Hito, Furniture, Bed, Choice, Lantern, Order, Elder, ElderPart, Kiln, Zip, Joinery, MineGate, Vein, Wagon, Heap, Tip, Lamp, Points, Bell } What = Kind::None;   // Furniture: Index into hands.json house furniture; Bed: into Game::Beds; Lantern: into HoursDef::Lanterns; Elder, ElderPart: into EldersDef::List; Lamp: the stretch it would light; Vein, Heap: into mine.json veins, stops
+		enum class Kind { None, Node, Site, Pile, Static, Hito, Furniture, Bed, Choice, Lantern, Order, Elder, ElderPart, Kiln, Zip, Joinery, Water, MineGate, Vein, Wagon, Heap, Tip, Lamp, Points, Bell } What = Kind::None;   // Furniture: Index into hands.json house furniture; Bed: into Game::Beds; Lantern: into HoursDef::Lanterns; Elder, ElderPart: into EldersDef::List; Lamp: the stretch it would light; Water: into fishing.json waters, Point where the float falls; Vein, Heap: into mine.json veins, stops
 		int Index = -1;
 		glm::vec3 Point{ 0.0f };   // where a strike lands (the chips)
 		glm::vec3 Centre{ 0.0f };  // of the thing, and its size: the HUD's marks round it
@@ -604,6 +604,8 @@ protected:
 		UpdateClay(dt);
 		UpdateZip();
 		m_JoineryAge = std::min(9.0f, m_JoineryAge + dt);
+		m_CastAge = std::min(9.0f, m_CastAge + dt);
+		m_CatchAge = std::min(9.0f, m_CatchAge + dt);
 		UpdateHudData(dt);
 		AnnounceOrder();
 		UpdateLookAt();
@@ -621,7 +623,12 @@ protected:
 		}
 		else if (!m_Panel && !m_FixedCamera && m_Solo.empty() && !m_Ride.On())
 		{
-			if (m_Mending < 0) UpdateStrikes(input, dt);
+			const bool rod = m_Game.HeldTool().Role == "fish";
+			if (m_Mending < 0 && rod) UpdateFishing(input, dt);
+			else { m_Game.StopFishing(); if (m_Mending < 0) UpdateStrikes(input, dt); }
+			const bool v = input.IsKeyDown(Key::V);
+			if (v && !m_VWasDown && m_Game.ToggleLight()) PlaySfx("lamp", 0.5f, 0.03f);
+			m_VWasDown = v;
 			UpdateSlots(input);
 			UpdateSkills(input);
 			if (e && !m_EWasDown) Use();
@@ -892,6 +899,8 @@ private:
 			const glm::vec2 at = glm::mix(d.KilnAt, d.Front, 0.62f);
 			lit.push_back({ { at.x, GroundAt(d.KilnAt) + 0.55f, at.y }, { 1.0f, 0.42f, 0.12f }, 2.6f * Flame(), 6.0f, 0.0f, true, m_LampShadows });
 		}
+		if (LanternHeld() && !InMine())
+			lit.push_back({ LanternAt(), { 1.0f, 0.60f, 0.27f }, 7.0f * (1.0f + 0.03f * std::sin(m_Time * 9.1f) + 0.02f * std::sin(m_Time * 23.0f)), 13.0f, 0.8f, false, false });
 		std::vector<GB::PointLight>& all = m_Scene.PointLights;
 		const auto first = all.begin() + static_cast<std::ptrdiff_t>(std::min(m_LampFirst, all.size()));
 		all.insert(all.erase(first, first + static_cast<std::ptrdiff_t>(std::min(m_LampCount, all.size() - std::min(m_LampFirst, all.size())))), lit.begin(), lit.end());
@@ -1438,6 +1447,63 @@ private:
 			}
 			g.CarriedLogs = 1;
 			if (state == "sawing") { g.Owned.insert("axe"); g.Owned.insert("hand_saw"); g.ToolId = "hand_saw"; g.CarriedLogs = 0; }
+		}
+		else if (state.rfind("fish", 0) == 0 || state.rfind("lantern_hand", 0) == 0 || state.rfind("esparto", 0) == 0)
+		{
+			// the sickle, the lantern and the rod: the house's third phase stands and the forest's pass is open
+			for (SiteInstance& st : g.Sites)
+			{
+				st.Built = true;
+				st.Delivered = st.Target->Amount;
+				for (const auto& [res, n] : st.Target->Materials) st.Given[res] = n;
+				if (st.Target->Id == "house3") break;
+			}
+			if (const int h1 = g.HitoIndex("hito1"); h1 >= 0) { g.Hitos[static_cast<size_t>(h1)].Paid = g.Hitos[static_cast<size_t>(h1)].Open = true; g.HitosOpened = 1; }
+			for (const char* tool : { "axe", "hand_saw", "sickle", "lantern", "rod" }) g.Owned.insert(tool);
+			if (state == "esparto_bench") g.Owned.erase("lantern"), g.Owned.erase("rod");
+			g.StepsDone = 20;
+			g.Stock["coin"] = 52000;
+			g.Stock["esparto"] = state == "esparto_bench" ? 7 : 0;
+			const bool esparto = state.rfind("esparto", 0) == 0;
+			g.LightOn = !esparto && state.find("day") == std::string::npos;
+			g.ToolId = esparto ? "sickle" : state.rfind("fish", 0) == 0 ? "rod" : "axe";
+			glm::vec2 eye = PlanToWorld({ 6.6f, -5.4f }), to = PlanToWorld({ 6.4f, -11.0f });
+			float pitch = -17.0f;
+			if (state.find("pool") != std::string::npos) { eye = PlanToWorld({ -26.6f, 61.6f }); to = m_Content.Fishing.Waters[1].At; pitch = -24.0f; }
+			if (esparto)
+			{
+				glm::vec2 at(0.0f);
+				if (state == "esparto_bench") { for (const SiteInstance& st : g.Sites) if (st.Target->Id == "workbench") at = st.At; }
+				else for (const NodeInstance& n : g.Nodes) if (n.Element == "esparto") { at = n.At; break; }
+				to = at;
+				eye = at + glm::vec2(0.3f, 2.0f);
+				pitch = -30.0f;
+				if (state == "esparto_cut") for (NodeInstance& n : g.Nodes) if (n.Element == "esparto" && glm::length(n.At - at) < 1.2f) { n.State = glm::length(n.At - at) < 0.1f ? NodeState::Stump : NodeState::Young; }
+			}
+			FishingState& fs = g.Fishing;
+			if (state.find("fight") != std::string::npos || state.find("bite") != std::string::npos || state.find("wait") != std::string::npos)
+			{
+				fs.Water = state.find("pool") != std::string::npos ? 1 : 0;
+				fs.At = to;
+				fs.Fish = m_Content.Fishing.Fish.front().Id;
+				fs.Phase = state.find("fight") != std::string::npos ? FishingPhase::Fighting : state.find("bite") != std::string::npos ? FishingPhase::Biting : FishingPhase::Waiting;
+				fs.Until = fs.PullUntil = 1e6f;
+				fs.Line = 0.7f;
+				fs.Tension = 0.6f;
+				fs.Pulling = true;
+			}
+			if (const size_t cut = state.find("fish_caught_"); cut == 0)
+			{
+				const std::string kind = "fish_" + state.substr(12, state.find('_', 12) - 12);
+				if (const FishDef* f = m_Content.Fishing.Find(kind)) { m_CatchModel = f->Model; m_CatchAge = -1000.0f; }
+			}
+			if (!m_FixedCamera)
+			{
+				const glm::vec2 d = to - eye;
+				m_Yaw = std::atan2(-d.x, -d.y);
+				m_Pitch = glm::radians(pitch);
+				m_Player.SetPosition(m_World, eye.x, eye.y, m_Yaw);
+			}
 		}
 		else if (state == "skills" || state == "skills_charge" || state == "skills_weak" || state == "copper" || state == "tiers")
 		{
@@ -2794,6 +2860,14 @@ private:
 				AddElement(n.Element, glm::scale(glm::rotate(world, glm::radians(n.Yaw), glm::vec3(0, 1, 0)), glm::vec3(n.Scale)));
 				continue;
 			}
+			if (n.Rule->Tuft() && n.State != NodeState::Standing)
+			{
+				// the grass cut: its stubble, and the new blades that come up through it
+				const float grown = n.State == NodeState::Stump ? 0.0f : n.State == NodeState::Sprout ? 0.45f * n.Timer / n.Rule->SproutSeconds : 0.45f + 0.55f * n.Timer / n.Rule->YoungSeconds;
+				if (m_HasLook) m_VisualCache->AddModel("real_esparto_cut", 1.0f, 0, ElementMatrix(base, n.Yaw, n.Scale), m_Scene, 60.0f);
+				if (grown > 0.12f || !m_HasLook) AddElement(n.Element, glm::scale(ElementMatrix(base, n.Yaw, n.Scale), glm::vec3(0.5f + 0.5f * grown, std::max(grown, 0.15f), 0.5f + 0.5f * grown)));
+				continue;
+			}
 			switch (n.State)
 			{
 			case NodeState::Standing:
@@ -3028,6 +3102,16 @@ private:
 			roll += (kHitRoll + 12.0f - roll) * m_SawPose;
 			lunge += (1.1f * m_SawSlide - lunge) * m_SawPose;
 		}
+		if (m_Game.HeldTool().Role == "fish")
+		{
+			// the rod: back over the shoulder and out with the cast; up when the float goes under; bowed and trembling with what pulls
+			const FishingState& fs = m_Game.Fishing;
+			angle = 24.0f;
+			roll = -4.0f;
+			if (m_CastAge < 0.7f) angle += m_CastAge < 0.22f ? 46.0f * smooth(m_CastAge / 0.22f) : m_CastAge < 0.36f ? 46.0f - 74.0f * smooth((m_CastAge - 0.22f) / 0.14f) : -28.0f * (1.0f - smooth((m_CastAge - 0.36f) / 0.34f));
+			if (fs.Phase == FishingPhase::Fighting) { angle += 8.0f - 26.0f * fs.Tension + (fs.Pulling ? 2.2f * std::sin(m_Time * 31.0f) : 0.0f); roll += 5.0f * std::sin(m_Time * 2.3f); }
+			if (m_CatchAge < 1.8f) angle += 30.0f * smooth(m_CatchAge / 0.3f) * (1.0f - smooth((m_CatchAge - 1.3f) / 0.5f));
+		}
 		if (m_Mending >= 0)   // the wrench on a nut: turned, and back for another bite
 		{
 			const float bite = std::sin(5.2f * m_MendClock);
@@ -3039,6 +3123,7 @@ private:
 		frame[3] = glm::vec4(EyePosition() + r * (0.24f - 0.12f * std::max(lunge, 0.0f)) + u * (-0.27f + bob + 0.1f * std::max(lunge, 0.0f)) + f * (0.42f + 0.08f * lunge), 1.0f);
 		const glm::mat4 hand = glm::scale(glm::rotate(glm::rotate(frame, glm::radians(roll), glm::vec3(0, 0, 1)), glm::radians(angle), glm::vec3(1, 0, 0)), glm::vec3(0.8f));
 		m_VisualCache->AddModel("inc_hand", 1.0f, 0, hand, *m_Draw);
+		if (LanternHeld()) AddLantern(frame);
 		const Tool& tool = m_Game.HeldTool();   // the active slot (keys 1-9, the wheel)
 		if (const std::string element = m_Mending >= 0 ? "tool_wrench" : m_Game.ElementOf(tool); !element.empty())
 		{
@@ -3048,6 +3133,7 @@ private:
 			held = glm::scale(held, glm::vec3(0.45f));
 			held = glm::translate(held, glm::vec3(0.0f, -0.22f, 0.0f));
 			AddElement(element, held);
+			if (tool.Role == "fish" && m_Mending < 0) AddLine(glm::vec3(held * glm::vec4(-0.05f, 2.75f, 0.0f, 1.0f)));
 		}
 		if (m_Game.CarriedLogs > 0)
 		{
@@ -3795,6 +3881,190 @@ private:
 			line((g.CanAfford(w->Cost) ? "[R] " : "") + m_Lang.Name("clayWork", w->Id, w->Id) + ": " + CostText(w->Cost) + "\n" + ClayGain(*w));
 	}
 
+	// ---- the hand lantern (hands.json tools, role light): lit it hangs from the left hand; put out, it hangs from the belt and is not seen
+	bool LanternHeld() const { return m_Game.HandLight() && !m_FixedCamera && !m_Title && m_ArrivalClock < 0.0f && !m_Ride.On(); }
+	glm::vec3 LanternAt() const
+	{
+		const glm::vec3 f = LookDirection(), r = glm::normalize(glm::cross(f, glm::vec3(0, 1, 0)));
+		return EyePosition() + 0.55f * f - 0.30f * r - glm::vec3(0.0f, 0.22f, 0.0f);
+	}
+	void AddLantern(const glm::mat4& frame)
+	{
+		glm::mat4 at = frame;
+		const float step = 0.008f * std::sin(m_Time * 1.7f);
+		at[3] = glm::vec4(EyePosition() - 0.40f * glm::vec3(frame[0]) + (-0.10f + step) * glm::vec3(frame[1]) - 0.66f * glm::vec3(frame[2]), 1.0f);
+		const glm::mat4 hand = glm::scale(glm::rotate(glm::rotate(at, glm::radians(14.0f), glm::vec3(0, 1, 0)), glm::radians(34.0f), glm::vec3(1, 0, 0)), glm::vec3(0.8f)) * glm::rotate(glm::mat4(1.0f), glm::radians(-90.0f), glm::vec3(0, 0, 1));
+		m_VisualCache->AddModel("real_hand_left", 1.0f, 0, hand, *m_Draw);
+		// upright from the fist, swinging a little behind what one does
+		glm::mat4 hung = glm::translate(glm::mat4(1.0f), glm::vec3(hand * glm::vec4(0.0f, 0.0f, -0.02f, 1.0f)));
+		hung = glm::rotate(hung, m_Yaw, glm::vec3(0, 1, 0));
+		hung = glm::rotate(hung, 0.05f * std::sin(m_Time * 2.1f), glm::vec3(0, 0, 1));
+		m_VisualCache->AddModel("real_hand_lantern", 1.0f, 0, glm::scale(hung, glm::vec3(0.62f)), *m_Draw);
+	}
+
+	// ---- the rod (fishing.json; Fishing.cpp)
+	// Where the line of sight meets a water the rod reaches, clear of the ground and of the dock; -1: none.
+	int WaterLookedAt(const glm::vec3& eye, const glm::vec3& dir, glm::vec3& point) const
+	{
+		if (dir.y > -0.03f) return -1;
+		const std::vector<FishingWater>& waters = m_Content.Fishing.Waters;
+		for (size_t i = 0; i < waters.size(); ++i)
+		{
+			const FishingWater& w = waters[i];
+			const float t = (w.Level - eye.y) / dir.y;
+			const glm::vec3 p = eye + dir * t;
+			const glm::vec2 q(p.x, p.z);
+			if (t <= 0.0f || !m_Game.WaterOpen(static_cast<int>(i)) || glm::length(q - w.At) > w.Radius || glm::length(q - glm::vec2(eye.x, eye.z)) > m_Content.Fishing.Reach || GroundAt(q) > w.Level - 0.08f) continue;
+			bool clear = std::none_of(m_Look.Decks.begin(), m_Look.Decks.end(), [&](const Look::Deck& d) { return q.x > d.Min.x - 0.2f && q.x < d.Max.x + 0.2f && q.y > d.Min.y - 0.2f && q.y < d.Max.y + 0.2f; });
+			for (const GB::SolidObstacle& o : m_World.Solids)   // (not into the moored boat, nor onto a stone)
+			{
+				if (!clear) break;
+				if (o.Top < w.Level + 0.1f) continue;
+				const glm::vec2 d = q - o.Center;
+				const float co = std::cos(o.Yaw), si = std::sin(o.Yaw);
+				const glm::vec2 l{ std::fabs(co * d.x - si * d.y), std::fabs(si * d.x + co * d.y) };
+				clear = o.Round ? glm::length(d) > o.HalfSize.x + 0.1f : l.x > o.HalfSize.x + 0.1f || l.y > o.HalfSize.y + 0.1f;
+			}
+			for (int k = 1; k < 12 && clear; ++k) { const glm::vec3 a = eye + dir * (t * static_cast<float>(k) / 12.0f); clear = GroundAt({ a.x, a.z }) < a.y; }
+			if (!clear) continue;
+			point = p;
+			return static_cast<int>(i);
+		}
+		return -1;
+	}
+
+	void UpdateFishing(const GB::IInputSource& input, float dt)
+	{
+		Game& g = m_Game;
+		FishingState& s = g.Fishing;
+		const bool down = m_HoldLeft || (m_CursorCaptured && input.IsMouseDown(GB::MouseButton::Left)), right = m_CursorCaptured && input.IsMouseDown(GB::MouseButton::Right);
+		const bool pressed = down && !m_LmbWasDown;
+		m_LmbWasDown = down;
+		m_RmbWasDown = right;
+		m_StrikeQueued = false;
+		m_Charge = -1.0f;
+		if (s.Phase == FishingPhase::None)
+		{
+			if (!pressed || m_Target.What != Target::Kind::Water) return;
+			if (!g.CanCast(m_Target.Index)) { AddFloater(m_Lang.Text("Your load is full: sell at the box"), Rgba(230, 180, 120), false); return; }
+			g.Cast(m_Target.Index, { m_Target.Point.x, m_Target.Point.z });
+			m_CastAge = 0.0f;
+			m_CatchAge = 9.0f;
+			PlaySfx("sweep", 0.5f);
+			return;
+		}
+		const glm::vec3 me = m_Player.GetPosition();
+		if (glm::length(s.At - glm::vec2(me.x, me.z)) > m_Content.Fishing.Reach + 2.5f || right) { g.StopFishing(); return; }
+		const glm::vec3 there(s.At.x, m_Content.Fishing.Waters[static_cast<size_t>(s.Water)].Level, s.At.y);
+		if (pressed && s.Phase == FishingPhase::Waiting && s.Clock > 0.4f) { g.StopFishing(); PlaySfx("tick", 0.4f); return; }   // (brought in with nothing)
+		if (pressed && g.HookFish()) { PlaySfx("pry", 0.5f); m_Trauma = std::min(1.0f, m_Trauma + 0.15f); }
+		const std::string fish = s.Fish;
+		switch (g.TickFishing(std::min(dt, 0.1f), down))
+		{
+		case FishingEvent::Splash: PlaySfx("splash", 0.55f, 0.07f, &there); break;
+		case FishingEvent::Bite: PlaySfx("splash", 0.9f, 0.05f, &there); PlaySfx("bell", 0.25f, 0.0f); break;
+		case FishingEvent::Missed: AddFloater(m_Lang.Text("It let go. The float is still out"), Rgba(200, 205, 208), false); break;
+		case FishingEvent::Snapped: AddFloater(m_Lang.Text("The line snapped: let go while it pulls"), Rgba(255, 150, 90), true); PlaySfx("tick", 0.9f, 0.0f); m_CastAge = 9.0f; break;
+		case FishingEvent::Landed:
+		{
+			m_CatchAge = 0.0f;
+			m_CatchModel = m_Content.Fishing.Find(fish) ? m_Content.Fishing.Find(fish)->Model : "";
+			PlaySfx("splash", 0.8f, 0.05f, &there);
+			PlaySfx("pickup", 0.6f);
+			AddFloater("+1 " + ResourceName(fish, 1) + "  (" + m_Lang.Text("{0} coins at the box", Big(g.UnitPrice(fish, g.Stats()))) + ")", Rgba(160, 210, 120), true);
+			if (s.Caught[fish] == 1) AddFloater(m_Lang.Text("The first one: {0} of {1} kinds", s.Caught.size(), m_Content.Fishing.Fish.size()), Rgba(255, 220, 140), false);
+			if (!s.Used) { s.Used = true; m_StoryLine = m_Lang.Text(m_Content.Fishing.Opened); m_StoryAge = -1.6f; }
+			SaveNow();
+			break;
+		}
+		default: break;
+		}
+	}
+
+	// The line from the rod's tip, slack or taut, to the float or to what hangs from it.
+	void AddLine(const glm::vec3& tip)
+	{
+		const FishingState& s = m_Game.Fishing;
+		const auto draw = [&](const glm::vec3& to, float sag)
+		{
+			glm::vec3 from = tip;
+			for (int k = 1; k <= 10; ++k)
+			{
+				const float t = static_cast<float>(k) / 10.0f;
+				const glm::vec3 at = glm::mix(tip, to, t) - glm::vec3(0.0f, 4.0f * sag * t * (1.0f - t), 0.0f), d = at - from;
+				const float long_ = std::max(glm::length(d), 1e-4f), away = glm::length(from - EyePosition());
+				glm::mat4 m = glm::rotate(glm::translate(glm::mat4(1.0f), from), std::atan2(d.x, d.z), glm::vec3(0, 1, 0));
+				m = glm::rotate(m, -std::asin(std::clamp(d.y / long_, -1.0f, 1.0f)), glm::vec3(1, 0, 0));
+				const float thick = 0.45f + 0.55f * away;   // (as thin as the picture can show at any distance)
+				m_VisualCache->AddModel("real_fish_line", 1.0f, 0, glm::scale(m, glm::vec3(thick, thick, long_)), *m_Draw);
+				from = at;
+			}
+		};
+		if (s.Phase == FishingPhase::None)
+		{
+			if (m_CatchAge >= 1.8f || m_CatchModel.empty()) return;
+			// it hangs from the line, turning and flapping less and less
+			const float calm = std::exp(-1.6f * std::max(m_CatchAge, 0.0f)), t = std::clamp(m_CatchAge < 0.0f ? 1.0f : m_CatchAge / 0.35f, 0.0f, 1.0f);
+			const glm::vec3 f = ViewDirection(), r = glm::normalize(glm::cross(f, glm::vec3(0, 1, 0)));
+			const glm::vec3 to = EyePosition() + (2.6f - 1.5f * t) * f + 0.16f * r + glm::vec3(0.0f, 0.18f - 0.9f * (1.0f - t) * (1.0f - t), 0.0f);
+			draw(to, 0.0f);
+			glm::mat4 m = glm::rotate(glm::translate(glm::mat4(1.0f), to), m_Yaw + 0.5f + 1.1f * std::sin(m_Time * 2.4f), glm::vec3(0, 1, 0));
+			m = glm::rotate(m, 0.5f * calm * std::sin(m_Time * 26.0f), glm::vec3(0, 0, 1));
+			m_VisualCache->AddModel(m_CatchModel, 1.0f, 0, m, *m_Draw);
+			return;
+		}
+		const FishingWater& w = m_Content.Fishing.Waters[static_cast<size_t>(s.Water)];
+		glm::vec3 to(s.At.x, w.Level, s.At.y);
+		if (w.Place == "sea" && m_Sea) to.y += m_Sea->HeightAt(to.x, to.z, m_Time);
+		float sag = 0.45f, lean = 0.10f * std::sin(m_Time * 1.9f);
+		if (s.Phase == FishingPhase::Flying)
+		{
+			const float t = std::clamp(s.Clock / std::max(s.Until, 0.01f), 0.0f, 1.0f);
+			to = glm::mix(tip, to, t) + glm::vec3(0.0f, 5.0f * t * (1.0f - t), 0.0f);
+			sag = 0.1f;
+		}
+		else if (s.Phase == FishingPhase::Biting) { to.y -= 0.10f + 0.05f * std::sin(m_Time * 34.0f); sag = 0.25f; }
+		else if (s.Phase == FishingPhase::Fighting)
+		{
+			// it comes in as the line does, from side to side
+			const glm::vec3 me = m_Player.GetPosition();
+			const glm::vec2 shore = glm::vec2(me.x, me.z), out = s.At - shore, side(-out.y, out.x);
+			const glm::vec2 q = shore + out * (0.35f + 0.65f * std::max(s.Line, 0.0f)) + side * 0.10f * std::sin(m_Time * 2.7f);
+			to = { q.x, to.y - 0.04f - (s.Pulling ? 0.08f : 0.0f), q.y };
+			lean = 0.7f;
+			sag = 0.25f * (1.0f - s.Tension);
+		}
+		else to.y += 0.012f * std::sin(m_Time * 2.6f);
+		draw(to + glm::vec3(0.0f, 0.03f, 0.0f), sag);
+		if (GroundAt({ to.x, to.z }) < to.y) m_VisualCache->AddModel("real_fish_float", 1.0f, 0, glm::scale(glm::rotate(glm::rotate(glm::translate(glm::mat4(1.0f), to), m_Yaw, glm::vec3(0, 1, 0)), lean, glm::vec3(1, 0, 0)), glm::vec3(1.9f)), *m_Draw);
+	}
+
+	void WaterLabel(int water, std::string& name, std::string& action, float& health) const
+	{
+		const Game& g = m_Game;
+		const FishingState& s = g.Fishing;
+		name = m_Lang.Name("water", m_Content.Fishing.Waters[static_cast<size_t>(water)].Id, "Water");
+		switch (s.Phase)
+		{
+		case FishingPhase::None:
+		{
+			std::string bites;
+			for (const std::string& f : g.FishNow(water)) bites += (bites.empty() ? "" : ", ") + ResourceName(f, 1) + " (" + Big(g.UnitPrice(f, g.Stats())) + ")";
+			name += " - " + (bites.empty() ? m_Lang.Text("nothing bites now") : m_Lang.Text("now bites: {0}", bites));
+			action = bites.empty() || g.CanCast(water) ? bites.empty() ? "" : m_Lang.Text("[click] cast the line") : m_Lang.Text("Your load is full: sell at the box");
+			break;
+		}
+		case FishingPhase::Flying:
+		case FishingPhase::Waiting: action = m_Lang.Text("Wait for the float to go under"); break;
+		case FishingPhase::Biting: action = m_Lang.Text("Now! [click]"); break;
+		case FishingPhase::Fighting:
+			name += " - " + m_Lang.Text("something pulls");
+			action = s.Pulling ? m_Lang.Text("It pulls: let go of the line") : m_Lang.Text("[click] hold it: bring it in");
+			health = 1.0f - s.Line;
+			break;
+		}
+	}
+
 	// ---- the carpenter's bench of the house (carpentry.json; Carpentry.cpp)
 	void DrawJoinery()
 	{
@@ -4166,6 +4436,18 @@ private:
 		};
 		if (m_Ride.On()) return;   // (the hands are busy)
 		if (InMine()) { LookAtMine(consider); return; }
+		if (m_Game.HeldTool().Role == "fish")
+		{
+			// the line that is out holds the look; or else the water one looks at
+			glm::vec3 p;
+			if (const FishingState& s = m_Game.Fishing; s.Phase != FishingPhase::None)
+			{
+				p = { s.At.x, m_Content.Fishing.Waters[static_cast<size_t>(s.Water)].Level, s.At.y };
+				m_Target = { Target::Kind::Water, s.Water, p, p, 0.5f };
+				return;
+			}
+			if (const int w = m_CatchAge < 1.8f ? -1 : WaterLookedAt(eye, dir, p); w >= 0) { m_Target = { Target::Kind::Water, w, p, p, 0.5f }; return; }
+		}
 		if (const StoryProp* p = m_HasLook ? m_Story.FindProp(m_Story.Choice.At) : nullptr) consider(Target::Kind::Choice, 0, glm::vec3(StoryMatrix(*p) * glm::vec4(p->Eye, 1.0f)), 0.9f);
 		if (m_HasLook && m_Content.Elders.There)
 			for (size_t i = 0; i < m_Content.Elders.List.size(); ++i)
@@ -4425,6 +4707,15 @@ private:
 		const glm::vec3 eye = EyePosition();
 		const glm::vec3 toward = glm::length(eye - at) > 0.01f ? glm::normalize(eye - at) : glm::vec3(0, 1, 0);
 		const bool stone = p.Material == "stone" || p.Material == "metal";
+		if (p.Material == "grass")
+		{
+			// blades in the air, no chips and no jolt
+			m_Fx.Needles(at + glm::vec3(0.0f, 0.35f, 0.0f), 0.55f, p.Finished ? 14 : 5);
+			PlaySound("step_grass", p.Finished ? 1.3f : 0.9f, 0.9f);
+			if (p.Finished) PlaySfx("sweep", 0.3f, 0.1f);
+			m_Kicks[p.What.Index] = { 0.0f, 0.12f, false };
+			return;
+		}
 		m_Fx.Strike(at, toward, stone ? "stone" : "wood", p.Level);
 		SpawnChips(at, p.Material, p.Level == 0 ? 3 : 6);
 		std::uniform_real_distribution<float> u(-1.0f, 1.0f);
@@ -4676,7 +4967,8 @@ private:
 			if (const std::string tool = g.CraftableAt(t.Index); !tool.empty() && g.Craft(tool, t.Index))
 			{
 				AddFloater(m_Lang.Text("Made: {0}", ToolName(tool)), Rgba(255, 220, 140), true);
-				AddFloater(m_Lang.Text("In your hand (slot {0}): keys 1-9 or the wheel change the tool", g.ActiveSlot() + 1), Rgba(47, 168, 160), false);
+				if (m_Content.Hand.FindTool(tool)->Role == "light") AddFloater(m_Lang.Text("In your left hand: [V] lights it and puts it out"), Rgba(47, 168, 160), false);
+				else AddFloater(m_Lang.Text("In your hand (slot {0}): keys 1-9 or the wheel change the tool", g.ActiveSlot() + 1), Rgba(47, 168, 160), false);
 				OnToolChanged();
 				OnBought();
 				return;
@@ -4730,6 +5022,7 @@ private:
 			BuyPiece(id);
 			return;
 		}
+		if (t.What == Target::Kind::Water) return;
 		if (t.What == Target::Kind::Bed)
 		{
 			UseBedNow(t.Index);
@@ -5145,7 +5438,7 @@ private:
 	const Tool* NextTool(const std::string& station) const
 	{
 		for (const Tool& t : m_Content.Hand.Tools)
-			if (t.CraftAt == station && !m_Game.Owns(t.Id)) return &t;
+			if (t.CraftAt == station && !m_Game.Owns(t.Id) && (t.Role == "fell" || t.Role == "saw" || m_Game.GateOpen(t.After))) return &t;   // (the branch of the sickle and the rod: once it is open)
 		return nullptr;
 	}
 
@@ -5399,6 +5692,15 @@ private:
 	// What a tool gives, against the hand: its damage and the strikes a pine takes; a saw, the planks it saws where the pine falls.
 	std::string ToolGain(const Tool& tool) const
 	{
+		if (tool.Role == "reap")
+			return m_Lang.Text("Cuts esparto by clumps ({0} each); ripe beds, all at once and +{1}", PriceOf("esparto"), tool.ReapExtra);
+		if (tool.Role == "light") return m_Lang.Text("It lights the night and the mine; squid come to it");
+		if (tool.Role == "fish")
+		{
+			double least = 1e9, most = 0.0;
+			for (const FishDef& f : m_Content.Fishing.Fish) { const double c = m_Game.UnitPrice(f.Id, m_Game.Stats()); least = std::min(least, c); most = std::max(most, c); }
+			return m_Lang.Text("Fish the cove and the pools: {0} kinds, {1} to {2} coins", m_Content.Fishing.Fish.size(), Big(least), Big(most));
+		}
 		const HandStats st = m_Game.StatsFor(tool.Id), hand = m_Game.StatsFor("hands");
 		const float pine = m_Content.Hand.FindNode("pine") ? m_Content.Hand.FindNode("pine")->Health : 8.0f;
 		std::string line = m_Lang.Text("Damage {0} a strike (hand {1}): a pine in {2} (by hand {3})", m_Lang.Num(st.On("wood"), 1), m_Lang.Num(hand.On("wood"), 1),
@@ -5418,9 +5720,19 @@ private:
 		const Target t = m_Target;
 		const Game& g = m_Game;
 		health = -1.0f;
+		if (t.What == Target::Kind::Water) { WaterLabel(t.Index, name, action, health); return; }
 		if (t.What == Target::Kind::Node)
 		{
 			const NodeInstance& n = g.Nodes[static_cast<size_t>(t.Index)];
+			if (n.Rule->Tuft() && n.State != NodeState::Standing)
+			{
+				const float all[3] = { n.Rule->StumpSeconds, n.Rule->SproutSeconds, n.Rule->YoungSeconds };
+				float left = -n.Timer;
+				for (int k = n.State == NodeState::Stump ? 0 : n.State == NodeState::Sprout ? 1 : 2; k < 3; ++k) left += all[k];
+				name = ElementName(n.Element) + " - " + m_Lang.Text("cut");
+				action = m_Lang.Text("Grows back in {0} s", static_cast<int>(std::ceil(left)));
+				return;
+			}
 			switch (n.State)
 			{
 			case NodeState::Standing:
@@ -6843,6 +7155,17 @@ private:
 		}
 		else if (m_SwayMult > 1.01f && m_SawAge < 0.9f && m_Game.HeldTool().Role == "saw")
 			dl->AddText({ c.x + 24.0f * s, c.y - 8.0f * s }, Rgba(255, 226, 130), ("x" + m_Lang.Num(m_SwayMult, 2)).c_str());
+		if (m_Game.Fishing.Phase == FishingPhase::Fighting)
+		{
+			// what the line bears: past the red it snaps
+			const FishingState& fs = m_Game.Fishing;
+			const float wide = 190.0f * s, y0 = c.y + 30.0f * s, tall = 12.0f * s, x0 = c.x - 0.5f * wide, x = x0 + wide * std::clamp(fs.Tension, 0.0f, 1.0f);
+			dl->AddRectFilled({ x0 - 3.0f * s, y0 - 3.0f * s }, { x0 + wide + 3.0f * s, y0 + tall + 3.0f * s }, Rgba(8, 26, 34, 190), 4.0f * s);
+			dl->AddRectFilled({ x0 + 0.75f * wide, y0 }, { x0 + wide, y0 + tall }, Rgba(170, 52, 34, 150), 2.0f * s);
+			dl->AddRectFilled({ x0, y0 }, { x, y0 + tall }, fs.Tension > 0.75f ? Rgba(255, 110, 70) : fs.Pulling ? Holo::Amber : Holo::Cyan, 2.0f * s);
+		}
+		else if (m_Game.Fishing.Phase == FishingPhase::Biting)
+			dl->AddCircle({ c.x, c.y }, (20.0f + 5.0f * std::sin(m_Time * 24.0f)) * s, Rgba(255, 226, 130), 32, 3.5f * s);
 		if (m_Target.What == Target::Kind::Joinery && !m_Game.Carpentry.Piece.empty())
 		{
 			// the swing of the bench: the mark goes to and fro, gold in the middle is the moment for E
@@ -6948,6 +7271,8 @@ private:
 			const float changed = m_Time - m_SlotChanged;
 			const bool told = changed >= 0.0f && changed < kToolTold;   // just taken: how much it multiplies on what one looks at
 			if (told) dmg = ToolMultiplier();
+			if (m_Game.HeldTool().Role == "reap") dmg = m_Lang.Text("{0}: esparto and ripe beds", ToolName(m_Game.ToolId));
+			if (m_Game.HeldTool().Role == "fish") dmg = m_Game.Fishing.Phase != FishingPhase::None || m_Target.What == Target::Kind::Water ? "" : m_Lang.Text("{0}: look at the water and click", ToolName(m_Game.ToolId));
 			ImFont* font = told && m_FontBig ? m_FontBig : ImGui::GetFont();
 			const float size = font->FontSize * (told ? 1.0f + 0.25f * flash : 1.0f);
 			const ImVec2 ds = font->CalcTextSizeA(size, 1e9f, 0.0f, dmg.c_str());
@@ -8790,7 +9115,8 @@ private:
 		float yaw = 0.0f, pitch = -4.0f, height = 0.0f;
 		g.Mine.Train.Load = { { "ore", 34 }, { "iron_ore", 12 } };
 		// mine_dark: as one finds it; mine_first: its first stretch restored; mine_cave: the chamber just open, in ruins
-		const bool ruins = state == "mine_dark" || state == "mine_first" || state == "mine_cave";
+		const bool ruins = state == "mine_dark" || state == "mine_lantern" || state == "mine_first" || state == "mine_cave";   // (mine_lantern: with the hand lantern)
+		if (state == "mine_lantern") g.Owned.insert("lantern");
 		if (state == "mine" || ruins) g.Mine.Train.S = 4.8f;
 		if (ruins) g.Mine.Train.Load.clear();
 		if (state == "mine_first") g.Mine.Restored = { "entrada" };
@@ -9172,6 +9498,9 @@ private:
 	float m_RideTurn = 100.0f, m_RideShake = 0.0f, m_RideClock = 0.0f;   // its heading at the last frame (100: none), the eyes' tremble, the sounds' pace
 	GB::VoiceId m_RideVoice = 0;
 	bool m_ZipWasOpen = false, m_RideStaged = false;
+	float m_CastAge = 9.0f, m_CatchAge = 9.0f;   // seconds since the line went out, since a fish came in
+	std::string m_CatchModel;
+	bool m_VWasDown = false, m_HoldLeft = false;   // (HoldLeft: a capture that reels)
 	bool m_ClayWasOpen = false;               // the kiln of the vega: told once it can be rebuilt, and when a firing ends
 	int m_ClayBurned = 0;
 	float m_JoineryAge = 9.0f;                // seconds since the last stroke at the carpenter's bench

@@ -142,7 +142,8 @@ int GBTest_incremental_data(int argc, char** argv)
 		// what the game asks: the goals in coins, the tools' coins, the hitos' coins
 		std::vector<std::pair<std::string, double>> asked;
 		for (const Goal& g : content.Econ.Goals) if (g.Resource == "coin") asked.push_back({ g.Id, g.Amount });
-		for (const Tool& tl : content.Hand.Tools) if (tl.CraftCost.count("coin")) asked.push_back({ tl.Id, tl.CraftCost.at("coin") });
+		// (the sickle, the lantern and the rod are a branch of their own: no goal waits for them)
+		for (const Tool& tl : content.Hand.Tools) if ((tl.Role == "fell" || tl.Role == "saw") && tl.CraftCost.count("coin")) asked.push_back({ tl.Id, tl.CraftCost.at("coin") });
 		for (const Hito& h : content.Econ.Hitos) if (h.Cost.count("coin") && !h.After.empty()) asked.push_back({ h.Id, h.Cost.at("coin") });
 		for (const auto& [id, coins] : asked)
 		{

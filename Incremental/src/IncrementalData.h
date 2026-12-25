@@ -3,6 +3,7 @@
 #include "Elements.h"
 #include "Hours.h"
 #include "Carpentry.h"
+#include "Fishing.h"
 #include "Rides.h"
 #include "Clay.h"
 #include "Elders.h"
@@ -273,7 +274,11 @@ namespace GB::Incremental
 	{
 		std::string Id, Element, CraftAt;   // Element: what is held in the hand ("" = the bare hands); CraftAt: the station it is made at
 		std::string After;                   // the goal that must be built before it can be made ("" none)
-		std::string Role = "fell";           // fell or saw: any tool strikes anything; a saw, while active, also cuts lying logs into planks
+		// fell or saw: any tool strikes anything; a saw, while active, also cuts lying logs into planks; reap: a sickle; fish: the rod, that strikes
+		// nothing; light: the hand lantern, that takes no slot (Game::HandLight)
+		std::string Role = "fell";
+		float ReapBeds = 0.0f, ReapTufts = 0.0f;   // a sickle: metres round what it cuts within which the ripe beds and the grass go with it
+		int ReapExtra = 0;                   // and what each bed gives more
 		float Damage = 1.0f;
 		float Interval = 0.0f;               // seconds per strike (0 = hitSeconds)
 		std::map<std::string, int> CraftCost;
@@ -295,6 +300,7 @@ namespace GB::Incremental
 		float Health = 1.0f;
 		std::map<std::string, int> Yield;
 		bool Plant = false, Respawn = false;   // Plant: a tree (falls, its logs lie, grows back alone); Respawn: a vein that keeps giving
+		bool Tuft() const { return !Plant && !Respawn; }   // grass: cut to its stubble, it grows back alone
 		// a tree grows back alone in RegrowSeconds from the bare stump: its stages' seconds (hands.json regrow shares x RegrowSeconds)
 		float RegrowSeconds = 60.0f, StumpSeconds = 9.0f, SproutSeconds = 21.0f, YoungSeconds = 30.0f;
 		// the damage left over pays (economia-progresion-v3.md 3): a tree felled by a strike of at least two of its full health gives OverflowPer
@@ -498,6 +504,7 @@ namespace GB::Incremental
 		int SawPlanks = 3;         // and its planks
 
 		const Tool* FindTool(const std::string& id) const;
+		const Tool* FindRole(const std::string& role) const;   // the first tool of it
 		const PerkBranch* FindBranch(const std::string& id) const;
 		const NodeRule* FindNode(const std::string& element) const;
 		const Perk* FindPerk(const std::string& id) const;
@@ -514,6 +521,7 @@ namespace GB::Incremental
 		std::map<std::string, Element> Elements;      // elements.json
 		std::map<std::string, std::string> Palette;   // elements.json "palette": hex -> name (diseno-elementos.md 2)
 		CarpentryDef Carpentry;                       // carpentry.json
+		FishingDef Fishing;                           // fishing.json
 		RidesDef Rides;                               // rides.json
 		ClayDef Clay;                                 // clay.json; whether it is there is the look's
 		EldersDef Elders;                             // elders.json; whether they are there is the look's

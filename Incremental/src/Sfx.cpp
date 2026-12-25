@@ -127,7 +127,7 @@ namespace GB::Incremental::Sfx
 	const std::vector<std::string>& Ids()
 	{
 		static const std::vector<std::string> ids = { "hit_wood", "hit_stone", "crit", "fortune", "tree_creak", "tree_thud", "rock_break", "coins", "buy",
-			"built", "pickup", "tick", "ui", "bell", "squeal", "points", "lamp", "whistle", "sweep", "pry" };
+			"built", "pickup", "tick", "ui", "bell", "squeal", "points", "lamp", "whistle", "sweep", "pry", "splash" };
 		return ids;
 	}
 
@@ -315,6 +315,24 @@ namespace GB::Incremental::Sfx
 				s[i] = env * (0.8f * std::sin(phase) + 0.12f * std::sin(2.0f * phase) + 0.25f * (high - low));
 			}
 			return Finish(std::move(s), 0.6f);
+		}
+		if (id == "splash")
+		{
+			// a cork on the water: the drop's blip, falling and closing with a higher one, and the ring of spray
+			Rng rng{ 0x51ED270Bu };
+			std::vector<float> s = Buffer(0.5f);
+			LowPass top(4200.0f), low(900.0f);
+			float phase = 0.0f;
+			for (size_t i = 0; i < s.size(); ++i)
+			{
+				const float t = TimeOf(i), b = t - 0.09f;
+				const float f = t < 0.09f ? 520.0f - 1900.0f * t : 380.0f + 2600.0f * std::min(b, 0.09f);
+				phase += kTwoPi * f / static_cast<float>(kRate);
+				const float tone = std::exp(-t / 0.05f) + (b > 0.0f ? 0.8f * std::min(1.0f, b / 0.008f) * std::exp(-b / 0.045f) : 0.0f);
+				const float n = rng.Next(), h = top.Step(n), l = low.Step(n);
+				s[i] = std::min(1.0f, t / 0.003f) * (0.55f * tone * std::sin(phase) + 1.1f * (h - l) * std::exp(-t / 0.10f));
+			}
+			return Finish(s, 0.6f);
 		}
 		if (id == "sweep")
 		{

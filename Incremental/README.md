@@ -187,6 +187,26 @@ Con la Casa F4 se abre el banco del cobertizo, al este de la casa. Es otra rama 
 - Se guarda en el bloque `carpentry`; una partida anterior carga con el banco vacío. Modelos: `tools/realistic/fuster.py`. Capturas: `--state=joinery`, `joinery_chair`,
   `joinery_table`, `joinery_chest`, `joinery_done` y `gardener`. Test `incremental_carpentry`.
 
+### La hoz, la caña y el farol de mano (`hands.json`, `fishing.json`; reglas en `Incremental/src/Fishing.cpp`)
+
+Con la Casa F3 el banco de trabajo ofrece tres herramientas más. Son una rama aparte: ningún objetivo espera por ellas ni las automatiza nadie. Lo que falta de esparto para hacerlas no
+se vende en la caja (`Game::ToolNeeds`).
+
+| Herramienta | Cuesta | Qué hace |
+|---|---|---|
+| Hoz | 20.000 | Siega de un golpe la mata de esparto y las de al lado (`reap.tufts`); en la vega recoge todos los bancales maduros a menos de 6 m y da 1 más de cada uno |
+| Farol de mano | 24.000 + 6 esparto | Alumbra la noche y la mina desde la mano izquierda, y los calamares acuden a él. **V** lo enciende y lo apaga. No ocupa ranura |
+| Caña de pescar | 28.000 + 10 esparto | Pesca en la cala, en la poza del salto y, pasado el hito 1, en la del bosque |
+
+- **Esparto**: matas repartidas por la isla (`esparto` en `layout.json`). A mano salen de una en una y despacio; rebrotan solas a los 150 s. No chocan.
+- **Pescar**: mirar al agua y clic para lanzar. Cuando el corcho se hunde hay un segundo para otro clic. Después se mantiene pulsado para recoger y se suelta cuando el pez tira: si la
+  barra llega al final, el sedal se parte. Solo se pierde esa captura. El clic derecho o alejarse recoge el sedal.
+- **Qué pica** depende del agua y de la hora, y la etiqueta del agua lo dice con su precio: sargo siempre, dorada al alba y al ocaso, calamar de noche con el farol encendido, trucha de
+  día y anguila de noche.
+- Lo pescado va a los brazos y se vende en la caja. La partida guarda cuántos se han sacado de cada especie y si el farol está encendido.
+- Modelos en `tools/realistic/campo.py`. Test `incremental_fishing`; con `spots x y ...` busca sitio libre para una mata. Estados de captura: `fish_wait`, `fish_bite`, `fish_fight` (con `_pool`, en la
+  poza; con `_day`, farol apagado), `fish_caught_<pez>`, `lantern_hand`, `esparto`, `esparto_cut` y `esparto_bench`.
+
 ### Las bajadas: el canal y la tirolina (`rides.json`; reglas en `Incremental/src/Rides.cpp`)
 
 Dos atajos para no repetir el camino de vuelta. Solo bajan y se va con la carga puesta; subir sigue siendo a pie. No hay menú de viaje.
@@ -607,6 +627,7 @@ Los modelos y la colocación se generan: `python -I Incremental/tools/phase1_mod
 | `tests/incremental_loop_test.cpp` | Las reglas deterministas sobre partidas nuevas: golpes por material y herramienta, el árbol, la suerte, el rebrote, toboganes, recetas, la casa y sus fases, los oficios de autómatas (precios, topes, puertas, batería y cola del cargador, el porteador primero con tus troncos, el leñador solo, los canteros en la casa), sus caminos (ningún tramo más empinado que el camino más empinado: no cruzan cantiles), la rueda de la sierra de agua y dormir. Ya no juega la partida con un bot frente al modelo (el director, 22-12). Etiqueta `rapido` |
 | `Incremental/src/Rides.*` | Las bajadas: el canal montado en un tronco y la tirolina. CPU; test `incremental_rides` |
 | `Incremental/src/Carpentry.*` | El banco de carpintero: diseños, golpes y muebles. CPU; test `incremental_carpentry` (también el jardinero de `Garden.cpp`) |
+| `Incremental/src/Fishing.*` | La caña (aguas, peces por hora, picada y pelea) y el farol de mano. CPU; test `incremental_fishing` (también la hoz de `Game.cpp` y `Garden.cpp`) |
 | `Incremental/src/Clay.*` | La arcilla: el horno, su carga y su fuego, lo que se hace con tejas y el alfarero. CPU; test `incremental_clay` |
 | `Incremental/src/Elders.*` | Los autómatas viejos: la llave inglesa, las piezas, repararlos y lo que da cada uno. CPU; test `incremental_elders` |
 | `tests/incremental_elders_test.cpp` | Llave, pieza y precio, cada virtud, el encargo que se carga solo, y guardar y cargar (también una partida de antes). Etiqueta `rapido` |

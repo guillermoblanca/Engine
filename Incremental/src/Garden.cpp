@@ -130,7 +130,31 @@ namespace GB::Incremental
 			return true;
 		}
 		if (CanSow(bed)) return Sow(bed);
-		return Harvest(bed) > 0;
+		return ReapBeds(bed) > 0;
+	}
+
+	int Game::ReapBeds(int bed)
+	{
+		const Tool& t = HeldTool();
+		if (t.ReapBeds <= 0.0f) return Harvest(bed);
+		int n = 0;
+		const auto reap = [&](int b)
+		{
+			const std::string crop = Beds[static_cast<size_t>(b)].Crop;
+			const int took = Harvest(b);
+			n += took;
+			if (took > 0 && Beds[static_cast<size_t>(b)].Crop.empty())   // cut to the last: nothing is left behind on the plant
+			{
+				const int more = std::min(t.ReapExtra, Room(crop));
+				Carried[crop] += more;
+				Harvested += more;
+				n += more;
+			}
+		};
+		reap(bed);
+		for (int b = 0; b < static_cast<int>(Beds.size()); ++b)
+			if (b != bed && glm::length(Beds[static_cast<size_t>(b)].At - Beds[static_cast<size_t>(bed)].At) <= t.ReapBeds && CanHarvest(b)) reap(b);
+		return n;
 	}
 
 	double Game::UnitPrice(const std::string& resource, const HandStats& s) const

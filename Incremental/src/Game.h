@@ -408,6 +408,9 @@ namespace GB::Incremental
 		std::map<std::string, int> LastGiven;
 		bool CanCraft(const std::string& tool, int site) const;   // at that site's station, with what it costs
 		bool Craft(const std::string& tool, int site);
+		int ToolNeeds(const std::string& resource) const;   // what the tools that can be made still ask of it: the box does not take it
+		bool HandLight() const;                  // the hand lantern burns (Fishing.cpp)
+		bool ToggleLight();                      // false: there is none yet
 		// The tool made at `site` that is better than the one in hand ("" none).
 		std::string CraftableAt(int site) const;
 		// The sell box (economy.json sale): what a use of it sells and for how much. The carried logs first; with empty arms, planks of the pile.
@@ -629,6 +632,15 @@ namespace GB::Incremental
 		void CycleDesign();                        // the next one (not with a piece on the bench)
 		float CarveMark() const;                   // 0..1: where the mark is; 0.5 is the moment
 		CarveResult Carve();                       // begins the piece, or a stroke of it
+		// The rod (fishing.json; Fishing.cpp): cast on a water, hooked when the float goes under, reeled in while the line bears it.
+		bool WaterOpen(int water) const;
+		std::vector<std::string> FishNow(int water) const;   // what bites there at this hour (the squid, with a light)
+		bool CanCast(int water) const;             // the rod in the hand and room for whatever bites
+		bool Cast(int water, const glm::vec2& at);
+		bool HookFish();                           // while it bites
+		FishingEvent TickFishing(float dt, bool reeling);   // (the player's hands: the app and the tests call it, not Tick)
+		void StopFishing();
+		int ReapBeds(int bed);                     // Harvest with a sickle: the ripe beds round it too; how much
 
 		int GardenerLoad(const HandStats& s) const;
 	private:
@@ -723,6 +735,8 @@ namespace GB::Incremental
 		// dishes cooked (the crops kept are in the stock under their ids)
 		EldersState Elders;                     // the old automatons mended (Elders.cpp; state to save)
 		ClayState Clay;                         // the kiln of the vega (Clay.cpp; state to save)
+		FishingState Fishing;                   // the line that is out, and the fish caught (Fishing.cpp; the catches are saved)
+		bool LightOn = true;                    // the hand lantern, once made (saved)
 		CarpentryState Carpentry;               // the furniture on the bench (Carpentry.cpp; state to save)
 		int BotHarvested = 0;                   // crops the gardener has picked
 		bool ZipBuilt = false;                  // the zip line has its cable (Rides.cpp; state to save)

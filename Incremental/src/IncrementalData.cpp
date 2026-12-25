@@ -151,6 +151,12 @@ namespace GB::Incremental
 		return PrestigeBase + PrestigeK * static_cast<float>(std::sqrt(coinsThisRun / PrestigeCoinsDivisor));
 	}
 
+	const Tool* Hands::FindRole(const std::string& role) const
+	{
+		for (const Tool& t : Tools) if (t.Role == role) return &t;
+		return nullptr;
+	}
+
 	const Tool* Hands::FindTool(const std::string& id) const
 	{
 		for (const Tool& t : Tools) if (t.Id == id) return &t;
@@ -584,6 +590,12 @@ namespace GB::Incremental
 					tool.Damage = t.value("damage", 1.0f);
 					tool.Role = t.value("role", "fell");
 					tool.Interval = t.value("interval", 0.0f);
+					if (const auto r = t.find("reap"); r != t.end() && r->is_object())
+					{
+						tool.ReapBeds = r->value("beds", 0.0f);
+						tool.ReapTufts = r->value("tufts", 0.0f);
+						tool.ReapExtra = r->value("extra", 0);
+					}
 					if (const auto m = t.find("mult"); m != t.end() && m->is_object())
 						for (const auto& [k, v] : m->items())
 							if (v.is_number()) tool.Mult[k] = v.get<float>();
@@ -815,6 +827,15 @@ namespace GB::Incremental
 				for (const auto& [res, n] : d.Cost) if (n <= 0 || res == "coin") return "carpentry.json: " + d.Id + " is made of things, some of each";
 			}
 		}
+		if (std::string e = Fishing.Load(dir); !e.empty()) return e;
+		for (const FishDef& d : Fishing.Fish)
+		{
+			if (!Econ.SalePrices.count(d.Id) || !Econ.CarryWeight.count(d.Id)) return "fishing.json: " + d.Id + " needs a price and a weight";
+			if (std::none_of(Fishing.Waters.begin(), Fishing.Waters.end(), [&](const FishingWater& w) { return w.Place == d.Place; })) return "fishing.json: " + d.Id + " lives in no water";
+		}
+		for (const FishingWater& w : Fishing.Waters)
+			if (w.Radius <= 0.0f || (!w.After.empty() && !Econ.FindGoal(w.After) && std::none_of(Econ.Hitos.begin(), Econ.Hitos.end(), [&](const Hito& o) { return o.Id == w.After; })))
+				return "fishing.json: the water " + w.Id + " needs a radius and a known goal";
 		if (!Hand.Garden.Gardener.empty() && !Econ.FindBotKind(Hand.Garden.Gardener)) return "hands.json: no such trade " + Hand.Garden.Gardener;
 		for (const std::string& r : Hours.Goods) if (!Econ.SalePrices.count(r)) return "hours.json: the order asks for " + r + ", which has no price";
 		if (!Hours.LanternBot.empty() && !Econ.FindBotKind(Hours.LanternBot)) return "hours.json: no such trade " + Hours.LanternBot;
@@ -965,7 +986,8 @@ namespace GB::Incremental
 			if (!t.Element.empty() && !FindElement(t.Element)) return "hands.json: tool " + t.Id + " is held as an unknown element " + t.Element;
 			if (!t.CraftAt.empty() && (!FindElement(t.CraftAt) || t.CraftCost.empty())) return "hands.json: tool " + t.Id + " is made at an unknown station or costs nothing";
 			if (!t.After.empty() && !Econ.FindGoal(t.After)) return "hands.json: tool " + t.Id + " is made after an unknown goal " + t.After;
-			if ((t.Role != "fell" && t.Role != "saw") || t.Interval < 0.0f) return "hands.json: tool " + t.Id + " needs the role fell or saw and an interval >= 0";
+			if ((t.Role != "fell" && t.Role != "saw" && t.Role != "reap" && t.Role != "fish" && t.Role != "light") || t.Interval < 0.0f) return "hands.json: tool " + t.Id + " needs the role fell, saw, reap, fish or light and an interval >= 0";
+			if (t.ReapBeds < 0.0f || t.ReapTufts < 0.0f || t.ReapExtra < 0) return "hands.json: tool " + t.Id + " reaps less than nothing";
 			for (const auto& [material, x] : t.Mult)
 				if (x <= 0.0f) return "hands.json: tool " + t.Id + " needs a positive multiplier on " + material;
 			if (!t.Tiers.empty() && !FindElement(t.TierAt)) return "hands.json: tool " + t.Id + " is remade at an unknown station";
@@ -993,7 +1015,7 @@ namespace GB::Incremental
 		{
 			if (!FindElement(n.Element) || !nodes.insert(n.Element).second) return "hands.json: node '" + n.Element + "' is not an element or is repeated";
 			if (n.Health <= 0.0f || n.Yield.empty()) return "hands.json: node " + n.Element + " needs health and a yield";
-			if (n.Plant && (n.RegrowSeconds <= 0.0f || n.SproutSeconds <= 0.0f || n.YoungSeconds <= 0.0f || n.StumpSeconds < 0.0f))
+			if ((n.Plant || n.Tuft()) && (n.RegrowSeconds <= 0.0f || n.SproutSeconds <= 0.0f || n.YoungSeconds <= 0.0f || n.StumpSeconds < 0.0f))
 				return "hands.json: tree " + n.Element + " needs its regrowSeconds and the regrow shares";
 			if (n.OverflowPer < 0 || n.OverflowMax < 0 || (n.OverflowContinuous && n.Plant)) return "hands.json: node " + n.Element + " has a wrong overflow (continuous is for veins)";
 		}

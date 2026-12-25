@@ -105,7 +105,13 @@
       "gesture": { "kind": "sway", "seconds": 0.7, "power": 2, "count": 4 }, "tiers": [
         { "id": "iron", "after": "house4", "cost": {"coin": 600000, "iron_ore": 80}, "damage": 1.6, "gesture": 1.25, "element": "tool_crosscut_saw_iron" },
         { "id": "steel", "after": "house5", "cost": {"coin": 2000000, "iron_ore": 80, "hematite": 60}, "damage": 2.4, "gesture": 1.6, "element": "tool_crosscut_saw_steel" } ],
-      "_doc": "the big two-man crosscut saw (tronzadera, by hand; it replaced the chainsaw, the director 2026-12-22 decision 13, with the same yield): after the flume; a pine and a lying log in one strike" }
+      "_doc": "the big two-man crosscut saw (tronzadera, by hand; it replaced the chainsaw, the director 2026-12-22 decision 13, with the same yield): after the flume; a pine and a lying log in one strike" },
+    { "id": "sickle",  "damage": 1, "role": "reap", "mult": { "grass": 8, "wood": 0.5, "stone": 0.25 }, "element": "tool_sickle", "craft": { "at": "workbench", "cost": { "coin": 20000 }, "after": "house3" }, "reap": { "beds": 6, "tufts": 2.2, "extra": 1 },
+      "_doc": "cuts the esparto by clumps; in the vega E takes the ripe beds round the one looked at too, and one more of each" },
+    { "id": "lantern", "damage": 1, "role": "light", "mult": {}, "element": "tool_lantern", "craft": { "at": "workbench", "cost": { "coin": 24000, "esparto": 6 }, "after": "house3" },
+      "_doc": "the hand lantern: no slot, V lights it and puts it out; it lights the night and the mine, and the squid come to it" },
+    { "id": "rod",     "damage": 1, "role": "fish", "mult": { "wood": 0.25, "stone": 0.25 }, "element": "tool_rod", "craft": { "at": "workbench", "cost": { "coin": 28000, "esparto": 10 }, "after": "house3" },
+      "_doc": "the fishing rod, its line of esparto (fishing.json)" }
   ],
   "_tiers": "what a tool is remade of at its bench with R (tierAt, or where it is made), in order: after the goal or hito, for coins and what the ground gives (the arms first, then the stock); damage x the tool's own and gesture x what its gesture adds. The copper comes from the seam in the quarry (hito 1), the iron ore and the hematite from the mine: what is laid on a pile is kept",
   "_gesture": "what the right button does with the tool in the hand (Skills.cpp). charge: held up to seconds (less with the swing's speed), let go it strikes up to x power. pry: after count strikes on the same rock or vein its crack opens, and it strikes x power. sway: the saw pushed with the left button and pulled with the right, each stroke in turn within seconds adding up to x power after count of them",
@@ -125,6 +131,7 @@
     { "element": "olive",      "health": 20,  "yield": { "log": 2 },      "material": "wood",  "plant": true, "regrowSeconds": 120, "overflow": { "perHealth": 1, "max": 2 }, "_doc": "v3 gives it olive_log (x3 the pine); its chain of olive planks waits for recipes of several inputs at one station" },
     { "element": "clay_pit",   "health": 8,   "yield": { "clay": 3 },     "material": "clay",  "respawn": true, "after": "log_flume", "_doc": "the clay of the vega, for its kiln (clay.json)" },
     { "element": "copper_vein","health": 12,  "yield": { "native_copper": 1 }, "material": "metal", "respawn": true, "after": "hito1", "_doc": "the seam in the quarry: native copper for the tools; nobody buys it (no price), so it is no income" },
+    { "element": "esparto",    "health": 6,   "yield": { "esparto": 2 },  "material": "grass", "regrowSeconds": 150, "after": "house3", "_doc": "tufts of esparto: neither plant nor respawn, cut to the stubble and back alone; the lantern's wick and the rod's line, and coins" },
     { "element": "quarry",     "health": 40,  "yield": { "block": 2 },    "material": "stone", "respawn": true },
     { "element": "iron_vein",  "health": 50,  "yield": { "iron_ore": 3 }, "material": "metal", "respawn": true }
   ],

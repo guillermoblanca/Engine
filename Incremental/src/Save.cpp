@@ -118,6 +118,7 @@ namespace GB::Incremental
 			b["active"] = g.ToolId;
 			b["tiers"] = g.Tiers;
 			b["skills"] = g.SkillClock;
+			b["light"] = g.LightOn;
 		}
 		void ReadTools(Game& g, SaveFile&, const json& b, Ctx& c)
 		{
@@ -134,6 +135,7 @@ namespace GB::Incremental
 				if (g.Owned.count(active)) g.ToolId = active;
 				else c.Warn("the active tool '" + active + "' is not owned: the hands");
 			}
+			Get(b, "light", g.LightOn, c);
 			Get(b, "tiers", g.Tiers, c);
 			for (auto it = g.Tiers.begin(); it != g.Tiers.end();)
 			{
@@ -788,6 +790,16 @@ namespace GB::Incremental
 			if (Get(b, "works", ids, c)) for (const std::string& id : ids) if (g.Data->Clay.Find(id) >= 0) k.Works.insert(id);
 		}
 
+		// ---- fishing: what has been caught (Fishing.h; the line that is out is not kept)
+		void WriteFishing(const Game& g, const SaveFile&, json& b) { b = { { "caught", g.Fishing.Caught }, { "used", g.Fishing.Used } }; }
+		void ReadFishing(Game& g, SaveFile&, const json& b, Ctx& c)
+		{
+			Get(b, "caught", g.Fishing.Caught, c);
+			Get(b, "used", g.Fishing.Used, c);
+			for (auto it = g.Fishing.Caught.begin(); it != g.Fishing.Caught.end();)
+				if (it->second < 1 || !g.Data->Fishing.Find(it->first)) it = g.Fishing.Caught.erase(it); else ++it;
+		}
+
 		// ---- carpentry: the design chosen and the piece on the bench (Carpentry.h)
 		void WriteCarpentry(const Game& g, const SaveFile&, json& b)
 		{
@@ -876,6 +888,7 @@ namespace GB::Incremental
 				{ "elders", WriteElders, ReadElders },
 				{ "clay", WriteClay, ReadClay },
 				{ "carpentry", WriteCarpentry, ReadCarpentry },
+				{ "fishing", WriteFishing, ReadFishing },
 				{ "rides", WriteRides, ReadRides },
 				{ "ground", WriteGround, ReadGround },
 				{ "bots", WriteBots, ReadBots },

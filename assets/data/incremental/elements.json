@@ -325,6 +325,10 @@
     "tool_pick_steel": {"kind": "tool", "footprint": [0.3, 0.1], "height": 0.8, "parts": [ {"model": "inc_pick_steel"} ]},
     "tool_crosscut_saw_iron": {"kind": "tool", "footprint": [0.3, 0.1], "height": 0.8, "parts": [ {"model": "inc_crosscut_saw_iron"} ]},
     "tool_crosscut_saw_steel": {"kind": "tool", "footprint": [0.3, 0.1], "height": 0.8, "parts": [ {"model": "inc_crosscut_saw_steel"} ]},
+    "tool_sickle": {"kind": "tool", "footprint": [0.4, 0.05], "height": 0.8, "parts": [ {"model": "inc_sickle"} ]},
+    "tool_rod": {"kind": "tool", "footprint": [0.1, 0.1], "height": 2.75, "parts": [ {"model": "inc_rod"} ]},
+    "tool_lantern": {"kind": "tool", "footprint": [0.13, 0.13], "height": 0.33, "note": "held in the left hand (drawn by the app: real_hand_lantern)", "parts": [ {"model": "inc_furn_lantern"} ]},
+    "esparto": {"kind": "node", "footprint": [1.0, 1.0], "height": 0.9, "note": "a tussock of esparto: walked through, cut with the sickle", "parts": [ {"model": "inc_esparto"} ]},
     "tool_pick": {"kind": "tool", "footprint": [0.7, 0.1], "height": 0.86, "parts": [
       {"model": "inc_pick"}
     ]},

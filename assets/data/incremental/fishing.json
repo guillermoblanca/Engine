@@ -1,0 +1,18 @@
+{
+  "_doc": "Fishing with the rod (Fishing.h; the rod itself is a tool of hands.json, role fish). waters: where the line can fall: plan point, radius, level of the water, place (what lives there) and the goal or hito that opens it. fish: resources with a price and a weight (economy.json); hours (and also) they bite, weight among the ones that bite, pull 0..1, light: only with the hand lantern lit. line: what is brought in a second, what the line suffers a second while reeling (x3 pull more while it pulls) and what it recovers when let go; at 1 it snaps",
+  "opened": "The hook was already tied. Someone meant to come back.",
+  "reach": 11, "fly": 0.7, "wait": [4, 11], "bite": 1.0,
+  "line": { "reel": 0.32, "strain": 0.42, "ease": 0.8 },
+  "waters": [
+    { "id": "cove", "place": "sea", "at": [4, -13], "radius": 9.5, "level": 0.0 },
+    { "id": "fall", "place": "stream", "at": [-29.0, 65.0], "radius": 1.9, "level": 4.38 },
+    { "id": "spring", "place": "stream", "at": [-31.1, 103.2], "radius": 1.5, "level": 9.98, "after": "hito1" }
+  ],
+  "fish": [
+    { "id": "fish_bream", "place": "sea",    "weight": 3,   "pull": 0.25, "model": "real_fish_bream" },
+    { "id": "fish_gilt",  "place": "sea",    "weight": 2,   "pull": 0.65, "model": "real_fish_gilt", "hours": [5.5, 9.5], "also": [17, 21] },
+    { "id": "fish_squid", "place": "sea",    "weight": 6,   "pull": 0.4,  "model": "real_fish_squid", "hours": [20, 5.5], "light": true },
+    { "id": "fish_trout", "place": "stream", "weight": 1,   "pull": 0.35, "model": "real_fish_trout", "hours": [6, 20] },
+    { "id": "fish_eel",   "place": "stream", "weight": 1,   "pull": 0.6,  "model": "real_fish_eel", "hours": [19.5, 6.5] }
+  ]
+}
