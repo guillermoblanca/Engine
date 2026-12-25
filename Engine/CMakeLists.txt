@@ -335,6 +335,7 @@ add_library(GB_Sim STATIC
     src/GB/World/Regions.cpp
     src/GB/World/WorldTiles.cpp
     src/GB/World/Grass.cpp
+    src/GB/World/Lawn.cpp
     src/GB/World/TilledGround.cpp
     src/GB/World/GroundClearing.cpp
     src/GB/World/Terrain.cpp
@@ -373,6 +374,8 @@ add_library(GB_Render STATIC
     src/GB/Renderer/Framebuffer.cpp
     src/GB/Renderer/GrassRenderer.cpp
     src/GB/Renderer/GrassGpu.cpp
+    src/GB/Renderer/LawnGpu.cpp
+    src/GB/Renderer/LawnRenderer.cpp
     src/GB/Renderer/GroundInteraction.cpp
     src/GB/Renderer/Mesh.cpp
     src/GB/Renderer/LampCells.cpp

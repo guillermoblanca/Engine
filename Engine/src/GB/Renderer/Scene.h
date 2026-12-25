@@ -15,6 +15,7 @@ namespace GB
 	struct LakeMesh;           // GB/World/Water/LakeMesh.h: every lake of a WaterField as one mesh on the terrain grid
 	struct GroundOccluder;       // GB/Renderer/Occlusion.h
 	class GrassGpu;           // GB/Renderer/GrassGpu.h: the GPU side of a GrassField
+	class LawnGpu;             // GB/Renderer/LawnGpu.h: a dense lawn, its blades worked out on the GPU
 	class GroundInteraction;   // GB/Renderer/GroundInteraction.h: the marks feet and wheels leave in the ground
 	class WaterRipples;        // GB/Renderer/WaterRipples.h: the ripples on the water around the camera
 
@@ -61,6 +62,7 @@ namespace GB
 		float GrassPush = 0.0f;
 		bool GrassLamps = false;   // the point lights light the grass too
 		std::vector<const GrassGpu*> Grass;
+		std::vector<const LawnGpu*> Lawns;
 		std::vector<const WaterSurface*> Water;
 		// T138: the lakes as their real mesh (GB/World/Water/LakeMesh.h: the shore, the depth and the distance to the shore per vertex).
 		// When set, every lake it has triangles for is drawn from it, and the lake surfaces of Water that stand for one of those (a disc

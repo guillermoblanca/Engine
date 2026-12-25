@@ -441,7 +441,7 @@ Opciones:
 | `--shake=0..1` | Escala del temblor de la cámara (1 por defecto; si no se da, la de settings.json) |
 | `--new` | Partida nueva: no lee la guardada, y el primer guardado la aparta en `save.json.before` |
 | `--save=fichero.json` | Otro fichero de partida (la ranura 1; las otras, a su lado; no se recuerda la última). Las capturas (`--hidden`, `--state`, `--element`, `--cam`, `--blockout`, `--nohud`, `--stress`) no leen ni escriben la partida ni los ajustes del jugador si no se da `--save`; con `--state`, nunca |
-| `--grass=off\|low\|medium\|high` | Calidad de la hierba 3D (media por defecto): 16, 34 o 50 briznas por m² como mucho, dibujadas hasta 22, 32 o 42 m |
+| `--grass=off\|low\|medium\|high\|ultra` | Calidad de la hierba 3D (media por defecto): 16, 34 o 50 briznas por m² como mucho, dibujadas hasta 22, 32 o 42 m; `ultra` es otro sistema, el césped tupido (5 000 briznas por m² de cerca, hasta 60 m; ver «El césped tupido») |
 | `--sfxdump=DIR` | Escribe cada efecto de sonido en DIR como wav y saca su duración, pico y RMS |
 | `--mute` | Sin sonido |
 | `--element=id[,id...]` | Solo esos elementos, en fila en el punto `showroom` de `island.json` (el bosque llano), con la cámara encuadrándolos y sin HUD (captura de validación) |
@@ -631,6 +631,21 @@ Al comparar capturas con `--views`, poner las horas de más a menos luz: el ojo 
 
 Falta: que se vea zarpar y volver el barco, escenas de la historia de noche, lo que deja la marea y el rocío en el huerto.
 
+### El césped tupido (`--grass=ultra`, «Hierba: ultra» en Gráficos; `Engine/src/GB/World/Lawn.*`)
+
+Otra hierba, no más de la misma: 5 000 briznas por m² junto a la cámara (la de «alta» son 50), de 3 a 4 mm de ancho y curvadas. Ninguna se guarda: la GPU
+saca cada una de su número y de su mancha de 2 m, así que solo cuesta lo que se dibuja (`LawnField::Pick` elige las manchas que se ven y cuántas briznas
+lleva cada una).
+
+- **De lejos**: pasados 2,5 m quedan menos y más anchas, y crecen o encogen una a una, sin saltos; nada más allá de 60 m.
+- **Forma**: matas de ~11 cm que comparten largo, inclinación y verde; brizna doblada por el centro, con nervio y vetas mientras son mayores que un píxel.
+- **Luz**: el sol a través de la hoja, el brillo de su cera, y sombra propia: menos sol cuanto más hondo, en manchas del tamaño de los huecos. Recibe las
+  sombras de todo, los faroles y la luz rebotada; ella no da sombra a lo demás.
+- **Viento**: ráfagas que cruzan la isla (`lib/gusts`, para que los árboles puedan usar las mismas).
+- **Dónde y cómo**: `MakeIslandLawnParams` (IslandGrass.cpp): el prado sin suelos, caminos, roca, mar ni arroyo; verde oliva, con paja donde está seco.
+  `floor` de un elemento (`elements.json`: x, z, ancho, fondo) es la parte de su huella que tiene suelo, y la hierba llega hasta ella (la casa).
+- **Coste**: detrás de la casa, 2,7 M de triángulos en 14 llamadas (la «alta», 0,24 M en 28). Los FPS, sin medir en una GPU de verdad.
+
 ## Rendimiento
 
 Lo que no se ve no se dibuja (`GB::ScenePerformance`, `GB/Renderer/Scene.h`; apagado por defecto en el motor, el juego lo enciende entero en
@@ -725,6 +740,7 @@ Los modelos y la colocación se generan: `python -I Incremental/tools/phase1_mod
 | `Incremental/src/Elements.*` | Elementos, partes, colocación y los movimientos de las piezas (`MotionMatrix`). CPU |
 | `Incremental/src/IslandShape.*` | El suelo (22-12): el prado repartido entre paja (Dry) y manchas verdes oliva (Grass) por `MeadowGreen` (manchas de ~26 y ~9 m, y las orillas del arroyo), dibujado con el juego de aspectos `CrispMeadow` del motor (`TerrainLayerTextures`: briznas nítidas en vez de ruido borroso, baldosas rotas). La isla v2 como mapa de alturas (zonas en repisas y pendientes que se encuentran en acantilados, caminos tallados, el cauce del arroyo, playas y acantilados en la costa), el mar como masa de agua del motor y el `Terrain` del motor. CPU |
 | `Incremental/src/IslandGrass.*` | La hierba 3D (22-12): un `GrassField` del motor para toda la isla sobre el prado (capas Dry y Grass), sin briznas en caminos, arena, roca, cantiles, mar, cauce del arroyo ni en la huella de los elementos (un árbol, solo junto al tronco; el parche de tierra y el empedrado, un círculo); teñida por `MeadowGreen` como el suelo; se aparta junto al jugador (`Scene::GrassPush`). CPU |
+| `Engine/src/GB/World/Lawn.*`, `Renderer/LawnGpu.*`, `LawnRenderer.*`, `ShaderLib/LawnShaders.h` | El césped tupido de la calidad `ultra` (`MakeIslandLawnParams`) |
 | `Incremental/src/Game.*` | Las reglas del bucle: golpear, caer, cargar, cortar, entregar en los solares, plantar, hacer herramientas, perks, los autómatas por oficio con su batería y el cargador, dormir. CPU y sin azar propio (quien llama pasa las tiradas) |
 | `Incremental/src/Garden.cpp` | Las reglas del huerto y de la comida (métodos de `Game`): bancales, siembra, crecimiento, cosecha a la carga, el precio con las tinajas, comer y cocinar, los bonos por stat. CPU |
 | `Incremental/src/Skills.cpp` | Los niveles de las herramientas, el gesto de cada una y las habilidades (métodos de `Game`). CPU; test `incremental_skills` |

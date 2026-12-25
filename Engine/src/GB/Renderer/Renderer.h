@@ -4,6 +4,7 @@
 #include "FrameConstants.h"
 #include "PostProcessor.h"
 #include "GrassRenderer.h"
+#include "LawnRenderer.h"
 #include "MaterialBuffer.h"
 #include "RenderList.h"
 #include "Scene.h"
@@ -74,6 +75,7 @@ namespace GB
 		std::unique_ptr<Shader> m_PBRGlassShader;
 		std::unique_ptr<class ParticleRenderer> m_ParticleRenderer;
 		std::unique_ptr<GrassRenderer> m_GrassRenderer;
+		std::unique_ptr<LawnRenderer> m_LawnRenderer;
 		std::unique_ptr<WaterRenderer> m_WaterRenderer;
 		// The sun's shadow in cascades (Environment::ShadowFar), made the first time a scene asks for them: the kept maps, and the three side by side as
 		// the shaders read them.

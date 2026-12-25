@@ -19,6 +19,7 @@
 #include <cstdio>
 #include <fstream>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -107,7 +108,7 @@ int GBTest_incremental_grass(int argc, char** argv)
 			if (terrain.GetHeightmap().GetNormal(x, z).y < cosMax - 1e-3f) ++steep;
 			if (house != content.Elements.end())
 				for (const Placement& p : placements)
-					if (p.Element == "house_f0" && std::abs(x - p.X) < 0.5f * house->second.Footprint.x && std::abs(z - p.Z) < 0.5f * house->second.Footprint.y) ++inPlot;
+					if (p.Element == "house_f0" && std::abs(x - p.X - house->second.Floor.x) < 0.5f * house->second.Floor.z && std::abs(z - p.Z - house->second.Floor.y) < 0.5f * house->second.Floor.w) ++inPlot;
 		}
 		std::printf("  blades on a path %d, on sand %d, on rock %d, under the sea %d, too steep %d, in the house's plot %d\n", onPath, onSand, onRock, underSea, steep, inPlot);
 		Expect(onPath == 0 && onSand == 0 && onRock == 0, "no blade where the path, the sand or the rock is the ground's main layer");
@@ -129,7 +130,7 @@ int GBTest_incremental_grass(int argc, char** argv)
 				const auto it = content.Elements.find(p.Element);
 				if (it == content.Elements.end()) continue;
 				const bool house = p.Element.rfind("house_f", 0) == 0 || p.Element.rfind("furn_", 0) == 0 || p.Element == "bed";
-				if (house) rects.push_back({ p.Element + " plot", { p.X, p.Z }, { 0.0f, 0.0f }, 0.5f * it->second.Footprint + glm::vec2(0.2f), p.Yaw, p.Scale });
+				if (house) rects.push_back({ p.Element + " plot", { p.X, p.Z }, glm::vec2(it->second.Floor), 0.5f * glm::vec2(it->second.Floor.z, it->second.Floor.w) + glm::vec2(0.2f), p.Yaw, p.Scale });
 				if (!elements["elements"].contains(p.Element)) continue;
 				for (const nlohmann::json& part : elements["elements"][p.Element]["parts"])
 				{
@@ -216,6 +217,49 @@ int GBTest_incremental_grass(int argc, char** argv)
 			Expect(Looks(LookSet::Standard)[static_cast<size_t>(k)].MacroColor == Looks(LookSet::CrispMeadow)[static_cast<size_t>(k)].MacroColor,
 				"the crisp set keeps the standard macro colour (the far ground does not change)");
 		}
+	}
+
+	// ---- the dense lawn (ultra)
+	{
+		const GB::LawnField lawn(MakeIslandLawnParams(grassGround));
+		const glm::vec2 corner = lawn.Params.Center - lawn.Params.Size * 0.5f;
+		size_t grown = 0, wrong = 0, floating = 0;
+		for (int j = 0; j < lawn.Side; ++j)
+			for (int i = 0; i < lawn.Side; ++i)
+			{
+				const GB::LawnField::Cell& cell = lawn.Cells[static_cast<size_t>(j) * static_cast<size_t>(lawn.Side) + static_cast<size_t>(i)];
+				if ((cell.Rest & 255u) == 0u) continue;
+				const glm::vec2 at = corner + glm::vec2(i, j) * lawn.Params.GroundCell;
+				++grown;
+				if (grassGround->InFootprint(at.x, at.y) || terrain.SurfaceLayerWeight(GB::SurfaceLayerKind::Path, at.x, at.y) > 0.5f || terrain.GetHeight(at.x, at.y) < is.SeaLevel + 0.2f) ++wrong;
+				if (std::abs(cell.Height - terrain.GetHeight(at.x, at.y)) > 1e-3f) ++floating;
+			}
+		std::printf("lawn: grows on %.0f m2, %zu blades at most in a square metre\n", static_cast<double>(static_cast<float>(grown) * lawn.Params.GroundCell * lawn.Params.GroundCell), static_cast<size_t>(lawn.Params.Density));
+		Expect(grown > 40000, "the lawn covers the meadow");
+		Expect(wrong == 0, "the lawn leaves out the floors, the paths and the sea");
+		Expect(floating == 0, "the lawn stands on the ground");
+
+		// what is drawn: each tile once, never with fewer blades than its nearest corner keeps, none past its reach
+		GB::LawnField::Picked picked;
+		const glm::vec3 eye(5.0f, terrain.GetHeight(5.0f, -47.0f) + 1.7f, -47.0f);
+		lawn.Pick(eye, 1000.0f, {}, picked);
+		std::set<std::pair<float, float>> seen;
+		bool enough = true, near = true;
+		for (uint32_t level = 0; level < GB::LawnField::kLevels; ++level)
+			for (const glm::vec2& tile : picked.Tiles[level])
+			{
+				Expect(seen.insert({ tile.x, tile.y }).second, "a tile is drawn once");
+				const glm::ivec2 which(glm::round((tile - corner) / GB::LawnField::kTile));
+				const GB::LawnField::Tile& box = lawn.Boxes[static_cast<size_t>(which.y) * static_cast<size_t>(lawn.Tiles) + static_cast<size_t>(which.x)];
+				const float distance = glm::length(glm::clamp(eye, glm::vec3(tile.x, box.Low, tile.y), glm::vec3(tile.x + GB::LawnField::kTile, box.High, tile.y + GB::LawnField::kTile)) - eye);
+				near = near && distance <= lawn.Params.Reach + 1.0f;
+				enough = enough && static_cast<float>(lawn.BladesOf(level)) + 1.0f >= lawn.Keep(distance) * lawn.Params.Density * GB::LawnField::kTile * GB::LawnField::kTile;
+			}
+		std::printf("lawn: %zu blades in %zu tiles all round the eye\n", picked.Blades, seen.size());
+		Expect(near && enough && picked.Blades > 200000 && picked.Blades < 3000000, "the lawn thins out with the distance, and not more than its blades do");
+		GB::LawnField::Picked few;
+		lawn.Pick(eye, 10.0f, {}, few);
+		Expect(few.Blades < picked.Blades && few.Blades > 0, "a shorter reach, fewer blades");
 	}
 
 	if (g_Failures == 0) std::printf("incremental_grass: ok\n");

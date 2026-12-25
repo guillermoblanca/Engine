@@ -353,6 +353,27 @@ vec3 WindOffset(vec3 localPos, vec3 worldPos, vec3 origin)
 }
 )GLSL";
 
+	// lib/gusts: the wind as it goes over the land, the same for all that stands in it: xy the way it blows, z the gust that is at p now (0..1), w how
+	// strong the wind is (0: none, about 1 for a fresh breeze). The gusts are long across the wind and travel with it. The lawn's VS.
+	inline constexpr const char* Gusts = R"GLSL(#include "lib/frame"
+float GustHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+float GustNoise(vec2 p)
+{
+	vec2 i = floor(p), f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(GustHash(i), GustHash(i + vec2(1.0, 0.0)), f.x), mix(GustHash(i + vec2(0.0, 1.0)), GustHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+vec4 GustAt(vec2 p)
+{
+	float speed = length(uWind.xz);
+	if (speed < 0.01) return vec4(1.0, 0.0, 0.0, 0.0);
+	vec2 way = uWind.xz / speed;
+	vec2 q = vec2(dot(p, way) - uTime * (0.8 + speed), dot(p, vec2(-way.y, way.x)));
+	float front = GustNoise(q * vec2(0.16, 0.06)), ripple = GustNoise(q * vec2(0.75, 0.32) + 17.0);
+	return vec4(way, smoothstep(0.25, 0.85, front * 0.68 + ripple * 0.32), speed / (speed + 4.0));
+}
+)GLSL";
+
 	// lib/depth: LinearDepth() from a depth-buffer value (perspective or ortho). Needs uNearFar and uOrtho (lib/frame in Particle and Water,
 	// its own uniforms in Composite).
 	// Composite, Particle and Water FS. AOBlur's Lin() has no ortho branch: it stays apart (M8).

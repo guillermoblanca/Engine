@@ -421,27 +421,27 @@
     "boat": {"kind": "prop", "footprint": [1.1, 3.5], "height": 0.7, "obstacle": 1.0, "note": "the boat the player came in, beached in the cove", "parts": [
       {"model": "inc_boat"}
     ]},
-    "house_f0": {"kind": "building", "footprint": [12.0, 10.0], "height": 2.8, "obstacle": 3.5, "big": true, "note": "the player's house in ruins (economia-progresion-v3 7.1 F0), seen from the start: rebuilt in phases on the same plot", "parts": [
+    "house_f0": {"kind": "building", "footprint": [12.0, 10.0], "floor": [0.3, 0.8, 12.0, 8.4], "height": 2.8, "obstacle": 3.5, "big": true, "note": "the player's house in ruins (economia-progresion-v3 7.1 F0), seen from the start: rebuilt in phases on the same plot", "parts": [
       {"model": "inc_house_ruin"}
     ]},
-    "house_f1": {"kind": "building", "footprint": [12.0, 10.0], "height": 4.1, "site": true, "obstacle": 3.5, "big": true, "note": "F1 the roof: planks and loose tiles, a new door", "parts": [
+    "house_f1": {"kind": "building", "footprint": [12.0, 10.0], "floor": [0.3, 0.8, 12.0, 8.4], "height": 4.1, "site": true, "obstacle": 3.5, "big": true, "note": "F1 the roof: planks and loose tiles, a new door", "parts": [
       {"model": "inc_house_walls_patched"},
       {"model": "inc_house_roof_planks"}
     ]},
-    "house_f2": {"kind": "building", "footprint": [12.0, 10.0], "height": 5.6, "site": true, "obstacle": 3.5, "big": true, "note": "F2 walls and kitchen: stone walls, the chimney smoking", "parts": [
+    "house_f2": {"kind": "building", "footprint": [12.0, 10.0], "floor": [0.3, 0.8, 12.0, 8.4], "height": 5.6, "site": true, "obstacle": 3.5, "big": true, "note": "F2 walls and kitchen: stone walls, the chimney smoking", "parts": [
       {"model": "inc_house_walls_stone"},
       {"model": "inc_house_roof_tiles"},
       {"model": "inc_house_chimney"},
       {"model": "inc_house_smoke", "pos": [-4.7, 5.6, -1.0], "motion": {"type": "breathe", "axis": [0, 1, 0], "amplitude": 0.25, "period": 3.2}}
     ]},
-    "house_f3": {"kind": "building", "footprint": [12.0, 10.0], "height": 5.6, "site": true, "obstacle": 3.5, "big": true, "note": "F3 the workshop: the big shed against it, a weathervane", "parts": [
+    "house_f3": {"kind": "building", "footprint": [12.0, 10.0], "floor": [0.3, 0.8, 12.0, 8.4], "height": 5.6, "site": true, "obstacle": 3.5, "big": true, "note": "F3 the workshop: the big shed against it, a weathervane", "parts": [
       {"model": "inc_house_walls_stone"},
       {"model": "inc_house_roof_tiles"},
       {"model": "inc_house_chimney"},
       {"model": "inc_house_smoke", "pos": [-4.7, 5.6, -1.0], "motion": {"type": "breathe", "axis": [0, 1, 0], "amplitude": 0.25, "period": 3.2}},
       {"model": "inc_house_annex"}
     ]},
-    "house_f4": {"kind": "building", "footprint": [12.0, 10.0], "height": 5.6, "site": true, "obstacle": 3.5, "big": true, "note": "F4 cellar and carpentry: the dug cellar, the carpenter's bench", "parts": [
+    "house_f4": {"kind": "building", "footprint": [12.0, 10.0], "floor": [0.3, 0.8, 12.0, 8.4], "height": 5.6, "site": true, "obstacle": 3.5, "big": true, "note": "F4 cellar and carpentry: the dug cellar, the carpenter's bench", "parts": [
       {"model": "inc_house_walls_stone"},
       {"model": "inc_house_roof_tiles"},
       {"model": "inc_house_chimney"},
@@ -449,7 +449,7 @@
       {"model": "inc_house_annex"},
       {"model": "inc_house_cellar"}
     ]},
-    "house_f5": {"kind": "building", "footprint": [12.0, 10.0], "height": 7.9, "site": true, "obstacle": 3.5, "big": true, "note": "F5 the first floor with its balcony", "parts": [
+    "house_f5": {"kind": "building", "footprint": [12.0, 10.0], "floor": [0.3, 0.8, 12.0, 8.4], "height": 7.9, "site": true, "obstacle": 3.5, "big": true, "note": "F5 the first floor with its balcony", "parts": [
       {"model": "inc_house_walls_stone"},
       {"model": "inc_house_upper"},
       {"model": "inc_house_roof_tiles", "pos": [0, 2.3, 0]},

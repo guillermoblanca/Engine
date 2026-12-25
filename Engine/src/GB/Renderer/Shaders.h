@@ -16,9 +16,11 @@
 //   ShaderLib/ParticleShaders.h   ParticleVS/FS
 //   ShaderLib/WaterShaders.h      WaterVS/FS (then InjectWaveSet, World/Water/WaterWaves.h)
 //   ShaderLib/GrassShaders.h      GrassVS/FS
+//   ShaderLib/LawnShaders.h       LawnVS/FS
 #include "GB/Core/Log.h"
 #include "GB/Renderer/ShaderAssembler.h"
 #include "GB/Renderer/ShaderLib/GrassShaders.h"
+#include "GB/Renderer/ShaderLib/LawnShaders.h"
 #include "GB/Renderer/ShaderLib/ObjectShaders.h"
 #include "GB/Renderer/ShaderLib/GlassShaders.h"
 #include "GB/Renderer/ShaderLib/ParticleShaders.h"
@@ -46,6 +48,7 @@ namespace GB::Shaders
 		{ "lib/object_skin", Lib::ObjectSkin },
 		{ "lib/object_height", Lib::ObjectHeight },
 		{ "lib/tree_wind", Lib::TreeWind },
+		{ "lib/gusts", Lib::Gusts },
 		{ "lib/depth", Lib::Depth },
 		{ "lib/brdf", Lib::Brdf },
 		{ "lib/shadow", Lib::Shadow },
@@ -94,6 +97,8 @@ namespace GB::Shaders
 		{ "water_fs", WaterFS },   // + InjectWaveSet
 		{ "grass_vs", GrassVS },
 		{ "grass_fs", GrassFS },
+		{ "lawn_vs", LawnVS },
+		{ "lawn_fs", LawnFS },
 	};
 	inline std::span<const Stage> Stages() { return kStages; }
 }

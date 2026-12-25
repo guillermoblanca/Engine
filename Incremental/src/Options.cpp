@@ -12,7 +12,7 @@ namespace GB::Incremental
 			{ "low", 2, 1024, false, false, false, false, 0.75f, "low" },
 			{ "medium", 4, 2048, false, true, true, true, 1.0f, "medium" },
 			{ "high", 4, 4096, true, true, true, true, 1.0f, "medium" },
-			{ "ultra", 8, 4096, true, true, true, true, 1.0f, "high" } };
+			{ "ultra", 8, 4096, true, true, true, true, 1.0f, "ultra" } };
 
 		std::string Grass(const Settings& s) { return s.GrassQuality.empty() ? "medium" : s.GrassQuality; }
 		std::string Percent(float v) { return std::to_string(static_cast<int>(std::lround(100.0f * v))) + " %"; }
@@ -172,7 +172,7 @@ namespace GB::Incremental
 		if (id == "picture") SetPicture(s, NextWord({ "low", "medium", "high", "ultra" }, PictureOf(s), step));
 		else if (id == "samples") s.Samples = Next(std::array{ 1, 2, 4, 8 }, s.Samples, step);
 		else if (id == "shadowSize") s.ShadowSize = Next(std::array{ 1024, 2048, 4096 }, s.ShadowSize, step);
-		else if (id == "grass") s.GrassQuality = NextWord({ "off", "low", "medium", "high" }, Grass(s), step);
+		else if (id == "grass") s.GrassQuality = NextWord({ "off", "low", "medium", "high", "ultra" }, Grass(s), step);
 		else if (id == "uiScale") s.UiScale = Next(std::array{ 0.8f, 0.9f, 1.0f, 1.15f, 1.3f }, s.UiScale + 0.01f, step);
 		else if (id == "hud") s.Hud = NextWord({ "mixed", "hologram", "flat" }, s.Hud, step);
 		else return false;

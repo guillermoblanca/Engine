@@ -1232,8 +1232,17 @@ private:
 		m_Grass = std::make_unique<GB::GrassField>(GrassParamsOf(m_GrassQuality));
 		m_GrassGpu = std::make_unique<GB::GrassGpu>(*m_Grass);
 		m_Scene.Grass.push_back(m_GrassGpu.get());
+		GrowLawn();
 		GB_CLIENT_INFO("Incremental: grass {} ({} blades in {} chunks) in {:.0f} ms", GrassQualityName(m_GrassQuality), m_Grass->GetBladeCount(),
 			m_Grass->GetChunks().size(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+	}
+
+	void GrowLawn()   // the dense lawn is there only while it is chosen
+	{
+		m_Scene.Lawns.clear();
+		if (m_GrassQuality != GrassQuality::Ultra) { m_Lawn.reset(); return; }
+		if (!m_Lawn) m_Lawn = std::make_unique<GB::LawnGpu>(MakeIslandLawnParams(m_GrassGround));
+		m_Scene.Lawns.push_back(m_Lawn.get());
 	}
 
 	GB::GrassParams GrassParamsOf(GrassQuality quality) const
@@ -1255,6 +1264,7 @@ private:
 		if (!m_Grass) return;
 		m_Grass->Params = GrassParamsOf(quality);
 		m_Grass->Regrow();
+		GrowLawn();
 	}
 
 	// The stakes of a site: pile_marker scaled to the footprint's longer side, but never more than kMaxStakes (the house's 12 m plot gave a ring of
@@ -10692,6 +10702,7 @@ private:
 	std::shared_ptr<IslandGrassGround> m_GrassGround;   // after m_Ground and m_Content: the 3D grass reads them
 	std::unique_ptr<GB::GrassField> m_Grass;
 	std::unique_ptr<GB::GrassGpu> m_GrassGpu;       // after m_Grass: destroyed before it
+	std::unique_ptr<GB::LawnGpu> m_Lawn;            // of the ultra quality
 	GrassQuality m_GrassQuality = GrassQuality::Medium;
 	std::unique_ptr<GB::WaterSurface> m_Sea, m_Horizon, m_Stream;
 	std::unique_ptr<GB::WaterfallMist> m_FallMist;

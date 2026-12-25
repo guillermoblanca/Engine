@@ -2,6 +2,7 @@
 #include "Elements.h"
 #include "IncrementalData.h"
 #include "GB/World/Grass.h"
+#include "GB/World/Lawn.h"
 #include "GB/World/Terrain.h"
 #include <memory>
 #include <string>
@@ -14,11 +15,12 @@
 // only round its trunk). The blades are tinted by MeadowGreen as the ground under them. CPU only: the game uploads it with a GrassGpu.
 namespace GB::Incremental
 {
-	// The grass quality (--grass=, the pause menu's G): off, low, medium (the default), high.
-	enum class GrassQuality { Off, Low, Medium, High };
-	GrassQuality ParseGrassQuality(const std::string& text);   // "off", "low", "medium", "high" (anything else: medium)
+	// The grass quality (--grass=, the pause menu's G): off, low, medium (the default), high; ultra is not the GrassField but a dense lawn
+	// (GB/World/Lawn.h), its blades worked out on the GPU.
+	enum class GrassQuality { Off, Low, Medium, High, Ultra };
+	GrassQuality ParseGrassQuality(const std::string& text);   // "off", "low", "medium", "high", "ultra" (anything else: medium)
 	const char* GrassQualityName(GrassQuality quality);         // the same words
-	GrassQuality NextGrassQuality(GrassQuality quality);        // medium -> high -> off -> low -> medium
+	GrassQuality NextGrassQuality(GrassQuality quality);        // medium -> high -> ultra -> off -> low -> medium
 
 	// How far past a footprint no blade grows (m): a blade's lean at its tallest, so none crosses a floor's edge.
 	inline constexpr float kFootprintReach = 0.3f;
@@ -30,6 +32,7 @@ namespace GB::Incremental
 	public:
 		IslandGrassGround(const Content& content, const Terrain& terrain, const std::vector<Placement>& placements);
 		float DensityAt(float x, float z) const;
+		float MeadowAt(float x, float z) const;   // the same without its tufts and its thin places
 		bool InFootprint(float x, float z) const;
 		void Clear(glm::vec2 at, glm::vec2 size, float yawDegrees);   // a floor of its own: world x, z of its middle, its size along its x and z
 		const Terrain& GetTerrain() const { return *m_Terrain; }
@@ -44,6 +47,9 @@ namespace GB::Incremental
 		std::vector<uint8_t> m_Mask;   // 1: inside a footprint
 	};
 
-	// The field's recipe at a quality (Off: Density 0). The functions read `ground`, which must outlive the field.
+	// The dense lawn of the ultra quality over the same ground.
+	LawnParams MakeIslandLawnParams(const std::shared_ptr<const IslandGrassGround>& ground);
+
+	// The field's recipe at a quality (Off and Ultra: Density 0). The functions read `ground`, which must outlive the field.
 	GrassParams MakeIslandGrassParams(const std::shared_ptr<const IslandGrassGround>& ground, GrassQuality quality);
 }

@@ -50,6 +50,7 @@ namespace GB::Incremental
 		if (text == "off" || text == "0") return GrassQuality::Off;
 		if (text == "low") return GrassQuality::Low;
 		if (text == "high") return GrassQuality::High;
+		if (text == "ultra") return GrassQuality::Ultra;
 		return GrassQuality::Medium;
 	}
 
@@ -60,6 +61,7 @@ namespace GB::Incremental
 		case GrassQuality::Off: return "off";
 		case GrassQuality::Low: return "low";
 		case GrassQuality::High: return "high";
+		case GrassQuality::Ultra: return "ultra";
 		default: return "medium";
 		}
 	}
@@ -69,7 +71,8 @@ namespace GB::Incremental
 		switch (quality)
 		{
 		case GrassQuality::Medium: return GrassQuality::High;
-		case GrassQuality::High: return GrassQuality::Off;
+		case GrassQuality::High: return GrassQuality::Ultra;
+		case GrassQuality::Ultra: return GrassQuality::Off;
 		case GrassQuality::Off: return GrassQuality::Low;
 		default: return GrassQuality::Medium;
 		}
@@ -105,11 +108,11 @@ namespace GB::Incremental
 			// floors, the shed's boards, the furniture are all inside it), and no blade at the edge of a floor leans over its boards
 			const float yaw = glm::radians(p.Yaw);
 			const glm::vec2 ax{ std::cos(yaw), -std::sin(yaw) }, az{ std::sin(yaw), std::cos(yaw) };
-			const glm::vec2 half = 0.5f * p.Scale * e.Footprint + glm::vec2(kFootprintReach);
+			const glm::vec2 half = 0.5f * p.Scale * glm::vec2(e.Floor.z, e.Floor.w) + glm::vec2(kFootprintReach), mid = p.Scale * glm::vec2(e.Floor);
 			for (float v = -half.y; v <= half.y; v += m_Cell * 0.5f)
 				for (float u = -half.x; u <= half.x; u += m_Cell * 0.5f)
 				{
-					const glm::vec2 w = glm::vec2(p.X, p.Z) + ax * u + az * v;
+					const glm::vec2 w = glm::vec2(p.X, p.Z) + ax * (mid.x + u) + az * (mid.y + v);
 					mark(w.x, w.y);
 				}
 		}
@@ -135,7 +138,7 @@ namespace GB::Incremental
 		return m_Mask[static_cast<size_t>(j) * static_cast<size_t>(m_Side) + static_cast<size_t>(i)] != 0;
 	}
 
-	float IslandGrassGround::DensityAt(float x, float z) const
+	float IslandGrassGround::MeadowAt(float x, float z) const
 	{
 		if (InFootprint(x, z)) return 0.0f;
 		const IslandDesc& desc = *m_Desc;
@@ -151,10 +154,53 @@ namespace GB::Incremental
 			for (size_t i = 1; i < desc.Stream.size(); ++i) s = std::min(s, SegmentDistance(plan, desc.Stream[i - 1], desc.Stream[i]));
 			d *= Smooth(desc.StreamWidth * 0.5f, desc.StreamWidth * 0.5f + 0.6f, s);
 		}
+		return d;
+	}
+
+	float IslandGrassGround::DensityAt(float x, float z) const
+	{
+		const float d = MeadowAt(x, z);
+		if (d <= 0.0f) return 0.0f;
+		const IslandDesc& desc = *m_Desc;
 		// tufts and thin places (~2.5 m), thicker where it is green
 		const float tufts = Noise(x, z, 2.5f, desc.Seed + 601u) * 0.6f + Noise(x, z, 0.9f, desc.Seed + 607u) * 0.4f;
-		const float green = MeadowGreen(desc, plan);
+		const float green = MeadowGreen(desc, { x, -z });
 		return d * std::clamp(0.25f + 0.95f * tufts + 0.25f * green, 0.0f, 1.0f);
+	}
+
+	LawnParams MakeIslandLawnParams(const std::shared_ptr<const IslandGrassGround>& ground)
+	{
+		const Heightmap& hm = ground->GetTerrain().GetHeightmap();
+		LawnParams lp;
+		lp.Seed = 22;
+		lp.Center = hm.GetMin() + glm::vec2(hm.GetSize() * 0.5f);
+		lp.Size = hm.GetSize();
+		lp.Height = { 0.07f, 0.20f };
+		lp.Width = 0.0036f;
+		// the green of the south at the end of summer: olive, with blades of straw among it (linear)
+		lp.Fresh = { 0.235f, 0.25f, 0.066f };
+		lp.Deep = { 0.112f, 0.132f, 0.036f };
+		lp.Dry = { 0.54f, 0.42f, 0.21f };
+		lp.DryShare = 0.08f;
+		lp.Lush = { 0.72f, 0.90f, 0.70f };
+		const IslandDesc* desc = &ground->GetDesc();
+		lp.GroundFn = [ground, desc](float x, float z)
+		{
+			LawnParams::Ground g;
+			const Terrain& terrain = ground->GetTerrain();
+			g.Height = terrain.GetHeight(x, z);
+			g.Cover = ground->MeadowAt(x, z);
+			if (g.Cover <= 0.0f) return g;
+			g.Cover *= Smooth(0.82f, 0.9f, terrain.GetHeightmap().GetNormal(x, z).y);   // (none on a slope of more than some 33 degrees)
+			const float green = MeadowGreen(*desc, { x, -z });
+			const float patch = Noise(x, z, 3.5f, desc->Seed + 613u), small = Noise(x, z, 0.8f, desc->Seed + 607u);
+			g.Cover *= std::clamp(0.7f + 0.6f * small + 0.3f * green, 0.0f, 1.0f);
+			g.Length = std::clamp(0.34f + 0.36f * Smooth(0.25f, 0.8f, patch) + 0.16f * green, 0.0f, 1.0f) * std::clamp(0.5f + 0.5f * g.Cover, 0.0f, 1.0f);   // (shorter toward its edges)
+			g.Dry = std::clamp(0.62f * (1.0f - green) * (0.45f + 0.9f * patch), 0.0f, 0.8f);
+			g.Lush = green;
+			return g;
+		};
+		return lp;
 	}
 
 	GrassParams MakeIslandGrassParams(const std::shared_ptr<const IslandGrassGround>& ground, GrassQuality quality)
@@ -168,7 +214,8 @@ namespace GB::Incremental
 		gp.ChunkSize = 10.0f;
 		switch (quality)
 		{
-		case GrassQuality::Off: gp.Density = 0.0f; gp.DrawDistance = 0.0f; break;
+		case GrassQuality::Off:
+		case GrassQuality::Ultra: gp.Density = 0.0f; gp.DrawDistance = 0.0f; break;
 		case GrassQuality::Low: gp.Density = 16.0f; gp.DrawDistance = 22.0f; break;
 		case GrassQuality::High: gp.Density = 50.0f; gp.DrawDistance = 42.0f; break;
 		default: gp.Density = 34.0f; gp.DrawDistance = 32.0f; break;

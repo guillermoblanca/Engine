@@ -744,6 +744,8 @@ namespace GB::Incremental
 				el.Id = id;
 				el.Kind = e.value("kind", "");
 				if (const auto f = e.find("footprint"); f != e.end() && f->is_array() && f->size() == 2) el.Footprint = { (*f)[0].get<float>(), (*f)[1].get<float>() };
+				el.Floor = { 0.0f, 0.0f, el.Footprint };
+				if (const auto f = e.find("floor"); f != e.end() && f->is_array() && f->size() == 4) el.Floor = { (*f)[0].get<float>(), (*f)[1].get<float>(), (*f)[2].get<float>(), (*f)[3].get<float>() };
 				el.Height = e.value("height", 1.0f);
 				el.Obstacle = e.value("obstacle", 0.0f);
 				el.Big = e.value("big", false);

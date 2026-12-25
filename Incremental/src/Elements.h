@@ -44,6 +44,7 @@ namespace GB::Incremental
 	{
 		std::string Id, Kind;             // kind: "node", "station", "machine", "building", "pile", "tool", "prop"
 		glm::vec2 Footprint{ 1.0f };      // metres (x, z): fixed from phase 1 on (rule 5)
+		glm::vec4 Floor{ 0.0f };          // the part of it that is built on: middle x, z and size (all of it, unless the data says); the grass comes up to it
 		float Height = 1.0f;              // metres, for framing and the look-at
 		float Obstacle = 0.0f;            // radius the player cannot walk through (0 = walkable)
 		bool Big = false;                 // a big machine or building: 40 primitives instead of 24 (rule 1)

@@ -77,11 +77,12 @@ namespace GB
 		CreateTargets();
 		m_PostProcessor = std::make_unique<PostProcessor>(m_Width, m_Height);
 		m_GrassRenderer = std::make_unique<GrassRenderer>();
+		m_LawnRenderer = std::make_unique<LawnRenderer>();
 		m_WaterRenderer = std::make_unique<WaterRenderer>();
 		m_ShadowRenderer = std::make_unique<ShadowRenderer>();
 
 		m_Valid = m_FrameRing && m_ShadowRenderer->IsValid() && m_PBRShader->IsValid() && m_PBRFoliageShader->IsValid() && m_PBRTerrainShader->IsValid() && m_PBRGlassShader->IsValid() && m_SkyShader->IsValid() &&
-			m_ParticleRenderer->IsValid() && m_GrassRenderer->IsValid() && m_WaterRenderer->IsValid() &&
+			m_ParticleRenderer->IsValid() && m_GrassRenderer->IsValid() && m_LawnRenderer->IsValid() && m_WaterRenderer->IsValid() &&
 			m_ShadowMap->IsComplete() && m_SceneMSAA->IsComplete() && m_SceneResolved->IsComplete() &&
 			m_SceneDepth->IsComplete() && m_SceneAmbient->IsComplete() && m_PostProcessor->IsValid();
 		if (!m_Valid)
@@ -608,6 +609,7 @@ namespace GB
 	void Renderer::GrassPass(const Scene& scene, const Camera& camera)
 	{
 		m_GrassRenderer->Render(scene, camera, SunShadow(), m_Tight);
+		m_LawnRenderer->Render(scene, camera, m_Height, SunShadow(), { &m_CameraFrustum, m_Tight.Hidden });
 	}
 
 	void Renderer::WaterPass(const Scene& scene)
