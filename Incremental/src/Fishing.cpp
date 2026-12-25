@@ -63,7 +63,8 @@ namespace GB::Incremental
 		}
 	}
 
-	bool Game::HandLight() const { return Me().LightOn && Data->Hand.FindRole("light") && Owns(Data->Hand.FindRole("light")->Id); }
+	bool Game::HandLight() const { return HandLight(Acting); }
+	bool Game::HandLight(int player) const { return player >= 0 && player < static_cast<int>(Players.size()) && Players[static_cast<size_t>(player)].Here && Players[static_cast<size_t>(player)].LightOn && Data->Hand.FindRole("light") && Owns(Data->Hand.FindRole("light")->Id); }
 
 	bool Game::ToggleLight()
 	{

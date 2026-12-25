@@ -118,7 +118,7 @@ namespace
 	{
 		const Element* Def = nullptr;
 		glm::vec3 Position{ 0.0f };
-		float Scale = 1.0f;
+		float Scale = 1.0f, Yaw = 0.0f;   // (degrees)
 	};
 
 	// A part with a motion: added again every frame at Base * its motion.
@@ -381,6 +381,7 @@ public:
 		if (const std::string who = options.GetValue("name"); !who.empty()) m_Settings.Name = CleanName(who);
 		m_WantsHost = options.GetValue("host", options.HasFlag("host") ? "yes" : "");
 		m_WantsJoin = options.GetValue("join");
+		m_WantsWait = options.GetValue("waits");
 		if (options.Hidden) CoopNet::Patience = 240.0f;   // (a capture without a GPU takes that long over a frame)
 		m_WantsFriends = options.HasFlag("friends");
 		// --ui-scale, --hud=mixed|hologram|flat, --no-hud-lag: the pause's choices, for this run
@@ -573,6 +574,7 @@ protected:
 		}
 		const BoundInput input(GetInput(), m_Keys, m_Paused);   // (the keys where the player has put them; the menus read the window's own)
 		if (m_ArrivalClock >= 0.0f) { if (m_Party.On()) m_Game.Tick(dt); UpdateArrival(input, dt); return; }
+		if (Waiting()) { m_Game.Tick(dt); UpdateHudData(dt); UpdateWaiting(input); UpdateEffects(dt); return; }
 		const bool tab = input.IsKeyDown(Key::Tab);
 		if (tab && !m_TabWasDown && m_Solo.empty())
 		{
@@ -914,6 +916,13 @@ private:
 		if (glm::mat4 boat; BoatLantern(boat)) lit.push_back({ glm::vec3(boat[3]), { 1.0f, 0.62f, 0.30f }, 5.0f * (1.0f + 0.05f * std::sin(m_Time * 7.3f)), 9.0f, 0.0f, false, false });
 		if (LanternHeld() && !InMine())
 			lit.push_back({ LanternAt(), { 1.0f, 0.60f, 0.27f }, 7.0f * (1.0f + 0.03f * std::sin(m_Time * 9.1f) + 0.02f * std::sin(m_Time * 23.0f)), 13.0f, 0.8f, false, false });
+		if (m_Party.On() && !InMine())
+			for (int i = 0; i < kPlayersMost; ++i)
+				if (glm::mat4 lamp; OthersLantern(i, lamp) && glm::length(glm::vec3(lamp[3]) - EyePosition()) < 90.0f)
+				{
+					const float t = m_Time + 1.7f * static_cast<float>(i);
+					lit.push_back({ glm::vec3(lamp[3]) + glm::vec3(0.0f, -0.14f, 0.0f), { 1.0f, 0.60f, 0.27f }, 7.0f * (1.0f + 0.03f * std::sin(t * 9.1f) + 0.02f * std::sin(t * 23.0f)), 13.0f, 0.8f, false, false });
+				}
 		std::vector<GB::PointLight>& all = m_Scene.PointLights;
 		const auto first = all.begin() + static_cast<std::ptrdiff_t>(std::min(m_LampFirst, all.size()));
 		all.insert(all.erase(first, first + static_cast<std::ptrdiff_t>(std::min(m_LampCount, all.size() - std::min(m_LampFirst, all.size())))), lit.begin(), lit.end());
@@ -1374,7 +1383,7 @@ private:
 			if (m_Solo.empty() && p.Element == m_Content.Hand.BedElement && !m_Content.Hand.FurnitureList.empty())
 			{
 				// the bed's placement: aimed at and slept in; what stands there is the house's furniture at its spot (the pallet, the straw bed)
-				m_Placed.push_back({ e, pos, p.Scale });
+				m_Placed.push_back({ e, pos, p.Scale, p.Yaw });
 				++placed;
 				continue;
 			}
@@ -1392,7 +1401,7 @@ private:
 				if (!m_VisualCache->AddModel(part.Model, fill, VariantAt(at), at, m_Scene))
 					GB_CLIENT_WARN("Incremental: model '{}' of {} is not in visuals_incremental.json", part.Model, e->Id);
 			}
-			m_Placed.push_back({ e, pos, p.Scale });
+			m_Placed.push_back({ e, pos, p.Scale, p.Yaw });
 			if (p.Element == m_Content.Hand.BotHome) m_StationBase = pos.y;
 			++placed;
 		}
@@ -2913,6 +2922,8 @@ private:
 				const glm::vec3 front{ std::sin(s.Yaw), 0.0f, std::cos(s.Yaw) }, left{ front.z, 0.0f, -front.x };
 				std::string act = what[i];
 				float seconds = 1.37f;
+				m_PeopleLit.push_back(act.size() > 4 && act.ends_with(":lit"));
+				if (m_PeopleLit.back()) act.resize(act.size() - 4);
 				if (const size_t at = act.find('@'); at != std::string::npos) { seconds = static_cast<float>(std::atof(act.c_str() + at + 1)); act.resize(at); }
 				if (act == "walk" || act == "load_walk" || act == "barrow") s.Velocity = front * 1.6f;
 				else if (act == "run") s.Velocity = front * 4.6f;
@@ -2924,6 +2935,11 @@ private:
 				if (const auto tool = tools.find(act); tool != tools.end()) { m_PeopleTools[i] = tool->second; s.Grips = true; }
 				if (act == "idle" && i % 2) { m_PeopleTools[i] = "tool_axe_iron"; s.Grips = true; }
 				m_PeopleLoads.resize(what.size());
+				// (":lit" after it: with the lantern; "lie", "aboard": on the bed, in the boat at the dock)
+				if (glm::mat4 boat; act == "aboard" && (m_ArrivalClock >= 0.0f || MooredBoat(boat))) s = Seated(m_ArrivalClock >= 0.0f ? m_ArrivalBoat : boat, static_cast<int>(i));
+				if (glm::vec3 at; act == "lie" && BedSpot(at, s.Yaw)) s.At = at + glm::vec3(std::cos(s.Yaw), 0.0f, -std::sin(s.Yaw)) * (0.95f * static_cast<float>(i));
+				m_PeopleActs.resize(what.size());
+				m_PeopleActs[i] = s.Act;
 				if (act.rfind("load", 0) == 0) { s.Hold = Holding::Load; m_PeopleLoads[i] = act.find(':') == std::string::npos ? "log" : act.substr(act.find(':') + 1); }
 				if (act == "barrow") s.Hold = Holding::Barrow;
 				for (float t = 0.0f; t < 1.0f; t += 0.02f) { PersonState before = s; before.Act.clear(); m_People.Update(i, before, 0.02f); }
@@ -2934,6 +2950,32 @@ private:
 		m_People.Draw(*m_Draw);
 		for (size_t i = 0; i < m_PeopleTools.size(); ++i) if (const Person* p = m_People.At(i); p && !m_PeopleTools[i].empty()) AddElement(m_PeopleTools[i], p->Tool());
 		for (size_t i = 0; i < m_PeopleLoads.size(); ++i) if (const Person* p = m_People.At(i); p && !m_PeopleLoads[i].empty()) DrawLoad(m_PeopleLoads[i], p->Load());
+		for (int i = 0; i < kPlayersMost; ++i) if (glm::mat4 lamp; OthersLantern(i, lamp)) m_VisualCache->AddModel("real_hand_lantern", 1.0f, 0, glm::scale(lamp, glm::vec3(0.8f)), *m_Draw);
+	}
+	// Where the lantern of somebody else hangs: from the left hand, or at the hip while both are at something. It is put out sitting or lying.
+	bool OthersLantern(int i, glm::mat4& at) const
+	{
+		const size_t k = static_cast<size_t>(i);
+		const Person* p = m_People.At(k);
+		if (!p || k >= m_PeopleActs.size() || (m_PeopleLit.empty() ? !m_Party.On() || i == m_Game.Acting || !m_Game.HandLight(i) : k >= m_PeopleLit.size() || !m_PeopleLit[k])) return false;
+		const std::string& act = m_PeopleActs[k];
+		if (act == "sit" || act == "lie" || act == "hang") return false;
+		const bool busy = !act.empty() || (k < m_PeopleLoads.size() && !m_PeopleLoads[k].empty());
+		at = p->Root();
+		const glm::vec3 from = busy ? glm::vec3(at * glm::vec4(0.31f, 0.94f, 0.05f, 1.0f)) : glm::vec3(p->Hand(false)[3]);
+		at[3] = glm::vec4(from, 1.0f);
+		at = glm::rotate(at, 0.05f * std::sin(m_Time * 2.1f + static_cast<float>(i)), glm::vec3(0, 0, 1));
+		return true;
+	}
+	// One of the others aboard, on the seat `n` of the boat.
+	PersonState Seated(const glm::mat4& boat, int n) const
+	{
+		PersonState s;
+		s.Act = "sit";
+		const glm::vec4 seat = m_Arrival.Seats.empty() ? glm::vec4(0.0f) : m_Arrival.Seats[static_cast<size_t>(n) % m_Arrival.Seats.size()];
+		s.At = glm::vec3(boat * glm::vec4(seat.x, seat.y, seat.z, 1.0f));
+		s.Yaw = std::remainder(std::atan2(boat[2].x, boat[2].z) + glm::radians(seat.w), 2.0f * kPi);
+		return s;
 	}
 
 	void UpdateSceneObjects()
@@ -2942,12 +2984,17 @@ private:
 		{
 			m_Mine.Prepare(m_MineShape, m_HasLook, m_Game.MineOpenNow());
 			ApplyHour();
+			m_Mine.Others.clear();
+			if (m_Party.On())
+				for (int i = 0; i < kPlayersMost; ++i)
+					if (const Person* p = m_People.At(static_cast<size_t>(i)); p && m_MineShape.Contains({ p->Root()[3].x, p->Root()[3].z }))
+						m_Mine.Others.push_back({ glm::vec3(p->Root() * glm::vec4(0.0f, 1.6f, 0.0f, 1.0f)), glm::vec3(p->Root()[2]), m_Game.HandLight(i) });
 			m_Mine.Update(m_Game, *m_VisualCache, 1.0f / 60.0f, m_Time, EyePosition(), LookDirection());
 			m_Draw = &m_Mine.Scene();
 			DrawStoryProps(m_Mine.Scene(), true);
 			DrawPeople();
 			AddChips();
-			if (!m_FixedCamera && !m_Title) AddHand();
+			if (!m_FixedCamera && !m_Title && !Waiting()) AddHand();
 			m_Draw = &m_Scene;
 			return;
 		}
@@ -3121,7 +3168,7 @@ private:
 		}
 
 		AddChips();
-		if (!m_FixedCamera && !m_Title && m_ArrivalClock < 0.0f) AddHand();
+		if (!m_FixedCamera && !m_Title && m_ArrivalClock < 0.0f && !Waiting()) AddHand();
 	}
 
 	// The goal's work as it will stand, a building of light over its stakes.
@@ -3473,10 +3520,14 @@ private:
 		}
 		m_ArrivalClock += std::min(dt, 0.1f);   // (a frame that takes long does not eat the way)
 		// skipped with Space: straight to the black at its end
-		if (input.IsKeyDown(GB::Key::Space) && m_ArrivalClock > 1.0f) m_ArrivalClock = std::max(m_ArrivalClock, VoyageSeconds() - Arrival::kFade);
+		// (a round ends for all at once: a guest goes as far as the one whose island it is)
+		if (input.IsKeyDown(GB::Key::Space) && m_ArrivalClock > 1.0f && !(m_Leaving && m_Party.Guest())) m_ArrivalClock = std::max(m_ArrivalClock, VoyageSeconds() - Arrival::kFade);
 		SteerArrival();
 		UpdateEffects(dt);
-		if (m_ArrivalClock >= VoyageSeconds()) { if (m_Leaving) NextRound(); else Land(); }
+		if (m_ArrivalClock < VoyageSeconds()) return;
+		if (!m_Leaving) Land();
+		else if (!m_Party.Guest()) NextRound();
+		else if (m_ArrivalClock > VoyageSeconds() + 15.0f) { m_ArrivalClock = -1.0f; m_Leaving = false; }   // (in the dark until the new round comes: UpdateParty. It never did)
 	}
 	float VoyageSeconds() const { return m_Leaving ? m_Arrival.LeaveSeconds : m_Arrival.Seconds; }
 
@@ -3491,17 +3542,17 @@ private:
 	}
 	// The lights are looked at from the lighthouse's door: once lit, and in every round after the first.
 	bool LightsAtTheDoor() const { return !m_Content.Rounds.Lamps.empty() && (LitForTheBoat() || (m_Game.Rounds.Done > 0 && !m_Story.CanChoose(m_Game))); }
+	bool MooredBoat(glm::mat4& boat) const
+	{
+		for (const MovingPart& m : m_Moving) if (m.Model == "real_llaut") { boat = Afloat(m.Base * MotionMatrix(m.Move, m_Time, m.Running), 2.4f); return true; }
+		return false;
+	}
 	// The lantern on its yard while it waits, and all the way out.
 	bool BoatLantern(glm::mat4& at) const
 	{
 		if (m_ArrivalClock >= 0.0f ? !m_Leaving : !BoatWaits()) return false;
 		glm::mat4 boat = m_ArrivalBoat;
-		if (m_ArrivalClock < 0.0f)
-		{
-			bool there = false;
-			for (const MovingPart& m : m_Moving) if (m.Model == "real_llaut") { boat = Afloat(m.Base * MotionMatrix(m.Move, m_Time, m.Running), 2.4f); there = true; }
-			if (!there) return false;
-		}
+		if (m_ArrivalClock < 0.0f && !MooredBoat(boat)) return false;
 		at = glm::translate(boat, glm::vec3(0.10f, 2.12f, 1.89f));
 		return true;
 	}
@@ -3516,13 +3567,19 @@ private:
 	void GoAboard()
 	{
 		if (!BoatWaits()) return;
-		if (m_Party.Guest()) { Notice(m_Lang.Text("Only {0} can leave the island: it is theirs", HostName())); return; }
+		if (m_Party.On()) { WaitAboard(); return; }
 		m_Game.GatherLights();
 		SaveNow();
+		BeginLeaving();
+	}
+	// The way out, for everybody who is on the island.
+	void BeginLeaving()
+	{
 		m_Panel = m_AtBoat = false;
 		SetCursorCaptured(!m_FixedCamera);
 		m_StoryLine.clear();
 		m_Leaving = true;
+		if (m_Party.On()) GB_CLIENT_INFO("Incremental: the boat goes with everybody aboard");
 		m_ArrivalLooked = false;
 		m_ArrivalClock = 0.0f;
 		m_ArrivalYaw = m_Arrival.Leaving(0.0f).Yaw;
@@ -4081,7 +4138,7 @@ private:
 	}
 
 	// ---- the hand lantern (hands.json tools, role light): lit it hangs from the left hand; put out, it hangs from the belt and is not seen
-	bool LanternHeld() const { return m_Game.HandLight() && !m_FixedCamera && !m_Title && m_ArrivalClock < 0.0f && !m_Ride.On(); }
+	bool LanternHeld() const { return m_Game.HandLight() && !Waiting() && !m_FixedCamera && !m_Title && m_ArrivalClock < 0.0f && !m_Ride.On(); }
 	glm::vec3 LanternAt() const
 	{
 		const glm::vec3 f = LookDirection(), r = glm::normalize(glm::cross(f, glm::vec3(0, 1, 0)));
@@ -4594,7 +4651,7 @@ private:
 
 	glm::vec3 EyePosition() const
 	{
-		return m_FixedCamera ? m_FixedPos : m_Title ? m_TitleEye : m_ArrivalClock >= 0.0f ? m_ArrivalEye : m_Player.GetPosition() + glm::vec3(0.0f, (m_Ride.On() ? m_Ride.EyeHeight(kEyeHeight) + m_RideShake : kEyeHeight - (m_Game.Riding() ? 0.2f : 0.0f)), 0.0f);
+		return m_FixedCamera ? m_FixedPos : m_Title ? m_TitleEye : m_ArrivalClock >= 0.0f ? m_ArrivalEye : Waiting() ? m_WaitEye : m_Player.GetPosition() + glm::vec3(0.0f, (m_Ride.On() ? m_Ride.EyeHeight(kEyeHeight) + m_RideShake : kEyeHeight - (m_Game.Riding() ? 0.2f : 0.0f)), 0.0f);
 	}
 
 	GB::Camera BuildCamera() const
@@ -5239,16 +5296,8 @@ private:
 			// sleeping (propuesta-casa-y-dormir.md 4.2): a fade, the day's summary and the night paid, the coins jumping off the bed; the world
 			// goes on (no pause, no wait); the automatons are not recharged (decisiones 2026-12-22 23)
 			if (!g.CanSleep() || m_Time - m_SleepAt < m_Content.Hand.SleepFade) return;
-			m_SleepSummary = g.Sleep();
-			m_SleepAt = m_Time;
-			PlaySfx("ui", 0.5f, 0.0f);
-			if (m_SleepSummary.Night > 0)
-			{
-				m_Fx.Coins(m_Placed[static_cast<size_t>(t.Index)].Position + glm::vec3(0.0f, 0.8f, 0.0f), static_cast<int>(std::min<long long>(m_SleepSummary.Night, 1000000)));
-				PlaySfx("coins", 0.6f);
-				m_CoinPulse = 1.0f;
-			}
-			SaveNow();
+			if (m_Party.On()) LieDown();
+			else ShowNight(g.Sleep());
 			return;
 		}
 		if (t.What == Target::Kind::Hito)
@@ -7220,6 +7269,21 @@ private:
 			dl->AddConvexPolyFilled(mark, 4, Holo::Amber);
 			HoloUi::Glow(dl, mark, 4, Rgba(255, 236, 190), 1.2f * s, true);
 		}
+		for (int i = 0; m_Party.On() && i < kPlayersMost; ++i)   // the others, each of their colour; whoever is in the mine, at its mouth
+			if (const Person* p = m_People.At(static_cast<size_t>(i)))
+			{
+				glm::vec3 where(p->Root()[3]), mouth;
+				if (m_MineShape.Contains({ where.x, where.z }) && MineMouth(mouth)) where = mouth;
+				bool in = false;
+				const ImVec2 at = put({ where.x, where.z }, 0.5f * side - 10.0f * s, in);
+				const float r = (in ? 4.6f : 3.4f) * s, small = 0.78f * ImGui::GetFontSize();
+				dl->AddCircleFilled(at, r + 1.6f * s, Rgba(4, 20, 30), 16);
+				dl->AddCircleFilled(at, r, PlayerColour(i), 16);
+				const std::string name = PlayerName(i);
+				const size_t letter = static_cast<unsigned char>(name[0]) >= 0xC0 ? 2 : 1;   // (Latin-1 in UTF-8)
+				const float to = at.x + r + 3.0f * s + small > b.x - 5.0f * s ? -r - 3.0f * s - 0.62f * small : r + 3.0f * s;
+				m_Holo.Label(dl, { at.x + to, at.y - 0.5f * small }, PlayerColour(i), name.substr(0, letter).c_str(), nullptr, small);
+			}
 		// who walks, and the way they look
 		const ImVec2 f(-std::sin(m_Yaw), -std::cos(m_Yaw)), r(-f.y, f.x);
 		const auto at = [&](float u, float v) { return ImVec2(c.x + (f.x * u + r.x * v) * s, c.y + (f.y * u + r.y * v) * s); };
@@ -7267,6 +7331,7 @@ private:
 		y = DrawFoods(dl, y + 4.0f * s, s);
 		m_ColumnFoot = y;
 		if (!InMine() && !asleep) DrawBotMarks(dl, w, h, s);
+		if (m_Party.On() && !asleep) DrawTogether(dl, w, s);
 		if (g.PortersBehind())
 		{
 			// the fellers fell more than the porters take (economia-progresion-v3.md 5)
@@ -8557,6 +8622,133 @@ private:
 
 	// ---- a shared game (Party.h; README «Multijugador»)
 
+	// ---- together (Game::Wait): the night and the boat are for all who are on the island. One lies down or goes aboard and waits; moving, or E
+	// again, gets one up. The host's game says when it is time (UpdateParty).
+	bool Waiting() const { return m_Party.On() && m_ArrivalClock < 0.0f && m_Game.Me().Waits != Together::Nothing; }
+	// Under the heels of whoever lies on the bed, and the way their feet point.
+	bool BedSpot(glm::vec3& at, float& yaw) const
+	{
+		for (const auto& n : m_Placed)
+			if (n.Def->Id == m_Content.Hand.BedElement)
+			{
+				const glm::mat4 bed = ElementMatrix(n.Position, n.Yaw, 1.0f);
+				const bool pallet = m_Game.FurnitureShown("furn_pallet");
+				at = glm::vec3(bed * glm::vec4(0.0f, (pallet ? 0.18f : 0.50f) + 0.08f, 0.80f, 1.0f));
+				yaw = std::atan2(bed[2].x, bed[2].z);
+				return true;
+			}
+		return false;
+	}
+	void LieDown()
+	{
+		if (!BedSpot(m_BedAt, m_BedYaw)) return;
+		// (there is one bed: whoever comes after lies on the floor beside it)
+		const glm::vec3 feet{ std::sin(m_BedYaw), 0.0f, std::cos(m_BedYaw) };
+		for (int i = 0; i < static_cast<int>(m_Game.Players.size()); ++i)
+			if (const PlayerState& p = m_Game.Players[static_cast<size_t>(i)]; i != m_Game.Acting && p.Here && p.Waits == Together::Bed) { m_BedAt = m_Player.GetPosition() + 0.8f * feet + glm::vec3(0.0f, 0.12f, 0.0f); break; }
+		if (!m_Game.Wait(Together::Bed)) return;
+		m_WaitEye = m_BedAt - 1.5f * feet + glm::vec3(0.0f, 0.22f, 0.0f);
+		m_Yaw = std::atan2(-feet.x, -feet.z);
+		m_Pitch = 0.45f;
+		PlaySfx("ui", 0.5f, 0.0f);
+	}
+	void WaitAboard()
+	{
+		glm::mat4 boat;
+		if (!MooredBoat(boat) || !m_Game.Wait(Together::Boat)) return;
+		m_Panel = m_AtBoat = false;
+		SetCursorCaptured(!m_FixedCamera);
+		const glm::vec2 to = PlanToWorld(m_Arrival.LeaveLook) - glm::vec2(boat[3].x, boat[3].z);
+		m_Yaw = std::atan2(to.x, to.y) + kPi;
+		m_Pitch = 0.03f;
+		m_WaitEye = glm::vec3(boat * glm::vec4(m_Arrival.Seat, 1.0f));
+		PlaySfx("ui", 0.5f, 0.0f);
+	}
+	void UpdateWaiting(const GB::IInputSource& input)
+	{
+		m_Target = Target{};
+		if (m_CursorCaptured)
+		{
+			const auto [dx, dy] = input.GetMouseDelta();
+			TurnView(static_cast<float>(dx), static_cast<float>(dy));
+		}
+		const bool boat = m_Game.Me().Waits == Together::Boat, e = input.IsKeyDown(GB::Key::E);
+		if (glm::mat4 at; boat && MooredBoat(at)) m_WaitEye = glm::vec3(at * glm::vec4(m_Arrival.Seat, 1.0f));
+		const GB::CharacterInput in = GB::ReadCharacterInput(input, m_Yaw);
+		const bool up = !m_Paused && (glm::length(in.Move) > 0.3f || in.Jump || (e && !m_EWasDown));
+		m_EWasDown = e;
+		if (boat && !BoatWaits()) Notice(m_Lang.Text("The boat goes with the night: it will be back when it falls"));
+		else if (!up) return;
+		m_Game.Wait(Together::Nothing);
+	}
+	// The night went by: a fade, the day's summary and the coins jumping off the bed.
+	void ShowNight(const DaySummary& night)
+	{
+		m_SleepSummary = night;
+		m_SleepAt = m_Time;
+		if (m_Party.On()) GB_CLIENT_INFO("Incremental: the night went by for all: day {} begins", night.Day + 1);
+		PlaySfx("ui", 0.5f, 0.0f);
+		if (night.Night > 0)
+		{
+			glm::vec3 bed;
+			float yaw = 0.0f;
+			if (BedSpot(bed, yaw)) m_Fx.Coins(bed + glm::vec3(0.0f, 0.4f, 0.0f), static_cast<int>(std::min<long long>(night.Night, 1000000)));
+			PlaySfx("coins", 0.6f);
+			m_CoinPulse = 1.0f;
+		}
+		SaveNow();
+	}
+	// Who waits for whom, and for how long: under the notices.
+	void DrawTogether(ImDrawList* dl, float w, float s)
+	{
+		const Together mine = m_Game.Me().Waits;
+		const auto who = [&](Together where, bool there)
+		{
+			std::vector<std::string> names;
+			for (int i = 0; i < static_cast<int>(m_Game.Players.size()); ++i)
+				if (const PlayerState& p = m_Game.Players[static_cast<size_t>(i)]; i != m_Game.Acting && p.Here && (p.Waits == where) == there) names.push_back(PlayerName(i));
+			return Joined(names);
+		};
+		const auto left = [&](Together where) { return static_cast<int>(std::ceil(m_Game.WaitLeft(where))); };
+		std::string head, foot;
+		if (mine == Together::Bed)
+		{
+			head = m_Lang.Text("Waiting for {0} to lie down: {1} s", who(mine, false), left(mine));
+			foot = m_Lang.Text("Move to get up");
+		}
+		else if (mine == Together::Boat)
+		{
+			head = left(mine) >= 0 ? m_Lang.Text("Waiting for {0} to come aboard: {1} s", who(mine, false), left(mine)) : m_Lang.Text("The boat goes when {0} comes aboard", HostName());
+			foot = m_Lang.Text("Move to go back ashore");
+		}
+		else if (left(Together::Boat) >= 0)
+		{
+			head = m_Lang.Text("{0} leaves the island in {1} s", HostName(), left(Together::Boat));
+			foot = m_Lang.Text("The boat is at the dock, and it takes everybody");
+		}
+		else if (left(Together::Bed) >= 0)
+		{
+			head = m_Lang.Text("Gone to bed: {0}", who(Together::Bed, true));
+			foot = m_Lang.Text("Lie down too, or the night comes in {0} s", left(Together::Bed));
+		}
+		else if (const std::string names = who(Together::Boat, true); !names.empty()) head = m_Lang.Text("Waiting in the boat: {0}", names);
+		if (head.empty()) return;
+		const ImVec2 a = ImGui::CalcTextSize(head.c_str()), b = foot.empty() ? ImVec2(0.0f, -4.0f * s) : ImGui::CalcTextSize(foot.c_str());
+		const float wide = std::max(a.x, b.x), y0 = 132.0f * s;
+		const ImVec2 p((w - wide) * 0.5f - 18.0f * s, y0), q((w + wide) * 0.5f + 18.0f * s, y0 + a.y + b.y + 22.0f * s);
+		m_Holo.Begin(dl, MiddlePane(w, y0), 0);
+		m_Holo.Glass(dl, p, q, Holo::Amber);
+		dl->AddText({ (w - a.x) * 0.5f, y0 + 9.0f * s }, Holo::Text, head.c_str());
+		if (!foot.empty()) dl->AddText({ (w - b.x) * 0.5f, y0 + 13.0f * s + a.y }, Holo::Amber, foot.c_str());
+		m_Holo.End();
+	}
+	// Each one's, in the map and over their heads.
+	static ImU32 PlayerColour(int player)
+	{
+		static const ImU32 all[kPlayersMost] = { Rgba(255, 206, 120), Rgba(120, 226, 255), Rgba(255, 150, 130), Rgba(170, 236, 130) };
+		return all[static_cast<size_t>(std::clamp(player, 0, kPlayersMost - 1))];
+	}
+
 	// A blow of somebody else on its way to what it strikes.
 	struct OthersBlow { float Delay = 0.0f; glm::vec3 At{ 0.0f }, Toward{ 0.0f, 1.0f, 0.0f }; std::string Material; int Node = -1; };
 	std::string PlayerName(int player) const
@@ -8597,7 +8789,9 @@ private:
 		s.At = m_Player.GetPosition();
 		s.Yaw = std::remainder(m_Yaw + kPi, 2.0f * kPi);
 		s.ActCount = m_ActCount;
-		if (m_ArrivalClock >= 0.0f) { s.At = m_ArrivalEye - glm::vec3(0.0f, 1.15f, 0.0f); s.Act = "sit"; return p; }
+		if (m_ArrivalClock >= 0.0f) { s.At = m_ArrivalEye - glm::vec3(0.0f, 1.15f, 0.0f); s.Act = "sail"; return p; }   // (seen only by who is aboard too: UpdateParty)
+		if (m_Game.Me().Waits == Together::Bed) { s.At = m_BedAt; s.Yaw = m_BedYaw; s.Act = "lie"; return p; }
+		if (m_Game.Me().Waits == Together::Boat) { s.At = m_WaitEye - glm::vec3(0.0f, 1.15f, 0.0f); s.Act = "sit"; return p; }
 		if (m_Ride.On()) { s.Act = m_Ride.What == Ride::Kind::Zip ? "hang" : "sit"; return p; }
 		if (m_Game.Riding()) { s.Act = "sit"; return p; }
 		s.Velocity = m_Player.GetVelocity();
@@ -8655,15 +8849,36 @@ private:
 				return;
 			}
 		}
+		if (!m_WantsWait.empty() && (m_Party.Guest() || m_Party.Others() > 0))   // (--waits=bed|boat: for the tests, once somebody else is here)
+		{
+			if (std::exchange(m_WantsWait, "") == "bed") LieDown();
+			else WaitAboard();
+		}
+		// it is the one whose island it is who says that the night comes, and that the boat goes
+		if (m_Party.What() == Party::Kind::Host && m_ArrivalClock < 0.0f)
+		{
+			if (m_Game.Ready(Together::Bed)) ShowNight(m_Game.Sleep());
+			else if (m_Game.Ready(Together::Boat) && m_Game.SetSail()) { SaveNow(); BeginLeaving(); }
+		}
+		glm::mat4 boat = m_ArrivalBoat;
+		const bool sailing = m_ArrivalClock >= 0.0f, afloat = sailing || MooredBoat(boat);
+		int seat = 0;
 		for (int i = 0; i < kPlayersMost; ++i)
 		{
 			const size_t k = static_cast<size_t>(i);
 			const CoopPose* p = m_Party.PoseOf(i);
 			m_PeopleTools.resize(kPlayersMost);
 			m_PeopleLoads.resize(kPlayersMost);
-			m_PeopleTools[k] = p ? p->Tool : "";
-			m_PeopleLoads[k] = p ? p->Load : "";
-			if (p) m_People.Update(k, p->State, dt);
+			m_PeopleActs.resize(kPlayersMost);
+			PersonState s = p ? p->State : PersonState{};
+			// (whoever is aboard sits in the boat as it is seen from here; out at sea without one, they are not seen)
+			const bool aboard = p && afloat && (sailing ? s.Act == "sail" : i < static_cast<int>(m_Game.Players.size()) && m_Game.Players[k].Waits == Together::Boat);
+			if (aboard) s = Seated(boat, seat++);
+			const bool seen = p && s.Act != "sail";
+			m_PeopleTools[k] = seen ? p->Tool : "";
+			m_PeopleLoads[k] = seen ? p->Load : "";
+			m_PeopleActs[k] = s.Act;
+			if (seen) m_People.Update(k, s, dt);
 			else m_People.Remove(k);
 		}
 		for (OthersBlow& b : m_OthersBlows) if ((b.Delay -= dt) <= 0.0f) OthersBlowLands(b);
@@ -8671,8 +8886,10 @@ private:
 		// the host went away in the boat and came back: the island is another
 		if (m_Party.Guest() && m_Game.Rounds.Done != m_RoundSeen)
 		{
-			StandOnDock();
-			Notice(m_Lang.Text("Another round begins on the island"));
+			StandOnDock(true);
+			StartArrival();
+			GB_CLIENT_INFO("Incremental: round {} begins on the island of the other", m_Game.Rounds.Done + 1);
+			if (m_ArrivalClock < 0.0f) Notice(m_Lang.Text("Another round begins on the island"));
 		}
 	}
 
@@ -8693,10 +8910,14 @@ private:
 		GB_CLIENT_INFO("Incremental: let onto the island (place {})", m_Game.Acting);
 	}
 	// What was seen of another island is forgotten, and one stands where the boat leaves people.
-	void StandOnDock()
+	void StandOnDock(bool same = false)   // same: it is the same island, its map is kept
 	{
 		const float yaw = m_Yaw, pitch = m_Pitch;
+		const std::string map = same && m_Seen.Count() > 0 ? m_Seen.Text() : "";
+		m_ArrivalClock = -1.0f;
+		m_Leaving = false;
 		ClearView();
+		if (!map.empty() && m_Seen.Read(map)) m_MapArt.Reveal(m_Seen);
 		m_RoundSeen = m_Game.Rounds.Done;
 		if (!m_Arrival.Empty())
 		{
@@ -8714,10 +8935,11 @@ private:
 		if (m_Party.What() == Party::Kind::Alone) return;
 		const bool host = m_Party.What() == Party::Kind::Host;
 		m_Party.Close();
-		if (host) m_Game.Me().Name.clear();
+		if (host) { m_Game.Me().Name.clear(); m_Game.Me().Waits = Together::Nothing; }
 		for (size_t k = 0; k < static_cast<size_t>(kPlayersMost); ++k) m_People.Remove(k);
 		m_PeopleTools.clear();
 		m_PeopleLoads.clear();
+		m_PeopleActs.clear();
 		m_OthersBlows.clear();
 	}
 	// From somebody else's island to the start menu over one's own.
@@ -8850,9 +9072,10 @@ private:
 		const glm::mat4 vp = glm::perspective(glm::radians(m_FovY), w / std::max(h, 1.0f), cam.NearPlane, cam.FarPlane) * glm::lookAt(cam.Position, cam.Target, glm::vec3(0, 1, 0));
 		for (int i = 0; i < kPlayersMost; ++i)
 		{
-			const CoopPose* p = m_Party.PoseOf(i);
-			if (!p) continue;
-			const glm::vec3 at = p->State.At + glm::vec3(0.0f, p->State.Act == "sit" ? 1.6f : 2.05f, 0.0f);
+			const Person* p = m_People.At(static_cast<size_t>(i));
+			if (!p || static_cast<size_t>(i) >= m_PeopleActs.size()) continue;
+			const std::string& act = m_PeopleActs[static_cast<size_t>(i)];
+			const glm::vec3 at = act == "lie" ? glm::vec3(p->Root() * glm::vec4(0.0f, 1.3f, 0.0f, 1.0f)) + glm::vec3(0.0f, 0.5f, 0.0f) : glm::vec3(p->Root()[3]) + glm::vec3(0.0f, act == "sit" ? 1.6f : 2.05f, 0.0f);
 			const float far = glm::length(at - EyePosition());
 			const glm::vec4 clip = vp * glm::vec4(at, 1.0f);
 			if (clip.w < 0.1f || far > 60.0f) continue;
@@ -8861,7 +9084,7 @@ private:
 			const float wide = ImGui::GetFont()->CalcTextSizeA(size, 1e9f, 0.0f, name.c_str()).x;
 			const ImVec2 to((clip.x / clip.w * 0.5f + 0.5f) * w - 0.5f * wide, (0.5f - clip.y / clip.w * 0.5f) * h - size);
 			dl->AddText(ImGui::GetFont(), size, { to.x + 1.5f, to.y + 1.5f }, Rgba(6, 14, 20, static_cast<int>(190.0f * alpha)), name.c_str());
-			dl->AddText(ImGui::GetFont(), size, to, Holo::Fade(Holo::Text, alpha), name.c_str());
+			dl->AddText(ImGui::GetFont(), size, to, Holo::Fade(PlayerColour(i), alpha), name.c_str());
 		}
 	}
 
@@ -8907,6 +9130,14 @@ private:
 		else if (what == "buyMineWork") news(m_Lang.Name("mineWork", word, word));
 		else if (what == "buyStall") news(ElementName(word));
 		else if (what == "craft" || what == "remake") news(m_Lang.Text("Made: {0}", ToolName(o.Word(1))));
+		else if (what == "wait") { if (at > 0) PlaySfx("ui", 0.45f, 0.0f); }   // (DrawTogether says it)
+		else if (what == "sleep") ShowNight(m_Game.LastNight);
+		else if (what == "setSail")
+		{
+			if (m_Game.Riding()) m_Game.Board(false);
+			StandOnDock(true);
+			BeginLeaving();
+		}
 		else if (what == "tell")
 			for (const StoryBeat& b : m_Story.Beats) if (b.Id == word && !b.Line.empty() && o.Int(1) != 0) { m_StoryLine = m_Lang.Text(b.Line); m_StoryAge = 0.0f; }
 	}
@@ -10257,6 +10488,10 @@ private:
 	float m_PeopleFar = 3.2f;
 	std::vector<std::string> m_PeopleTools;   // what each one holds (an element)
 	std::vector<std::string> m_PeopleLoads;   // and carries (a resource)
+	std::vector<std::string> m_PeopleActs;    // what they are at
+	std::vector<bool> m_PeopleLit;            // --people: with the lantern
+	glm::vec3 m_WaitEye{ 0.0f }, m_BedAt{ 0.0f };   // the eyes of whoever waits for the others, and where they lie
+	float m_BedYaw = 0.0f;
 	std::string m_PeopleShown;                // --people: who to stand before the camera (DrawPeople)
 	PeopleView m_People;                      // the others of a shared game
 	LifeView m_Life;                          // its animals, its boats under sail and the particles of its places
@@ -10369,6 +10604,7 @@ private:
 	bool m_FriendsOpen = false;
 	std::string m_JoinCode, m_FriendsSaid;     // what is being written, and what went wrong
 	std::string m_WantsHost, m_WantsJoin;      // the command line's
+	std::string m_WantsWait;
 	bool m_WantsFriends = false, m_CodeSaid = false;
 	std::string m_Act;                         // what one does with the body, for the others (people.json acts)
 	int m_ActCount = 0, m_RoundSeen = 0, m_BuiltBefore = 0;

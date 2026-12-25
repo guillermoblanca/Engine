@@ -31,6 +31,7 @@ namespace GB::Incremental
 		double PerLight = 1.0e6;
 		float Remembers = 0.0f;                // what is sold pays so much more for each round done
 		glm::vec2 Leave{ 0.0f, 24.0f };        // the hours the boat is there
+		float Wait = 30.0f;                    // with others: how long whoever's island it is waits aboard for the rest
 
 		// Reads rounds.json ("" or what is wrong; no rounds without the file).
 		std::string Load(const std::string& dir);

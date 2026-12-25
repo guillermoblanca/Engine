@@ -79,9 +79,6 @@ namespace GB::Incremental
 			p.Load = r.Word();
 			return r.Ok;
 		}
-
-		// A name as it will be read: no more than 20 letters, none that breaks a line. (The type has the Latin letters: Lang.)
-
 	}
 
 	std::string Invite::Code() const
@@ -434,6 +431,7 @@ namespace GB::Incremental
 			mine.Rod = was.Rod;
 			mine.LastSale = was.LastSale;
 			mine.LastGiven = was.LastGiven;
+			next.LastNight = m_Game.LastNight;
 			next.Mine.Shake = m_Game.Mine.Shake;
 			next.Mine.LastTip = m_Game.Mine.LastTip;
 			for (size_t i = 0; i < next.Nodes.size() && i < m_Game.Nodes.size(); ++i) next.Nodes[i].Shake = m_Game.Nodes[i].Shake;

@@ -283,7 +283,7 @@ veces): el paso sale de lo que recorre y del largo de sus piernas, así que los 
 ### Multijugador (`Orders.*`, `Coop.*`, `Net.*`, `Party.*`)
 
 En el menú de inicio o en la pausa, «Multijugador». Una persona pulsa «Abrir mi isla» y su juego hace de servidor; le sale un código de 24 letras y números. Las demás (hasta tres) lo escriben en su
-juego y van a esa isla. La isla se guarda en la partida de quien la abre; la de los invitados no se toca y les espera como la dejaron. Solo el anfitrión puede irse en la barca a otra vuelta. Con
+juego y van a esa isla. La isla se guarda en la partida de quien la abre; la de los invitados no se toca y les espera como la dejaron. Con
 gente en la isla, el menú de pausa no la para.
 
 **No hay ningún servidor por medio.** El código lleva la dirección de la casa por fuera y por dentro, el puerto y una clave de esa partida (cada vez que se abre es otra). Por eso:
@@ -303,7 +303,17 @@ línea en la tabla de `Orders.cpp`: el test `incremental_coop` las hace todas en
 
 Para probarlo en un solo ordenador: `Incremental --host=home --name=Ana` (deja el código en el registro) y `Incremental --play --join=<código> --name=Luis`. `--friends` abre el menú.
 
-Falta: dormir, la barca y el ritmo de la economía entre varios; el farol de mano de los demás no alumbra y no salen en el mapa.
+**Juntos** (`Together`, `Game::Wait`, `Ready`, `SetSail`): la noche y la barca son de todos.
+- **Dormir**: `E` en la cama es acostarse. La noche pasa cuando se han acostado todos, o a los 20 s (`sleep.wait` de `hands.json`) si alguien no puede ir; cobran la noche y ven el resumen del día todos, estén
+  donde estén. La cama es de quien llega primero; los demás se echan en el suelo, al lado.
+- **La barca**: quien es invitado puede subir y esperar sentado. Al subir quien abrió la isla empieza la cuenta: zarpa cuando están todos, o a los 30 s (`wait` de `rounds.json`), y se lleva a todos. El
+  viaje de salida y el de llegada a la otra vuelta se hacen juntos (`seats` de la llegada en `story.json`: dónde van los demás; cada uno ve desde el asiento de siempre).
+- Moverse, saltar o `E` levanta. Solo el anfitrión da la orden (`sleep`, `setSail`): la de un invitado no se hace.
+- **El farol de mano** de cada uno se ve y alumbra, en la isla y en la mina; con las dos manos ocupadas va colgado de la cadera. **En el mapa** cada persona es un punto con su inicial y su color, el mismo
+  del nombre sobre su cabeza; quien está en la mina sale en la boca.
+- Para verlo: `--waits=bed|boat` en las dos copias (se acuesta o embarca al juntarse), `--people=lie`, `--people=aboard,aboard`, `--people=idle:lit,load:lit`.
+
+Falta: el ritmo de la economía entre varios.
 
 ### La arcilla y el horno viejo (`clay.json`; reglas en `Incremental/src/Clay.cpp`)
 

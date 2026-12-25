@@ -489,6 +489,7 @@ namespace GB::Incremental
 					h.BedElement = sj->value("element", h.BedElement);
 					h.BedAfter = sj->value("after", h.BedAfter);
 					h.SleepFade = sj->value("fade", h.SleepFade);
+					h.SleepWait = sj->value("wait", h.SleepWait);
 					h.NightShare = sj->value("share", h.NightShare);
 					h.NightSharePerComfort = sj->value("sharePerComfort", h.NightSharePerComfort);
 					h.NightCap = sj->value("capSeconds", h.NightCap);

@@ -98,7 +98,10 @@ namespace GB::Incremental
 				{ "upgradeAuto", Word([](Game& g, const std::string& w, const Order&) { if (g.CanUpgradeAuto(w)) g.UpgradeAuto(w); }) },
 				{ "buyFurniture", Word([](Game& g, const std::string& w, const Order&) { if (g.OfferFurniture(w).Def) g.BuyFurniture(w); }) },
 				{ "buyZip", Plain([](Game& g) { g.BuyZip(); }) },
-				{ "sleep", Plain([](Game& g) { if (g.CanSleep()) g.Sleep(); }) },
+				// (the night and the way out are everybody's: only whose island it is says when)
+				{ "wait", [](Game& g, const Order& o) { if (const int w = o.Int(0); w >= 0 && w <= static_cast<int>(Together::Boat)) g.Wait(static_cast<Together>(w)); } },
+				{ "sleep", Plain([](Game& g) { if (g.Acting == 0 && g.CanSleep()) g.Sleep(); }) },
+				{ "setSail", Plain([](Game& g) { if (g.Acting == 0) g.SetSail(); }) },
 				{ "cook", Plain([](Game& g) { g.Cook(); }) },
 				// the garden
 				{ "buyBed", In(beds, [](Game& g, int i, const Order&) { g.BuyBed(i); }) },

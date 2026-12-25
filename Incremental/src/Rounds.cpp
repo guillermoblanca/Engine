@@ -18,6 +18,7 @@ namespace GB::Incremental
 			next.PerLight = j.at("perLight").get<double>();
 			next.Remembers = j.value("remembers", 0.0f);
 			next.Leave = { j.at("leave").at(0).get<float>(), j.at("leave").at(1).get<float>() };
+			next.Wait = j.value("wait", next.Wait);
 			next.Stays = j.at("stays").get<std::vector<std::string>>();
 			next.Goes = j.at("goes").get<std::vector<std::string>>();
 			next.Branches = j.at("branches").get<std::vector<std::string>>();
@@ -168,7 +169,9 @@ namespace GB::Incremental
 		// (those who came along come back too, their arms empty)
 		std::vector<PlayerState> players(Players.size());
 		for (size_t i = 0; i < players.size(); ++i) { players[i].Name = Players[i].Name; players[i].Here = Players[i].Here; }
+		const auto listener = std::move(OnOrder);
 		Start(*Data, placements);
+		OnOrder = listener;   // (a shared game goes on being one)
 		Players = std::move(players);
 		Rounds = std::move(rounds);
 		Told = std::move(told);

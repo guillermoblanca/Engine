@@ -1092,8 +1092,11 @@ namespace GB::Incremental
 		void WriteLive(const Game& g, json& b)
 		{
 			std::vector<bool> here;
-			for (const PlayerState& p : g.Players) here.push_back(p.Here);
+			std::vector<int> waits;
+			for (const PlayerState& p : g.Players) { here.push_back(p.Here); waits.push_back(static_cast<int>(p.Waits)); }
 			b["here"] = here;
+			b["waits"] = waits;
+			b["waited"] = { g.BedClock, g.BoatClock };
 			b["hostLight"] = g.Host().LightOn;
 			b["hostName"] = g.Host().Name;
 			const MineState::TrainState& t = g.Mine.Train;
@@ -1109,6 +1112,11 @@ namespace GB::Incremental
 		{
 			std::vector<bool> here;
 			if (Get(b, "here", here, c)) for (size_t i = 1; i < here.size() && i < g.Players.size(); ++i) g.Players[i].Here = here[i];
+			std::vector<int> waits;
+			if (Get(b, "waits", waits, c))
+				for (size_t i = 0; i < waits.size() && i < g.Players.size(); ++i) g.Players[i].Waits = static_cast<Together>(std::clamp(waits[i], 0, static_cast<int>(Together::Boat)));
+			std::vector<float> waited;
+			if (Get(b, "waited", waited, c) && waited.size() == 2) { g.BedClock = waited[0]; g.BoatClock = waited[1]; }
 			Get(b, "hostLight", g.Host().LightOn, c);
 			Get(b, "hostName", g.Host().Name, c);
 			if (const auto it = b.find("train"); it != b.end() && it->is_object())

@@ -33,6 +33,7 @@ namespace GB::Incremental
 		glm::vec3 LeaveSeat{ 0.0f, 1.7f, -2.0f };
 		std::vector<Said> LeaveLines;
 		std::vector<glm::vec4> Sit;            // plan x, y, yaw in degrees, metres over the floor: the automatons that sit down there
+		std::vector<glm::vec4> Seats;          // with others: where they sit, in the boat's frame (their feet; degrees about up, 0 facing the bow)
 		std::string Beat = "arrival";          // told in Game::Told
 
 		static constexpr float kFade = 1.4f;   // seconds of the black at the start and at the end

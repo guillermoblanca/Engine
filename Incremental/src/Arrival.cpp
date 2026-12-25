@@ -36,6 +36,7 @@ namespace GB::Incremental
 				said(l->at("lines"), next.LeaveLines);
 				for (const Json& p : l->at("sit")) next.Sit.push_back({ p.at(0).get<float>(), p.at(1).get<float>(), p.at(2).get<float>(), p.at(3).get<float>() });
 			}
+			if (const auto l = j.find("seats"); l != j.end()) for (const Json& p : *l) next.Seats.push_back({ p.at(0).get<float>(), p.at(1).get<float>(), p.at(2).get<float>(), p.at(3).get<float>() });
 			next.Title = j.value("title", "");
 			if (const auto m = j.find("menu"); m != j.end()) next.Menu = { { m->at(0).get<float>(), m->at(1).get<float>(), m->at(2).get<float>() }, m->at(3).get<float>(), m->at(4).get<float>() };
 			next.TitleAt = j.value("titleAt", 0.0f);

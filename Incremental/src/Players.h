@@ -23,6 +23,9 @@ namespace GB::Incremental
 
 	constexpr int kPlayersMost = 4;
 
+	// What those who play together do at once: each one waits there until the rest have come, or for so long (Game::Ready).
+	enum class Together { Nothing, Bed, Boat };
+
 	struct PlayerState
 	{
 		std::string Name;                          // "" the one whose game it is
@@ -39,6 +42,7 @@ namespace GB::Incremental
 		struct SwayState { bool Pull = false; int Count = 0; float Age = 1e9f; } Swaying;
 		int Streak = 0;                            // Golpe a tiempo: strikes on the beat in a row
 		FishingCast Rod;                           // the line that is out
+		Together Waits = Together::Nothing;        // lying down, or aboard the boat
 		SaleResult LastSale;
 		std::map<std::string, int> LastGiven;      // by the last delivery
 	};

@@ -22,7 +22,7 @@ namespace GB::Incremental
 		bool Air = false;
 		Holding Hold = Holding::Nothing;
 		bool Grips = false;           // a tool in the right hand
-		std::string Act;              // people.json acts; "" = nothing
+		std::string Act;              // people.json acts; "" = nothing; "lie": on their back, At under their heels and Yaw the way the feet point
 		int ActCount = 0;             // one more each time they do it again (a blow after another)
 		float ActSeconds = 0.0f;      // how long this one lasts; 0 = as its clip
 	};

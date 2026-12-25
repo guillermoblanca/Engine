@@ -397,6 +397,7 @@ namespace GB::Incremental
 		bool CanCraft(const std::string& tool, int site) const;   // at that site's station, with what it costs
 		bool Craft(const std::string& tool, int site);
 		int ToolNeeds(const std::string& resource) const;   // what the tools that can be made still ask of it: the box does not take it
+		bool HandLight(int player) const;        // somebody's
 		bool HandLight() const;                  // the hand lantern burns (Fishing.cpp)
 		bool ToggleLight();                      // false: there is none yet
 		// The tool made at `site` that is better than the one in hand ("" none).
@@ -469,6 +470,14 @@ namespace GB::Incremental
 		// automaton recharged. Not a pause.
 		bool CanSleep() const;
 		DaySummary Today() const;
+		// Together (Players.h): one lies down or goes aboard (Nothing: gets up again), and it is time when all who are here have, or when the
+		// first (the host, for the boat: it is their island) has waited long enough. What comes then, Sleep or SetSail, is the host's to say.
+		bool Wait(Together where);
+		bool Ready(Together where) const;
+		float WaitLeft(Together where) const;    // seconds; < 0: nobody waits there
+		bool SetSail();                          // the round's lights gathered and everybody aboard: the way out begins
+		DaySummary LastNight;                    // of the last Sleep (not saved)
+		float BedClock = 0.0f, BoatClock = 0.0f; // how long they have waited
 		DaySummary Sleep();   // pays the night (and recharges the automatons only with hands.json sleep recharge)
 		// The night's pot (propuesta-casa-y-dormir.md 4.2): the coins it pays now (share x what was earned in the first cap seconds since the
 		// last sleep), how full its time is (0..1) and whether it stopped filling

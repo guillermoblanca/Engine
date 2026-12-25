@@ -267,7 +267,9 @@ namespace GB::Incremental
 		// (a clip made for other legs may put a shoe a finger into the ground: the body rides that much higher)
 		float sunk = 0.0f;
 		if (!s.Air) for (const auto& [node, rest] : m_Soles) sunk = std::max(sunk, rest - m_Instance.GetNodeWorld(node)[3].y);
-		m_Root = glm::rotate(glm::translate(glm::mat4(1.0f), s.At + glm::vec3(0.0f, std::min(sunk, 0.12f), 0.0f)), m_Yaw, glm::vec3(0.0f, 1.0f, 0.0f));
+		const bool lies = s.Act == "lie";
+		m_Root = glm::rotate(glm::translate(glm::mat4(1.0f), s.At + glm::vec3(0.0f, lies ? 0.0f : std::min(sunk, 0.12f), 0.0f)), m_Yaw, glm::vec3(0.0f, 1.0f, 0.0f));
+		if (lies) m_Root = glm::rotate(m_Root, -0.5f * kPi, glm::vec3(1.0f, 0.0f, 0.0f));
 		// a foot lands just after it is farthest ahead: the left one at the start of the cycle, the right one half way
 		const bool leftNow = m_Phase < 0.5f;
 		m_Step = !m_First && !s.Air && moving > 0.5f && leftNow != leftBefore;

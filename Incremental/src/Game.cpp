@@ -1012,6 +1012,9 @@ namespace GB::Incremental
 		DayStart.Stones = BotStones;
 		DayStart.Built.assign(Sites.size(), false);
 		for (size_t i = 0; i < Sites.size(); ++i) DayStart.Built[i] = Sites[i].Built;
+		for (PlayerState& p : Players) if (p.Waits == Together::Bed) p.Waits = Together::Nothing;
+		BedClock = 0.0f;
+		LastNight = d;
 		return d;
 	}
 

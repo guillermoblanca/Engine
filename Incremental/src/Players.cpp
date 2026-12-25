@@ -32,8 +32,40 @@ namespace GB::Incremental
 			Me().Swaying = {};
 			Me().Crack = {};
 			Me().Streak = 0;
+			Me().Waits = Together::Nothing;
 		}
 		Players[static_cast<size_t>(player)].Here = false;
+	}
+
+	bool Game::Wait(Together where)
+	{
+		const Ordered said(*this, "wait", { static_cast<int>(where) });
+		if ((where == Together::Bed && !CanSleep()) || (where == Together::Boat && !CanLeave())) return false;
+		Me().Waits = where;
+		return true;
+	}
+
+	float Game::WaitLeft(Together where) const
+	{
+		const auto there = [&](const PlayerState& p) { return p.Here && p.Waits == where; };
+		if (where == Together::Nothing || !(where == Together::Boat ? there(Host()) : std::any_of(Players.begin(), Players.end(), there))) return -1.0f;
+		return std::max(where == Together::Bed ? Data->Hand.SleepWait - BedClock : Data->Rounds.Wait - BoatClock, 0.0f);
+	}
+
+	bool Game::Ready(Together where) const
+	{
+		const float left = WaitLeft(where);
+		return left == 0.0f || (left > 0.0f && std::all_of(Players.begin(), Players.end(), [&](const PlayerState& p) { return !p.Here || p.Waits == where; }));
+	}
+
+	bool Game::SetSail()
+	{
+		const Ordered said(*this, "setSail", {});
+		if (!CanLeave()) return false;
+		GatherLights();
+		for (PlayerState& p : Players) p.Waits = Together::Nothing;
+		BoatClock = 0.0f;
+		return true;
 	}
 
 	void Game::Tell(const std::string& beat, bool told)
@@ -53,6 +85,8 @@ namespace GB::Incremental
 
 	void Game::TickPlayers(float dt)
 	{
+		BedClock = WaitLeft(Together::Bed) < 0.0f ? 0.0f : BedClock + dt;
+		BoatClock = WaitLeft(Together::Boat) < 0.0f ? 0.0f : BoatClock + dt;
 		for (PlayerState& p : Players)
 		{
 			if (!p.Here) continue;   // (their food and their skills wait for them)

@@ -373,6 +373,7 @@ namespace GB::Incremental
 		// seconds (+ the furniture's restCap) after the last sleep. SleepRecharge: sleeping also recharges every automaton (off since 23)
 		std::string BedElement = "bed", BedAfter;
 		float SleepFade = 2.0f;
+		float SleepWait = 20.0f;               // with others: how long the first one lying down waits for the rest
 		float NightShare = 0.10f, NightSharePerComfort = 0.005f, NightCap = 600.0f;
 		bool SleepRecharge = false;
 		DayClock Day;   // the hours of the day in seconds of play; sleeping goes on to its Wake

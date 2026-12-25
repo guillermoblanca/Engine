@@ -12,6 +12,7 @@
  ],
  "arrival": {"menu": [14, 5, 24, 31, 0],
     "seconds": 46, "way": [[-84, -112], [-62, -78], [-44, -52], [-25, -29], [-9, -12.5], [0.5, -7.9], [6.4, -7.35]], "seat": [0.76, 1.58, 1.7], "look": [0, 15],
+  "seats": [[0.52, 0.03, 0.06, 180], [0.48, 0.03, 1.09, 0], [-0.55, 0.03, 0.06, 180]],
   "lines": [{"at": 3.5, "line": "They say nobody has lived there for years."}, {"at": 20, "line": "Its lighthouse went dark, and no boat asked why."}, {"at": 32, "line": "There is a house. What is left of it is mine."}],
   "title": "Cala Autómata", "titleAt": 11.0, "titleFor": 6.5, "land": [6.0, -4.5, 8], "landed": "Somebody left a lens on the dock. It still works.",
   "again": {"lines": [{"at": 3.5, "line": "They say a light was seen here, one night."}, {"at": 20, "line": "It went out again. Nobody knows how long ago."}, {"at": 32, "line": "There is a house. I know where the door is."}],

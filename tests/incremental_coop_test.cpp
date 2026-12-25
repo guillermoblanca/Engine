@@ -153,7 +153,9 @@ int GBTest_incremental_coop(int, char**)
 			{ "upgradeAuto", none, [&](Game& g) { for (const Hands::Recipe& r : content.Hand.AutoRecipes) if (g.CanUpgradeAuto(r.Goal)) { g.UpgradeAuto(r.Goal); return; } } },
 			{ "buyFurniture", none, [&](Game& g) { for (const Hands::Furniture& f : content.Hand.FurnitureList) if (g.OfferFurniture(f.Id).Affordable) { g.BuyFurniture(f.Id); return; } } },
 			{ "buyZip", none, [](Game& g) { g.BuyZip(); } },
-			{ "sleep", [](Game& g) { g.NightBase = 500.0; }, [](Game& g) { g.Sleep(); } },
+			{ "wait", none, [](Game& g) { g.Wait(Together::Bed); } },
+			{ "sleep", [](Game& g) { g.Acting = 0; g.NightBase = 500.0; g.Players[1].Waits = Together::Bed; }, [](Game& g) { g.Sleep(); } },
+			{ "setSail", [](Game& g) { g.Acting = 0; g.CoinsEarned = 2000000000; for (const Perk& p : g.Data->Hand.Perks) g.PerkLevel[p.Id] = 1; g.Players[1].Waits = Together::Boat; }, [](Game& g) { g.SetSail(); } },
 			{ "cook", [&](Game& g) { for (const Hands::Furniture& f : content.Hand.FurnitureList) g.Furniture.insert(f.Id); }, [](Game& g) { g.Cook(); } },
 			{ "buyBed", none, [](Game& g) { g.BuyBed(0); } },
 			{ "sow", [](Game& g) { g.Beds[0].Owned = true; }, [](Game& g) { g.Sow(0); } },
@@ -204,15 +206,15 @@ int GBTest_incremental_coop(int, char**)
 			std::vector<Order> said;
 			a.OnOrder = [&](const Order& o) { said.push_back(o); };
 			c.Do(a);
-			Check(said.size() == 1 && said[0].What == c.Name && said[0].Player == 1, std::string("it says its order, once: ") + c.Name + " (" + std::to_string(said.size()) + ")");
+			Check(said.size() == 1 && said[0].What == c.Name && said[0].Player == a.Acting, std::string("it says its order, once: ") + c.Name + " (" + std::to_string(said.size()) + ")");
 			if (said.empty()) continue;
 			Order read;
 			Check(Orders::FromText(Orders::ToText(said[0]), read), std::string("the order is read back: ") + c.Name);
-			read.Player = 1;
+			const int who = read.Player = a.Acting;
 			b.Acting = 0;
 			b.OnOrder = [&](const Order&) { Check(false, "an order done says nothing"); };
 			Check(Orders::Do(b, read) && b.Acting == 0 && b.OrderDepth == 0, std::string("and done: ") + c.Name);
-			b.Acting = 1;
+			b.Acting = who;
 			Check(Differs(a, b).empty(), std::string("with the same end: ") + c.Name + " differs in " + Differs(a, b));
 			if (Differs(a, before).empty()) idle += std::string(c.Name) + " ";
 		}
@@ -342,6 +344,70 @@ int GBTest_incremental_coop(int, char**)
 		biel = std::make_unique<CoopGuest>(bielGame, blank, 42, 1234, "Ana 2");
 		for (int k = 0; k < 30; ++k) step(false);
 		Check(biel->In() && biel->Me() == 2, "back to their place");
+		// ---- the night is everybody's
+		{
+			const auto on = [&](float seconds) { for (int k = 0; k < static_cast<int>(seconds * 60.0f); ++k) step(false); };
+			const int day = hostGame.Day;
+			anaGame.Wait(Together::Bed);
+			on(1.0f);
+			Check(hostGame.Players[1].Waits == Together::Bed && bielGame.Players[1].Waits == Together::Bed && hostGame.WaitLeft(Together::Bed) > 15.0f && !hostGame.Ready(Together::Bed), "one lies down: the others see it, and it waits for them");
+			anaGame.Sleep();   // (a guest's copy does not say when: nobody else hears of it)
+			on(0.5f);
+			Check(hostGame.Day == day, "a guest does not bring the morning");
+			on(3.5f);
+			Check(anaGame.Day == day, "nor keeps it");
+			anaGame.Wait(Together::Bed);
+			on(0.5f);
+			anaGame.Wait(Together::Nothing);
+			on(0.5f);
+			Check(hostGame.WaitLeft(Together::Bed) < 0.0f && hostGame.BedClock == 0.0f, "she gets up again: nobody waits");
+			for (Game* g : games) g->Wait(Together::Bed);
+			on(0.5f);
+			Check(hostGame.Ready(Together::Bed), "all in bed: it is time");
+			hostGame.Sleep();
+			on(0.5f);
+			bool night = true;
+			for (const Game* g : games) night &= g->Day == day + 1 && g->LastNight.Day == day && std::none_of(g->Players.begin(), g->Players.end(), [](const PlayerState& p) { return p.Waits != Together::Nothing; });
+			Check(night, "and all wake to the same morning");
+			hostGame.Wait(Together::Bed);
+			on(content.Hand.SleepWait - 1.0f);
+			Check(!hostGame.Ready(Together::Bed), "alone in bed it takes a while");
+			on(1.5f);
+			Check(hostGame.Ready(Together::Bed), "but it does not wait for ever");
+			hostGame.Wait(Together::Nothing);
+			// ---- and so is the boat, which is the host's
+			for (const Perk& p : content.Hand.Perks) hostGame.PerkLevel[p.Id] = 99;
+			hostGame.CoinsEarned = 2000000000;
+			host.SyncNow();
+			on(0.5f);
+			Check(hostGame.CanLeave() && anaGame.CanLeave(), "nothing is left to buy");
+			anaGame.Wait(Together::Boat);
+			on(0.5f);
+			Check(hostGame.Players[1].Waits == Together::Boat && hostGame.WaitLeft(Together::Boat) < 0.0f, "a guest aboard waits for the host");
+			hostGame.Wait(Together::Boat);
+			on(0.5f);
+			Check(hostGame.WaitLeft(Together::Boat) > 0.0f && !hostGame.Ready(Together::Boat), "who waits for the one ashore");
+			bielGame.Wait(Together::Boat);
+			on(0.5f);
+			Check(hostGame.Ready(Together::Boat), "until all are aboard");
+			ana->Events.clear();
+			hostGame.SetSail();
+			on(0.3f);
+			bool sails = false;
+			for (const CoopEvent& e : ana->Events) sails |= e.What == CoopEvent::Kind::Did && e.Player == 0 && e.Done.What == "setSail";
+			const int done = hostGame.Rounds.Done;
+			Check(sails && hostGame.NewRound(content.Layout, {}), "and they are told that it goes");
+			host.SyncNow();
+			on(0.5f);
+			Check(anaGame.Rounds.Done == done + 1 && bielGame.Rounds.Done == done + 1 && anaGame.PlayersHere() == 3, "and arrive at the same round");
+			ana->Events.clear();
+			hostGame.ToggleLight();
+			on(0.2f);
+			Check(std::any_of(ana->Events.begin(), ana->Events.end(), [](const CoopEvent& e) { return e.What == CoopEvent::Kind::Did && e.Done.What == "light"; }), "where what the host does is still told");
+			anaGame.ToggleLight();
+			on(0.5f);
+			Check(!hostGame.HandLight(1) && hostGame.Players[1].LightOn == anaGame.Me().LightOn, "each one's lantern is known to all");
+		}
 		// ---- who is not let in
 		const auto refused = [&](uint64_t mark, uint32_t key, const std::string& name)
 		{
