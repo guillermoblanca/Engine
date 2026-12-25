@@ -32,6 +32,7 @@ namespace
 		std::ifstream in(file), bin(std::filesystem::path(file).replace_extension(".bin"), std::ios::binary);
 		const nlohmann::json doc = nlohmann::json::parse(in, nullptr, false);
 		if (doc.is_discarded()) return false;
+		if (!doc.contains("meshes")) return doc.contains("animations");   // (the clips of the people: nothing to draw)
 		for (const auto& part : doc["meshes"][0]["primitives"])
 		{
 			const auto& a = doc["accessors"][part["attributes"]["POSITION"].get<size_t>()];

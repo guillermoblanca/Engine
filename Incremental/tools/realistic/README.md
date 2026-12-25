@@ -4,7 +4,7 @@
 
 ```bash
 pip install numpy pillow          # y bpy, solo para las rocas escaneadas
-python Incremental/tools/realistic/build_pack.py [--only textures,plants,props,mountains,scans]
+python Incremental/tools/realistic/build_pack.py [--only textures,plants,props,mountains,scans]   # (people va aparte: «Las personas»)
 ```
 
 | Fichero | Qué hace |
@@ -28,7 +28,28 @@ python Incremental/tools/realistic/build_pack.py [--only textures,plants,props,m
 | `faroles.py` | El farol en su poste junto a los caminos y la ventana encendida de la casa; la pizarra del encargo del barco |
 | `dock.py` | El muelle de la cala, con las medidas del juego |
 | `pueblo.py` | El pueblo en ruinas: muros de mampostería con el encalado caído, casas, casa alta con glicinia, fragua, fuente seca, enlosado, bancos, farol, cántaros, autómatas viejos, cuervos (posado y en tres piezas para volar), el faro, las piedras con marcas de cuenta y el derrumbe del paso del bosque. Las pinturas de `murals/` son del usuario; de ellas salen `mural_0..3.png`. |
+| `people.py` | Las cuatro personas de la partida compartida, hechas con MakeHuman (cuerpo, ropa de faena, pelo, ojos; el sombrero de paja es de aquí), con el esqueleto de Mixamo |
+| `clips.py` | Los gestos de oficio que no trae `packs/full` (hacha, pico, sierra, hoz, caña, martillo, farol, agacharse, sentarse, colgar, llevar carga): claves resueltas por cinemática inversa y añadidas a `people_clips.gltf` |
 
-- Todo lo de fuera es CC0 (polyhaven.com/license): se puede usar y repartir sin atribución.
+- Todo lo de fuera es CC0 (polyhaven.com/license), menos los clips de Mixamo de las personas (abajo): se puede usar y repartir sin atribución.
 - Las descargas quedan en `assets/realistic/.cache`; se puede borrar.
 - Necesita acceso a `api.polyhaven.com` y `dl.polyhaven.org`.
+
+## Las personas (MakeHuman)
+
+Se rehacen en tres pasos y en este orden (los clips van sobre el esqueleto de `person_1`):
+
+```
+python Incremental/tools/realistic/people.py
+GBRenderTests incremental_people bake packs/full assets/realistic/models
+python Incremental/tools/realistic/clips.py
+```
+
+De dónde sale cada cosa y con qué licencia:
+
+- **Cuerpo, formas, esqueleto y pesos**: datos de MPFB2 (`makehumancommunity/mpfb2`, commit fijo en `people.py`), CC0.
+- **Pieles, ropa, pelo, cejas, pestañas y ojos**: paquete `makehuman-data` 1.1.1 de Ubuntu (URL y sha256 en `people.py`). Los ficheros de ese paquete dicen AGPL-3, pero la sección C
+  de su licencia deja usar como CC0 sus imágenes, y en septiembre de 2020 el proyecto pasó a CC0 todos los recursos incluidos (ropa y demás piezas `mhclo`, texturas y
+  proxies; `LICENSE.md` del repositorio `makehuman`). Nada del programa MakeHuman, que sigue siendo AGPL, entra en el juego.
+- **Clips de andar, correr, saltar, sembrar, regar...**: de Mixamo (Adobe), pasados a este esqueleto. **No son CC0**: se pueden usar dentro de un juego, no repartir como colección
+  (ver `packs/README.md`). Los de `clips.py` están hechos aquí.

@@ -62,6 +62,7 @@
 #include "RuinsView.h"
 #include "LighthouseView.h"
 #include "LifeView.h"
+#include "PeopleView.h"
 #include "Story.h"
 #include "Save.h"
 #include "Sfx.h"
@@ -352,6 +353,8 @@ public:
 		if (const std::string hour = options.GetValue("hour"); !hour.empty()) m_FixedHour = std::clamp(static_cast<float>(std::atof(hour.c_str())), 0.0f, 24.0f);
 		else if (options.Hidden && options.GetValue("day-speed", "").empty()) m_FixedHour = kStillHour;
 		ApplyState(options.GetValue("state"));
+		m_PeopleShown = options.GetValue("people");
+		if (const std::string far = options.GetValue("people-far"); !far.empty()) m_PeopleFar = static_cast<float>(std::atof(far.c_str()));
 		// --tool=<id>[:<tier>]: that tool in the hand, remade of stone, copper, iron or steel (captures)
 		if (const std::string asked = options.GetValue("tool"); !asked.empty())
 		{
@@ -1119,7 +1122,11 @@ private:
 	}
 
 	// What is drawn now, kept until the light is made: another thread reads it, and only this one may let go of a mesh.
-	void KeepFieldObjects() { m_FieldObjects.assign(m_Scene.Objects.begin() + static_cast<std::ptrdiff_t>(std::min(m_TerrainObjects, m_Scene.Objects.size())), m_Scene.Objects.end()); }
+	void KeepFieldObjects()
+	{
+		m_FieldObjects.assign(m_Scene.Objects.begin() + static_cast<std::ptrdiff_t>(std::min(m_TerrainObjects, m_Scene.Objects.size())), m_Scene.Objects.end());
+		std::erase_if(m_FieldObjects, [](const GB::RenderObject& o) { return o.JointMatrices != nullptr; });   // (people walk: no light is baked round them)
+	}
 	static GB::LightVolume FieldVolume(const GB::LightVolume& ground, const std::vector<GB::RenderObject>& objects)
 	{
 		GB::LightVolume volume = ground;
@@ -2871,6 +2878,54 @@ private:
 		return { p.x, GroundAt({ p.x, p.z }), p.z };
 	}
 
+	// What somebody carries, on their forearms: what the resource is, by its element or its picture's model.
+	void DrawLoad(const std::string& resource, const glm::mat4& at)
+	{
+		if (resource == "log") AddElement("log_lying", glm::scale(glm::rotate(glm::translate(at, glm::vec3(0.0f, 0.02f, 0.0f)), glm::radians(94.0f), glm::vec3(0, 1, 0)), glm::vec3(0.6f)));
+	}
+
+	// The others of a shared game; with --people=<what each does>,... that many of them in a row before the camera, for the captures ("walk", "run",
+	// "back", "left", "load", "load_walk", "barrow", or an act of people.json with @<its second>).
+	void DrawPeople()
+	{
+		if (!m_PeopleShown.empty() && m_People.Load(m_ContentDir, GB_ASSET_DIR))
+		{
+			const glm::vec3 look = LookDirection(), ahead = glm::normalize(glm::vec3(look.x, 0.0f, look.z)), side{ -ahead.z, 0.0f, ahead.x };
+			std::stringstream list(m_PeopleShown);
+			std::vector<std::string> what;
+			for (std::string w; std::getline(list, w, ',');) what.push_back(w);
+			for (size_t i = 0; i < what.size(); ++i)
+			{
+				PersonState s;
+				s.At = EyePosition() + ahead * m_PeopleFar + side * (std::min(1.15f, 0.42f * m_PeopleFar) * (static_cast<float>(i) - 0.5f * static_cast<float>(what.size() - 1)));
+				s.At.y = GroundAt({ s.At.x, s.At.z });
+				s.Yaw = std::atan2(-ahead.x, -ahead.z) + 0.6f;
+				const glm::vec3 front{ std::sin(s.Yaw), 0.0f, std::cos(s.Yaw) }, left{ front.z, 0.0f, -front.x };
+				std::string act = what[i];
+				float seconds = 1.37f;
+				if (const size_t at = act.find('@'); at != std::string::npos) { seconds = static_cast<float>(std::atof(act.c_str() + at + 1)); act.resize(at); }
+				if (act == "walk" || act == "load_walk" || act == "barrow") s.Velocity = front * 1.6f;
+				else if (act == "run") s.Velocity = front * 4.6f;
+				else if (act == "back") s.Velocity = front * -1.3f;
+				else if (act == "left") s.Velocity = left * 1.7f;
+				else if (act != "idle" && act != "load") s.Act = act;
+				static const std::map<std::string, std::string> tools{ { "chop", "tool_axe_iron" }, { "mine", "tool_pick" }, { "saw", "tool_hand_saw" }, { "reap", "tool_sickle" }, { "cast", "tool_rod" }, { "fish", "tool_rod" }, { "haul", "tool_rod" } };
+				m_PeopleTools.resize(what.size());
+				if (const auto tool = tools.find(act); tool != tools.end()) { m_PeopleTools[i] = tool->second; s.Grips = true; }
+				if (act == "idle" && i % 2) { m_PeopleTools[i] = "tool_axe_iron"; s.Grips = true; }
+				m_PeopleLoads.resize(what.size());
+				if (act.rfind("load", 0) == 0) { s.Hold = Holding::Load; m_PeopleLoads[i] = "log"; }
+				if (act == "barrow") s.Hold = Holding::Barrow;
+				for (float t = 0.0f; t < 1.0f; t += 0.02f) { PersonState before = s; before.Act.clear(); m_People.Update(i, before, 0.02f); }
+				for (float t = 0.0f; t < seconds; t += 0.02f) { s.ActCount = 1; m_People.Update(i, s, 0.02f); }
+			}
+			m_PeopleShown.clear();
+		}
+		m_People.Draw(m_Scene);
+		for (size_t i = 0; i < m_PeopleTools.size(); ++i) if (const Person* p = m_People.At(i); p && !m_PeopleTools[i].empty()) AddElement(m_PeopleTools[i], p->Tool());
+		for (size_t i = 0; i < m_PeopleLoads.size(); ++i) if (const Person* p = m_People.At(i); p && !m_PeopleLoads[i].empty()) DrawLoad(m_PeopleLoads[i], p->Load());
+	}
+
 	void UpdateSceneObjects()
 	{
 		if (InMine())
@@ -2896,7 +2951,7 @@ private:
 		if (m_ArrivalClock >= 0.0f && m_Leaving) DrawSitting();
 		if (glm::mat4 lamp; BoatLantern(lamp)) m_VisualCache->AddModel("real_hand_lantern", 1.0f, 0, lamp, m_Scene, 120.0f);
 		DrawLanterns();
-		if (m_HasLook) { DrawStoryProps(m_Scene, false); DrawElders(); DrawClay(); DrawZip(); DrawJoinery(); m_Ruins.Draw(*m_VisualCache, m_Scene, m_Time); m_Life.Draw(*m_VisualCache, m_Scene); }
+		if (m_HasLook) { DrawStoryProps(m_Scene, false); DrawElders(); DrawClay(); DrawZip(); DrawJoinery(); m_Ruins.Draw(*m_VisualCache, m_Scene, m_Time); m_Life.Draw(*m_VisualCache, m_Scene); DrawPeople(); }
 
 		const Hands& hands = m_Content.Hand;
 		for (size_t ni = 0; ni < m_Game.Nodes.size(); ++ni)
@@ -4215,7 +4270,7 @@ private:
 		float x = -0.75f;
 		for (const FurnitureDesign& f : d.Designs)
 		{
-			if (m_Game.Count(f.Id) > 0 && !f.Model.empty()) m_VisualCache->AddModel(f.Model, 1.0f, 0, glm::rotate(glm::translate(bench, glm::vec3(x, 0.06f, 3.82f)), glm::radians(4.0f), glm::vec3(0, 1, 0)), m_Scene, 60.0f);
+			if (m_Game.Count(f.Id) > 0 && !f.Model.empty()) m_VisualCache->AddModel(f.Model, 1.0f, 0, glm::rotate(glm::translate(bench, glm::vec3(x, 0.06f, 3.82f)), glm::radians(94.0f), glm::vec3(0, 1, 0)), m_Scene, 60.0f);
 			x += 0.85f;
 		}
 	}
@@ -9777,6 +9832,11 @@ private:
 	float m_FixedHour = -1.0f;                // --hour: the light of this hour, whatever the game's
 	float m_HourLight = 1.0f, m_StillLevel = 1.0f;   // the sky's light by that of the look's own sky; which is this
 	LighthouseView m_Lighthouse;              // its lamp lit, or the sea in peace: how the story ended
+	float m_PeopleFar = 3.2f;
+	std::vector<std::string> m_PeopleTools;   // what each one holds (an element)
+	std::vector<std::string> m_PeopleLoads;   // and carries (a resource)
+	std::string m_PeopleShown;                // --people: who to stand before the camera (DrawPeople)
+	PeopleView m_People;                      // the others of a shared game
 	LifeView m_Life;                          // its animals, its boats under sail and the particles of its places
 	RuinsView m_Ruins;                        // the ruined village: its light, mist and crows
 	float m_RuinsTime = 0.0f;                 // m_Time at its last update

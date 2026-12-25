@@ -265,7 +265,7 @@ vueltas seguidas: `GBRenderTests incremental_skills rounds [vueltas] [semilla]` 
 
 ### Varios en la misma isla (`Incremental/src/Players.*`)
 
-Primer paso del cooperativo por internet: las reglas ya distinguen a cada jugador; aún no hay red ni se ve a los demás.
+Primer paso del cooperativo por internet: las reglas ya distinguen a cada jugador y los demás ya tienen cuerpo; aún no hay red.
 
 - **De cada uno** (`PlayerState`): los brazos, la herramienta en la mano, la comida que hace efecto, las habilidades y su espera, la racha, el farol y el sedal.
 - **De la isla** (el resto de `Game`): monedas, montones, obras, autómatas, mina, árbol, historia y las herramientas hechas (se hace una y vale para todos).
@@ -274,6 +274,11 @@ Primer paso del cooperativo por internet: las reglas ya distinguen a cada jugado
 vez para todos, como el anfitrión (`Host()`, el jugador 0). `Join(nombre)` devuelve su sitio (hasta cuatro; el que ya estuvo recupera el suyo) y `Leave` deja
 su carga en el montón. La vagoneta la lleva uno (`Riding()`). Los invitados se guardan en el bloque `players`; una partida de antes carga igual. Lo nuevo
 que sea de cada persona va en `PlayerState`, no en `Game`. Test `incremental_players`.
+
+**Los demás se ven como personas** (`people.json`, `Incremental/src/People.*` sin GPU, `PeopleView.*`): cuatro cuerpos de MakeHuman, uno por sitio, que andan, corren, saltan, llevan
+la carga en brazos o la carretilla y trabajan con su herramienta en la mano. `PersonState` es lo que hace falta saber de cada uno (sitio, giro, velocidad, qué lleva, qué hace y cuántas
+veces): el paso sale de lo que recorre y del largo de sus piernas, así que los pies no patinan. `Person::Tool()` y `Load()` dicen dónde van la herramienta y la carga. Se ven sin red con
+`--people=idle,walk,chop@0.36,load_walk` (y `--people-far=4`). Modelos y licencias: `tools/realistic/README.md`. Test `incremental_people`.
 
 ### La arcilla y el horno viejo (`clay.json`; reglas en `Incremental/src/Clay.cpp`)
 

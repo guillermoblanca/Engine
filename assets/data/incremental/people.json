@@ -1,0 +1,16 @@
+{
+  "_": "Who is seen of the others in a shared game (People.h). people: the model of each place (the first is the host's), of the pack (tools/realistic/people.py). clips: how each clip of people_clips.gltf is played: speed, the metres a second it walks (by the hips' travel in the clip it was made from; a clip that goes nowhere has none), loop, and hit, the second of its blow or of what it does. walk and run: the clips ahead, back, to the left and to the right. acts: what somebody does -> its clip.",
+  "people": [ "person_1", "person_2", "person_3", "person_4" ],
+  "models": "realistic/models",
+  "clips": {
+    "walk": { "speed": 1.65 }, "back": { "speed": 1.2 }, "left": { "speed": 1.71 }, "right": { "speed": 1.71 },
+    "run": { "speed": 4.37 }, "run_back": { "speed": 3.22 }, "run_left": { "speed": 4.47 }, "run_right": { "speed": 4.27 },
+    "barrow_walk": { "speed": 1.66 },
+    "jump": { "loop": false }, "sow": { "loop": false }, "plant": { "loop": false }, "pick": { "loop": false }, "pull": { "loop": false }, "cheer": { "loop": false }, "nod": { "loop": false },
+    "chop": { "loop": false, "hit": 0.5 }, "mine": { "loop": false, "hit": 0.58 }, "reap": { "loop": false, "hit": 0.46 }, "stoop": { "loop": false }, "cast": { "loop": false }, "light": { "loop": false, "hit": 0.6 }
+  },
+  "walk": [ "walk", "back", "left", "right" ],
+  "run": [ "run", "run_back", "run_left", "run_right" ],
+  "acts": { "chop": "chop", "mine": "mine", "saw": "saw", "reap": "reap", "work": "work", "stoop": "stoop", "cast": "cast", "fish": "fish", "haul": "haul", "light": "light", "sit": "sit", "hang": "hang",
+    "sow": "sow", "plant": "plant", "water": "water", "pick": "pick", "pull": "pull", "kneel": "kneel", "cheer": "cheer", "nod": "nod" }
+}
