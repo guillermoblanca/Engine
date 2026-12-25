@@ -13,6 +13,9 @@ namespace GB::Incremental
 	{
 		std::string Id, Text;
 		std::string Note;       // a second line, small ("" none)
+		std::string* Field = nullptr;   // what is written on it, after Text; the keys go to it while it is the one chosen
+		size_t Most = 24;               // letters of the field
+		bool Capitals = false;
 	};
 
 	class MenuView
@@ -32,6 +35,7 @@ namespace GB::Incremental
 		// A column of buttons from `at` down. Its height; the id of the one taken, or "".
 		static float Height(const std::vector<MenuItem>& items, float s);
 		std::string Column(ImDrawList* dl, ImVec2 at, float wide, float s, const std::vector<MenuItem>& items);
+		static void Paste(const MenuItem& item);   // the clipboard onto its field
 		// The arrows over `count` items drawn by others: which is chosen, and whether it was taken.
 		int Walk(int count, bool& taken);
 
@@ -44,6 +48,7 @@ namespace GB::Incremental
 		std::string m_Dragging;                 // the slider the mouse holds
 		bool m_MouseMoved = false;
 		ImVec2 m_MouseWas{ -1.0f, -1.0f };
+		void Write(const MenuItem& item);
 		bool Over(ImVec2 a, ImVec2 b) const;
 		void SeeMouse();                        // the pointer chooses only when it moves: the arrows are not fought by a still mouse
 	};

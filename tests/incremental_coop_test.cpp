@@ -226,6 +226,7 @@ int GBTest_incremental_coop(int, char**)
 		Game a = blank;
 		Rich(a, content);
 		for (const char* kind : { "porter", "feller", "mason", "sawyer" }) for (int k = 0; k < 2; ++k) a.BuyBot(kind);
+		a.Host().Name = "Guille";
 		a.Join("Ana");
 		for (int k = 0; k < 600; ++k) a.Tick(0.05f);
 		Game b = blank;
@@ -235,6 +236,7 @@ int GBTest_incremental_coop(int, char**)
 		const auto blocks = ShareBlocks(a);
 		const auto t1 = Clock::now();
 		const bool read = LoadShared(b, blocks, &warnings);
+		Check(b.Host().Name == a.Host().Name, "with the name of the host");
 		Check(read && warnings.empty(), "a state is read" + (warnings.empty() ? std::string() : ": " + warnings.front()));
 		const auto t2 = Clock::now();
 		size_t bytes = 0;

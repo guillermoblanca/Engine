@@ -62,6 +62,7 @@
 #include "RuinsView.h"
 #include "LighthouseView.h"
 #include "LifeView.h"
+#include "Party.h"
 #include "PeopleView.h"
 #include "Story.h"
 #include "Save.h"
@@ -376,6 +377,12 @@ public:
 		if (title) { m_FixedCamera = false; OpenTitle(); }
 		if (const std::string tab = options.GetValue("options"); !tab.empty()) { m_Paused = true; OpenOptions(); m_Menu.Tab = ParseOptionTab(tab); }   // (a capture of them)
 		if (options.HasFlag("saves")) { m_Paused = true; OpenSaves(); }
+		// a shared game from the command line: --host[=home] (home: nothing is asked of the router nor outside), --join=<code>, --name=<who>; --friends shows the menu
+		if (const std::string who = options.GetValue("name"); !who.empty()) m_Settings.Name = CleanName(who);
+		m_WantsHost = options.GetValue("host", options.HasFlag("host") ? "yes" : "");
+		m_WantsJoin = options.GetValue("join");
+		if (options.Hidden) CoopNet::Patience = 240.0f;   // (a capture without a GPU takes that long over a frame)
+		m_WantsFriends = options.HasFlag("friends");
 		// --ui-scale, --hud=mixed|hologram|flat, --no-hud-lag: the pause's choices, for this run
 		if (const std::string size = options.GetValue("ui-scale"); !size.empty()) m_Settings.UiScale = std::clamp(static_cast<float>(std::atof(size.c_str())), 0.7f, 1.4f);
 		if (const std::string hud = options.GetValue("hud"); hud == "mixed" || hud == "hologram" || hud == "flat") m_Settings.Hud = hud;
@@ -488,7 +495,7 @@ public:
 		}
 	}
 
-	~IncrementalApp() override { SaveNow(); FinishSave(true); StoreSettings(); }
+	~IncrementalApp() override { if (m_Party.What() == Party::Kind::Host) m_Party.Close(); SaveNow(); FinishSave(true); StoreSettings(); }
 
 	// The HUD's type at the size chosen in the pause (settings.json uiScale), sharp at any of them.
 	void BuildFonts()
@@ -536,13 +543,12 @@ protected:
 		}
 		using GB::Key;
 		m_Time += dt;
-		const BoundInput input(GetInput(), m_Keys);   // (the keys where the player has put them; the menus read the window's own)
-
-		const bool esc = input.IsKeyDown(Key::Escape);
+		UpdateParty(dt);
+		const bool esc = BoundInput(GetInput(), m_Keys).IsKeyDown(Key::Escape);
 		if (esc && !m_EscWasDown)
 		{
 			if (!m_Menu.Waiting.empty()) m_Menu.Waiting.clear();
-			else if (m_OptionsOpen || m_SavesOpen || m_ConfirmNew) CloseSubmenu();
+			else if (m_OptionsOpen || m_SavesOpen || m_ConfirmNew || m_FriendsOpen) CloseSubmenu();
 			else if (m_Title) {}
 			else if (m_Panel) m_Panel = false;
 			else if (m_CraftSite >= 0) m_CraftSite = -1;
@@ -563,9 +569,10 @@ protected:
 				m_SettingsDirty = true;
 				PlaySfx("ui", 0.4f);
 			}
-			return;
+			if (!m_Party.On() || m_Title) return;   // (an island with more people on it does not wait for one's menu)
 		}
-		if (m_ArrivalClock >= 0.0f) { UpdateArrival(input, dt); return; }
+		const BoundInput input(GetInput(), m_Keys, m_Paused);   // (the keys where the player has put them; the menus read the window's own)
+		if (m_ArrivalClock >= 0.0f) { if (m_Party.On()) m_Game.Tick(dt); UpdateArrival(input, dt); return; }
 		const bool tab = input.IsKeyDown(Key::Tab);
 		if (tab && !m_TabWasDown && m_Solo.empty())
 		{
@@ -601,7 +608,6 @@ protected:
 			else m_Player.Step(in, m_World, dt);
 		}
 
-		const int sitesBuilt = BuiltCount();
 		m_Game.Tick(dt);
 		if (m_DaySpeed != 1.0f) m_Game.DayTime = std::fmod(m_Game.DayTime + (m_DaySpeed - 1.0f) * dt, m_Content.Hand.Day.Length());
 		UpdateStory(dt);
@@ -657,7 +663,8 @@ protected:
 		}
 		m_EWasDown = e;
 		m_BWasDown = b;
-		if (BuiltCount() > sitesBuilt) { OnBuilt(); SaveNow(); }
+		if (const int built = BuiltCount(); built > m_BuiltBefore) { m_BuiltBefore = built; OnBuilt(); SaveNow(); }   // (by whoever it was)
+		else m_BuiltBefore = built;
 		if (!m_SavePath.empty() && (m_SaveTimer += dt) >= m_Content.Econ.AutosaveSeconds) SaveNow();
 		// a hito's work: stone thuds while it goes on; when it ends, what it opened
 		bool working = false;
@@ -764,7 +771,7 @@ protected:
 			if (m_ArrivalClock < 0.0f || m_Paused) DrawHud(static_cast<float>(w), static_cast<float>(h));
 			if (m_Panel) DrawPerkPanel(static_cast<float>(w), static_cast<float>(h));
 			if (m_CraftSite >= 0) DrawCraftMenu(static_cast<float>(w), static_cast<float>(h));
-			if (m_Paused && !m_Title && !m_SavesOpen && !m_OptionsOpen && !m_ConfirmNew) DrawClimbTuning(static_cast<float>(w), static_cast<float>(h));
+			if (m_Paused && !m_Title && !m_SavesOpen && !m_OptionsOpen && !m_ConfirmNew && !m_FriendsOpen) DrawClimbTuning(static_cast<float>(w), static_cast<float>(h));
 			DrawSleep(static_cast<float>(w), static_cast<float>(h));
 			DrawStoryLine(static_cast<float>(w), static_cast<float>(h));
 			DrawGate(static_cast<float>(w), static_cast<float>(h));
@@ -2765,6 +2772,7 @@ private:
 		const double cost = g.BedCost();
 		const int carried = g.Me().Carried.count(before.Crop) ? g.Me().Carried.at(before.Crop) : 0;
 		if (!g.UseBed(bed)) return;
+		DoAct(before.Crop.empty() ? "plant" : "pick");
 		const BedInstance& b = g.Beds[static_cast<size_t>(bed)];
 		if (!before.Owned)
 		{
@@ -2881,11 +2889,13 @@ private:
 	// What somebody carries, on their forearms: what the resource is, by its element or its picture's model.
 	void DrawLoad(const std::string& resource, const glm::mat4& at)
 	{
+		if (resource == "plank") { m_VisualCache->AddModel("inc_plank_stack", 1.0f, 0, glm::scale(glm::rotate(at, glm::radians(90.0f), glm::vec3(0, 1, 0)), glm::vec3(0.45f)), *m_Draw); return; }
+		if (resource != "log") { m_VisualCache->AddModel(m_Content.Mine.Ores.count(resource) ? "real_mine_basket" : "real_quarry_basket", 1.0f, 0, glm::scale(glm::translate(at, glm::vec3(0.0f, -0.06f, 0.0f)), glm::vec3(0.55f)), *m_Draw); return; }   // (stones, ore, what the garden gives: in a basket)
 		if (resource == "log") AddElement("log_lying", glm::scale(glm::rotate(glm::translate(at, glm::vec3(0.0f, 0.02f, 0.0f)), glm::radians(94.0f), glm::vec3(0, 1, 0)), glm::vec3(0.6f)));
 	}
 
 	// The others of a shared game; with --people=<what each does>,... that many of them in a row before the camera, for the captures ("walk", "run",
-	// "back", "left", "load", "load_walk", "barrow", or an act of people.json with @<its second>).
+	// "back", "left", "load", "load:<resource>", "load_walk", "barrow", or an act of people.json with @<its second>).
 	void DrawPeople()
 	{
 		if (!m_PeopleShown.empty() && m_People.Load(m_ContentDir, GB_ASSET_DIR))
@@ -2914,14 +2924,14 @@ private:
 				if (const auto tool = tools.find(act); tool != tools.end()) { m_PeopleTools[i] = tool->second; s.Grips = true; }
 				if (act == "idle" && i % 2) { m_PeopleTools[i] = "tool_axe_iron"; s.Grips = true; }
 				m_PeopleLoads.resize(what.size());
-				if (act.rfind("load", 0) == 0) { s.Hold = Holding::Load; m_PeopleLoads[i] = "log"; }
+				if (act.rfind("load", 0) == 0) { s.Hold = Holding::Load; m_PeopleLoads[i] = act.find(':') == std::string::npos ? "log" : act.substr(act.find(':') + 1); }
 				if (act == "barrow") s.Hold = Holding::Barrow;
 				for (float t = 0.0f; t < 1.0f; t += 0.02f) { PersonState before = s; before.Act.clear(); m_People.Update(i, before, 0.02f); }
 				for (float t = 0.0f; t < seconds; t += 0.02f) { s.ActCount = 1; m_People.Update(i, s, 0.02f); }
 			}
 			m_PeopleShown.clear();
 		}
-		m_People.Draw(m_Scene);
+		m_People.Draw(*m_Draw);
 		for (size_t i = 0; i < m_PeopleTools.size(); ++i) if (const Person* p = m_People.At(i); p && !m_PeopleTools[i].empty()) AddElement(m_PeopleTools[i], p->Tool());
 		for (size_t i = 0; i < m_PeopleLoads.size(); ++i) if (const Person* p = m_People.At(i); p && !m_PeopleLoads[i].empty()) DrawLoad(m_PeopleLoads[i], p->Load());
 	}
@@ -2935,6 +2945,7 @@ private:
 			m_Mine.Update(m_Game, *m_VisualCache, 1.0f / 60.0f, m_Time, EyePosition(), LookDirection());
 			m_Draw = &m_Mine.Scene();
 			DrawStoryProps(m_Mine.Scene(), true);
+			DrawPeople();
 			AddChips();
 			if (!m_FixedCamera && !m_Title) AddHand();
 			m_Draw = &m_Scene;
@@ -3505,6 +3516,7 @@ private:
 	void GoAboard()
 	{
 		if (!BoatWaits()) return;
+		if (m_Party.Guest()) { Notice(m_Lang.Text("Only {0} can leave the island: it is theirs", HostName())); return; }
 		m_Game.GatherLights();
 		SaveNow();
 		m_Panel = m_AtBoat = false;
@@ -3529,6 +3541,7 @@ private:
 		UpdateObstacles();
 		ResetTracking();
 		m_SetAside = true;
+		m_Party.SyncNow();   // (the others wake on it)
 		GB_CLIENT_INFO("Incremental: round {} begins: {} lights to spend, {} lamps", m_Game.Rounds.Done + 1, m_Game.Rounds.Lights, m_Game.Rounds.Lamps.size());
 		StartArrival();
 	}
@@ -4136,6 +4149,7 @@ private:
 			g.Cast(m_Target.Index, { m_Target.Point.x, m_Target.Point.z });
 			m_CastAge = 0.0f;
 			m_CatchAge = 9.0f;
+			DoAct("cast");
 			PlaySfx("sweep", 0.5f);
 			return;
 		}
@@ -4859,6 +4873,8 @@ private:
 		if (!r.Struck) return false;
 
 		const bool gathered = gesture > 1.01f && m_Game.HeldTool().Gesture.What == ToolGesture::Kind::Charge;   // (the axe is up already)
+		const std::string& role = m_Game.HeldTool().Role;
+		DoAct(role == "saw" ? "saw" : m_Game.HeldTool().Id == "hands" ? "pull" : material == "grass" ? "reap" : material == "wood" ? "chop" : "mine", std::max(m_Game.Stats().Interval, 0.35f));
 		m_Swinging = true;
 		m_ReadyTime = 0.0f;
 		if (perfect) AddFloater(m_Lang.Text("On the beat! x{0}", m_Lang.Num(mult / gesture, 1)), Rgba(90, 210, 200), true);
@@ -5091,6 +5107,7 @@ private:
 		{
 			if (!g.LightLantern(t.Index)) return;
 			PlaySfx("lamp", 0.7f, 0.04f, &t.Point);
+			DoAct("light");
 			const int lit = g.LanternsLit(), all = g.LanternsOpen();
 			const std::string share = PctFine(m_Content.Hours.LanternShare * static_cast<float>(lit));
 			if (lit >= all) AddFloater(m_Lang.Text("Every lantern burns: the night pays +{0} % of the earnings", share), Rgba(255, 220, 140), true);
@@ -5111,7 +5128,7 @@ private:
 		}
 		if (t.What == Target::Kind::Node)
 		{
-			if (const int n = g.PickUp(t.Index); n > 0) { PlaySound("step_wood", 1.3f, 0.6f); return; }
+			if (const int n = g.PickUp(t.Index); n > 0) { DoAct("stoop"); PlaySound("step_wood", 1.3f, 0.6f); return; }
 			return;
 		}
 		if (t.What == Target::Kind::Site)
@@ -5119,6 +5136,7 @@ private:
 			if (g.CanDeliver(t.Index))
 			{
 				g.Deliver(t.Index);
+				DoAct("stoop");
 				for (const auto& [res, n] : g.Me().LastGiven) AddFloater("-" + Big(n) + " " + ResourceName(res, n), Rgba(230, 180, 120), false);
 				PlaySound("step_wood", 0.7f, 0.9f);
 				return;
@@ -5259,6 +5277,7 @@ private:
 		if (t.What == Target::Kind::Pile && g.Carrying())
 		{
 			g.Drop();
+			DoAct("stoop");
 			PlaySound("step_wood", 0.9f, 0.8f);
 		}
 	}
@@ -5288,6 +5307,7 @@ private:
 			if (!g.Sell(luckyRoll, jackpotRoll, st != nullptr, st).empty())
 			{
 				const int coins = g.Me().LastSale.Coins;
+				DoAct("stoop");
 				AddFloater("+" + Big(coins) + " " + ResourceName("coin", coins), Rgba(240, 200, 90), true);
 				// Buena racha, Comprador generoso: the units that sold lucky
 				if (g.Me().LastSale.Jackpot > 0) AddFloater(m_Lang.Text("x{0}! {1} sold at ten times", m_Lang.Num(m_Content.Hand.SaleJackpotMultiplier, 0), g.Me().LastSale.Jackpot), Rgba(255, 215, 80), true);
@@ -7301,6 +7321,8 @@ private:
 
 		if (!m_Panel) DrawGesture(dl, c, w, h);
 
+		DrawNames(ImGui::GetBackgroundDrawList(), w, h);
+
 		// the damage of each strike, over the tree
 		if (!m_Damage.empty())
 		{
@@ -8297,6 +8319,7 @@ private:
 		m_CoinsShown = m_CoinsSeen;
 		m_CoinDelta = 0;
 		m_LoadPrev = CarriedPieces();
+		m_BuiltBefore = BuiltCount();
 		m_PrevStates.clear();
 		for (const NodeInstance& n : m_Game.Nodes) m_PrevStates.push_back(n.State);
 		m_SeenBuilt.clear();
@@ -8306,7 +8329,7 @@ private:
 
 	void SaveNow()
 	{
-		if (m_SavePath.empty() || m_Game.Nodes.empty() || m_ArrivalClock >= 0.0f || m_Title) return;   // (there is no game yet while one arrives, nor is one played in the start menu)
+		if (m_SavePath.empty() || m_Game.Nodes.empty() || m_ArrivalClock >= 0.0f || m_Title || m_Party.Guest()) return;   // (somebody else's island is saved in theirs)   // (there is no game yet while one arrives, nor is one played in the start menu)
 		FinishSave(true);   // (one at a time)
 		m_SaveTimer = 0.0f;
 		if (m_SetAside) { SetAside(m_SavePath); m_SetAside = false; }   // a new game's first save
@@ -8452,6 +8475,7 @@ private:
 	// saved a last time and set aside (SetAside), so it can come back from the list of games.
 	void NewGame()
 	{
+		CloseParty();
 		SaveNow();
 		m_SetAside = true;
 		ClearGame();
@@ -8464,6 +8488,7 @@ private:
 	// Another of the games: the one being played is saved first. An empty slot is a new game.
 	void PlaySlot(int slot)
 	{
+		CloseParty();
 		SaveNow();
 		FinishSave(true);
 		m_Slot = std::clamp(slot, 1, kSaveSlots);
@@ -8475,6 +8500,7 @@ private:
 	// The game set aside by the last new one, back; the one being played is set aside in its place.
 	void BringBack()
 	{
+		CloseParty();
 		SaveNow();
 		FinishSave(true);
 		if (SwapBefore(m_SavePath)) OpenGame();
@@ -8500,6 +8526,11 @@ private:
 		m_SaveNotice.clear();
 		m_SaveUnknown.clear();
 		m_Game.Start(m_Content, m_Placements);
+		ClearView();
+	}
+	// What is seen of it, and the player at the spawn.
+	void ClearView()
+	{
 		m_Income = {};
 		m_Seen.Clear();
 		m_MapArt.Reveal(m_Seen);
@@ -8524,6 +8555,377 @@ private:
 		m_Player.SetPosition(m_World, w.x, w.y, m_Yaw);
 	}
 
+	// ---- a shared game (Party.h; README «Multijugador»)
+
+	// A blow of somebody else on its way to what it strikes.
+	struct OthersBlow { float Delay = 0.0f; glm::vec3 At{ 0.0f }, Toward{ 0.0f, 1.0f, 0.0f }; std::string Material; int Node = -1; };
+	std::string PlayerName(int player) const
+	{
+		const auto& all = m_Game.Players;
+		return player >= 0 && player < static_cast<int>(all.size()) && !all[static_cast<size_t>(player)].Name.empty() ? all[static_cast<size_t>(player)].Name : m_Lang.Text("the owner of the island");
+	}
+	std::string HostName() const { return PlayerName(0); }
+	std::string MyName() const { const std::string name = CleanName(m_Settings.Name); return name.empty() ? m_Lang.Text("Friend") : name; }
+	std::string PartyLine() const
+	{
+		std::vector<std::string> who;
+		for (int i = 0; i < static_cast<int>(m_Game.Players.size()); ++i) if (i != m_Game.Acting && m_Game.Players[static_cast<size_t>(i)].Here) who.push_back(PlayerName(i));
+		return who.empty() ? m_Lang.Text("Nobody has come yet") : m_Lang.Text("With you: {0}", Joined(who));
+	}
+	static std::string Joined(const std::vector<std::string>& words)
+	{
+		std::string out;
+		for (const std::string& w : words) out += (out.empty() ? "" : ", ") + w;
+		return out;
+	}
+
+	// The body does something once, for the others to see.
+	void DoAct(const std::string& act, float seconds = 0.0f)
+	{
+		m_Act = act;
+		m_ActCount = (m_ActCount + 1) % 256;
+		m_ActSeconds = seconds;
+		m_ActUntil = m_Time + (seconds > 0.0f ? seconds + 0.25f : 1.6f);
+	}
+
+	// How one is seen now.
+	CoopPose MyPose() const
+	{
+		CoopPose p;
+		PersonState& s = p.State;
+		const FishingPhase rod = m_Game.HeldTool().Role == "fish" ? m_Game.Me().Rod.Phase : FishingPhase::None;
+		s.At = m_Player.GetPosition();
+		s.Yaw = std::remainder(m_Yaw + kPi, 2.0f * kPi);
+		s.ActCount = m_ActCount;
+		if (m_ArrivalClock >= 0.0f) { s.At = m_ArrivalEye - glm::vec3(0.0f, 1.15f, 0.0f); s.Act = "sit"; return p; }
+		if (m_Ride.On()) { s.Act = m_Ride.What == Ride::Kind::Zip ? "hang" : "sit"; return p; }
+		if (m_Game.Riding()) { s.Act = "sit"; return p; }
+		s.Velocity = m_Player.GetVelocity();
+		s.Air = m_Player.IsAirborne();
+		if (m_Mending >= 0) { s.Act = "work"; p.Tool = "tool_wrench"; }
+		else if (m_Time < m_ActUntil) { s.Act = m_Act; s.ActSeconds = m_ActSeconds; }
+		else if (rod == FishingPhase::Fighting) s.Act = "haul";
+		else if (rod != FishingPhase::None) s.Act = "fish";
+		if (m_Mending < 0) p.Tool = m_Game.ElementOf(m_Game.HeldTool());
+		s.Grips = !p.Tool.empty();
+		const PlayerState& me = m_Game.Me();
+		if (me.CarriedLogs > 0) p.Load = m_Content.Hand.CutResource;
+		else if (me.CarriedPlanks > 0) p.Load = m_Content.Hand.CutOutput;
+		else for (const auto& [res, n] : me.Carried) if (n > 0) { p.Load = res; break; }
+		if (!p.Load.empty() && s.Act.empty()) { s.Hold = Holding::Load; s.Grips = false; p.Tool.clear(); }   // (both arms full; to strike, the load is put down)
+		else p.Load.clear();
+		return p;
+	}
+
+	// Every frame, before anything else goes on: what comes from the others and what goes to them, and their bodies.
+	void UpdateParty(float dt)
+	{
+		if (!m_WantsHost.empty() || !m_WantsJoin.empty() || m_WantsFriends)   // (the command line's, at the first frame)
+		{
+			const std::string host = std::exchange(m_WantsHost, ""), join = std::exchange(m_WantsJoin, "");
+			if (!host.empty()) OpenIsland(host != "home");
+			else if (!join.empty()) { m_JoinCode = join; KnockAt(); }
+			if (std::exchange(m_WantsFriends, false)) { m_Paused = true; OpenFriends(); }
+		}
+		if (m_Party.What() == Party::Kind::Alone) return;
+		m_Party.Update(dt, MyPose());
+		if (!m_CodeSaid && m_Party.What() == Party::Kind::Host && m_Party.Way().Done) { m_CodeSaid = true; GB_CLIENT_INFO("Incremental: the island is open at UDP port {}: {}", m_Party.Port(), m_Party.Code()); }
+		const std::vector<CoopEvent> events = m_Party.Events;   // (closing it empties them)
+		for (const CoopEvent& e : events)
+		{
+			using Kind = CoopEvent::Kind;
+			if (e.What == Kind::Welcome) Welcome();
+			else if (e.What == Kind::Joined) { SeePeople(); Notice(m_Lang.Text("{0} has come to the island", e.Name)); PlaySfx("bell", 0.4f, 0.0f); GB_CLIENT_INFO("Incremental: somebody came to the island ({} here)", m_Party.Others()); }
+			else if (e.What == Kind::Left) { m_People.Remove(static_cast<size_t>(e.Player)); Notice(m_Lang.Text("{0} has left the island", e.Name)); }
+			else if (e.What == Kind::Did) ShowDeed(e);
+			else if (e.What == Kind::Refused)
+			{
+				m_Party.Close();
+				m_FriendsSaid = m_Lang.Text(e.Name == "full" ? "There are four on that island already" : e.Name == "version" ? "Their game is of another version: both have to have the same" :
+					e.Name == "key" ? "That code is of an island that is no longer open: ask for the new one" : e.Name == "name" ? "Write a name first" :
+					"Nobody answers there. Is their island open? Their router may not let anybody in: try the other way round, with them coming to yours");
+				GB_CLIENT_WARN("Incremental: not let onto the island: {}", e.Name);
+				return;
+			}
+			else if (e.What == Kind::Closed)
+			{
+				const std::string host = HostName();
+				GoHome();
+				Notice(m_Lang.Text("The island of {0} has closed. Yours is as you left it", host));
+				return;
+			}
+		}
+		for (int i = 0; i < kPlayersMost; ++i)
+		{
+			const size_t k = static_cast<size_t>(i);
+			const CoopPose* p = m_Party.PoseOf(i);
+			m_PeopleTools.resize(kPlayersMost);
+			m_PeopleLoads.resize(kPlayersMost);
+			m_PeopleTools[k] = p ? p->Tool : "";
+			m_PeopleLoads[k] = p ? p->Load : "";
+			if (p) m_People.Update(k, p->State, dt);
+			else m_People.Remove(k);
+		}
+		for (OthersBlow& b : m_OthersBlows) if ((b.Delay -= dt) <= 0.0f) OthersBlowLands(b);
+		std::erase_if(m_OthersBlows, [](const OthersBlow& b) { return b.Delay <= 0.0f; });
+		// the host went away in the boat and came back: the island is another
+		if (m_Party.Guest() && m_Game.Rounds.Done != m_RoundSeen)
+		{
+			StandOnDock();
+			Notice(m_Lang.Text("Another round begins on the island"));
+		}
+	}
+
+	void SeePeople() { if (!m_People.Load(m_ContentDir, GB_ASSET_DIR)) GB_CLIENT_ERROR("Incremental: the people of the shared game are not there"); }
+
+	// The island is somebody else's now.
+	void Welcome()
+	{
+		SeePeople();
+		if (m_SettingsDirty) StoreSettings();
+		StandOnDock();
+		m_Title = m_Paused = m_OptionsOpen = m_SavesOpen = m_ConfirmNew = m_FriendsOpen = false;
+		m_FriendsSaid.clear();
+		m_EWasDown = m_LmbWasDown = true;
+		SetCursorCaptured(!m_FixedCamera);
+		m_Holo.Boot(m_HoloTime);
+		Notice(m_Lang.Text("You are on the island of {0}. What you do here stays here", HostName()));
+		GB_CLIENT_INFO("Incremental: let onto the island (place {})", m_Game.Acting);
+	}
+	// What was seen of another island is forgotten, and one stands where the boat leaves people.
+	void StandOnDock()
+	{
+		const float yaw = m_Yaw, pitch = m_Pitch;
+		ClearView();
+		m_RoundSeen = m_Game.Rounds.Done;
+		if (!m_Arrival.Empty())
+		{
+			const glm::vec2 at = PlanToWorld(m_Arrival.Land);
+			m_Yaw = glm::radians(m_Arrival.LandYaw);
+			m_Player.SetPosition(m_World, at.x, at.y, m_Yaw);
+		}
+		if (m_FixedCamera) { m_Yaw = yaw; m_Pitch = pitch; }   // (a capture looks where it was told)
+		ResetTracking();
+	}
+
+	// A host's island closes, or a guest leaves the one they were at: their own is not on the screen yet (GoHome).
+	void CloseParty()
+	{
+		if (m_Party.What() == Party::Kind::Alone) return;
+		const bool host = m_Party.What() == Party::Kind::Host;
+		m_Party.Close();
+		if (host) m_Game.Me().Name.clear();
+		for (size_t k = 0; k < static_cast<size_t>(kPlayersMost); ++k) m_People.Remove(k);
+		m_PeopleTools.clear();
+		m_PeopleLoads.clear();
+		m_OthersBlows.clear();
+	}
+	// From somebody else's island to the start menu over one's own.
+	void GoHome()
+	{
+		CloseParty();
+		ClearGame();
+		m_HasGame = !m_SavePath.empty() && LoadGame(true);
+		ResetTracking();
+		OpenTitle();
+	}
+
+	void OpenIsland(bool outside)
+	{
+		m_FriendsSaid.clear();
+		if (m_Title)
+		{
+			const bool begin = !m_HasGame;
+			Continue();
+			if (!begin) { m_Paused = m_FriendsOpen = true; m_Menu.Open(); SetCursorCaptured(false); }
+		}
+		SaveNow();
+		m_CodeSaid = false;
+		if (!m_Party.Open(m_Game, ContentMark(m_ContentDir), static_cast<uint16_t>(kCoopPort), outside)) { m_FriendsSaid = m_Lang.Text("The island could not be opened: there is no network, or its ports are taken"); return; }
+		m_Game.Me().Name = MyName();
+		if (m_ArrivalClock >= 0.0f) Notice(m_Lang.Text("The island is open: the code is in the pause menu"));
+	}
+
+	void KnockAt()
+	{
+		m_FriendsSaid.clear();
+		Invite to;
+		if (!Invite::Read(m_JoinCode, to)) { m_FriendsSaid = m_Lang.Text("That code is not right: it has 24 letters and numbers"); return; }
+		SaveNow();
+		FinishSave(true);
+		Game blank;
+		blank.Start(m_Content, m_Placements);
+		if (!m_Party.Join(m_Game, std::move(blank), ContentMark(m_ContentDir), to, MyName())) m_FriendsSaid = m_Lang.Text("There is no network");
+	}
+
+	void OpenFriends()
+	{
+		m_FriendsOpen = true;
+		m_OptionsOpen = m_SavesOpen = m_ConfirmNew = false;
+		m_Menu.Open();
+	}
+
+	void DrawFriends(float w, float h)
+	{
+		const float s = m_UiScale, line = ImGui::GetTextLineHeight(), size = ImGui::GetFontSize(), big = 1.25f * size;
+		ImDrawList* dl = ImGui::GetForegroundDrawList();
+		std::vector<MenuItem> items;
+		std::string said, code;
+		const Party::Kind what = m_Party.What();
+		if (what == Party::Kind::Alone)
+		{
+			said = m_Lang.Text("One opens their island and gives its code; the others write it here, each in their own game. Up to four; the island is kept in the game of whoever opens it.");
+			items.push_back({ "name", m_Lang.Text("Your name:"), "", &m_Settings.Name, 20 });
+			items.push_back({ "open", m_Lang.Text("Open my island"), m_Lang.Text(m_Title && !m_HasGame ? "a new game" : "and get the code to give") });
+			items.push_back({ "code", m_Lang.Text("Their code:"), m_Lang.Text("Ctrl+V or a click pastes it"), &m_JoinCode, 32, true });
+			items.push_back({ "join", m_Lang.Text("Go to their island"), "" });
+		}
+		else if (what == Party::Kind::Host)
+		{
+			const WayIn way = m_Party.Way();
+			code = m_Party.Code();
+			if (!way.Done) said = m_Lang.Text("Opening the way to your island...");
+			else if (code.empty()) said = m_Lang.Text("This computer has no network");
+			else if (way.Opened && !way.Shared) said = m_Lang.Text("The island is open. Give this code to your friends:");
+			else if (way.Shared) said = m_Lang.Text("Your internet company shares one address among many houses, so nobody can come from outside: let your friend open theirs and go there. In this same house the code works:");
+			else if (!way.Address) said = m_Lang.Text("Only those in this same house can come: the address from outside could not be found out. The code:");
+			else said = m_Lang.Text("Your router does not open the way by itself. In this house the code works; for those outside, open UDP port {0} in the router towards {1}:", static_cast<int>(m_Party.Port()), AddressText(way.Home));
+			if (!code.empty()) items.push_back({ "copy", m_Lang.Text(m_Time - m_CopiedAt < 2.0f ? "Copied" : "Copy the code"), "" });
+			items.push_back({ "close", m_Lang.Text("Close the island"), PartyLine() });
+		}
+		else if (m_Party.Knocking())
+		{
+			said = m_Lang.Text("Calling at their island...");
+			items.push_back({ "cancel", m_Lang.Text("Leave it"), "" });
+		}
+		else
+		{
+			said = m_Lang.Text("You are on the island of {0}. What you do here stays here", HostName());
+			items.push_back({ "leave", m_Lang.Text("Go back to my island"), PartyLine() });
+		}
+		items.push_back({ "back", m_Lang.Text("Back"), "" });
+
+		const float wide = std::min(480.0f * s, w - 80.0f * s), x = 0.5f * (w - wide);
+		const auto tallOf = [&](const std::string& t) { return t.empty() ? 0.0f : ImGui::CalcTextSize(t.c_str(), nullptr, false, wide).y + 12.0f * s; };
+		const float tall = line + 12.0f * s + tallOf(said) + (code.empty() ? 0.0f : big + 16.0f * s) + tallOf(m_FriendsSaid) + MenuView::Height(items, s);
+		float y = std::max(0.5f * (h - tall), 24.0f * s);
+		m_Holo.Begin(dl, HandPane(w, h), 0, false);
+		m_Holo.TakeMouse();
+		m_Holo.Glass(dl, { x - 24.0f * s, y - 18.0f * s }, { x + wide + 24.0f * s, y + tall + 10.0f * s });
+		m_Holo.Lift(18.0f);
+		const auto words = [&](const std::string& t, ImU32 colour)
+		{
+			if (t.empty()) return;
+			dl->AddText(ImGui::GetFont(), size, { x, y }, colour, t.c_str(), nullptr, wide);
+			y += tallOf(t);
+		};
+		words(m_Lang.Text("Multiplayer"), Holo::Text);
+		words(said, Holo::Dim);
+		if (!code.empty())
+		{
+			const float cw = ImGui::GetFont()->CalcTextSizeA(big, 1e9f, 0.0f, code.c_str()).x, fit = std::min(big, big * wide / std::max(cw, 1.0f));
+			dl->AddText(ImGui::GetFont(), fit, { x + 0.5f * (wide - cw * fit / big), y }, Holo::Amber, code.c_str());
+			y += big + 16.0f * s;
+		}
+		words(m_FriendsSaid, Holo::Red);
+		const std::string id = m_Menu.Column(dl, { x, y }, wide, s, items);
+		m_Holo.End();
+		if (id.empty()) return;
+		PlaySfx("ui", 0.4f);
+		if (id == "name") m_SettingsDirty = true;
+		else if (id == "code") { if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) MenuView::Paste(items[static_cast<size_t>(m_Menu.At())]); else KnockAt(); }
+		else if (id == "open") { m_SettingsDirty = true; OpenIsland(true); m_Menu.Open(); }
+		else if (id == "join") { m_SettingsDirty = true; KnockAt(); m_Menu.Open(); }
+		else if (id == "copy") { ImGui::SetClipboardText(code.c_str()); m_CopiedAt = m_Time; }
+		else if (id == "close" || id == "cancel") { CloseParty(); m_Menu.Open(); }
+		else if (id == "leave") GoHome();
+		else if (id == "back") CloseSubmenu();
+	}
+
+	// The names over the heads of the others, fainter with the distance.
+	void DrawNames(ImDrawList* dl, float w, float h)
+	{
+		if (!m_Party.On()) return;
+		const GB::Camera cam = BuildCamera();
+		const glm::mat4 vp = glm::perspective(glm::radians(m_FovY), w / std::max(h, 1.0f), cam.NearPlane, cam.FarPlane) * glm::lookAt(cam.Position, cam.Target, glm::vec3(0, 1, 0));
+		for (int i = 0; i < kPlayersMost; ++i)
+		{
+			const CoopPose* p = m_Party.PoseOf(i);
+			if (!p) continue;
+			const glm::vec3 at = p->State.At + glm::vec3(0.0f, p->State.Act == "sit" ? 1.6f : 2.05f, 0.0f);
+			const float far = glm::length(at - EyePosition());
+			const glm::vec4 clip = vp * glm::vec4(at, 1.0f);
+			if (clip.w < 0.1f || far > 60.0f) continue;
+			const std::string name = PlayerName(i);
+			const float size = ImGui::GetFontSize() * std::clamp(1.25f - 0.02f * far, 0.8f, 1.2f), alpha = std::clamp((60.0f - far) / 20.0f, 0.0f, 1.0f);
+			const float wide = ImGui::GetFont()->CalcTextSizeA(size, 1e9f, 0.0f, name.c_str()).x;
+			const ImVec2 to((clip.x / clip.w * 0.5f + 0.5f) * w - 0.5f * wide, (0.5f - clip.y / clip.w * 0.5f) * h - size);
+			dl->AddText(ImGui::GetFont(), size, { to.x + 1.5f, to.y + 1.5f }, Rgba(6, 14, 20, static_cast<int>(190.0f * alpha)), name.c_str());
+			dl->AddText(ImGui::GetFont(), size, to, Holo::Fade(Holo::Text, alpha), name.c_str());
+		}
+	}
+
+	// What somebody else did, as it is seen and heard from here.
+	void ShowDeed(const CoopEvent& e)
+	{
+		const Order& o = e.Done;
+		const CoopPose* p = m_Party.PoseOf(e.Player);
+		const glm::vec3 body = p ? p->State.At + glm::vec3(0.0f, 1.0f, 0.0f) : glm::vec3(0.0f, -100.0f, 0.0f);
+		const auto blow = [&](glm::vec3 at, const std::string& material, int node)
+		{
+			OthersBlow b;
+			b.Toward = glm::length(body - at) > 0.01f ? glm::normalize(body - at) : glm::vec3(0, 1, 0);
+			b.At = at + 0.3f * b.Toward;
+			b.Delay = 0.12f + 0.5f * (p && p->State.ActSeconds > 0.0f ? p->State.ActSeconds : 0.6f);   // (their body is seen a moment late)
+			b.Material = material;
+			b.Node = node;
+			m_OthersBlows.push_back(b);
+		};
+		const auto news = [&](const std::string& what) { AddFloater(PlayerName(e.Player) + ": " + what, Rgba(255, 220, 140), false); };
+		const std::string& what = o.What;
+		const std::string word = o.Word(0);
+		const int at = o.Int(0);
+		if (what == "strike" || what == "saw" || what == "pry")
+		{
+			const bool vein = what == "pry" && o.Int(0) == 1;
+			const int i = what == "pry" ? o.Int(1) : at;
+			if (vein) { if (i >= 0 && i < static_cast<int>(m_MineShape.Veins().size())) blow(m_MineShape.World(m_Content.Mine.Veins[static_cast<size_t>(i)].At, 1.2f), "metal", -1); }
+			else if (i >= 0 && i < static_cast<int>(m_Game.Nodes.size()))
+			{
+				const NodeInstance& n = m_Game.Nodes[static_cast<size_t>(i)];
+				blow((what == "saw" ? LogPosition(n) : NodeBase(n)) + glm::vec3(0.0f, what == "saw" ? 0.4f : n.Rule->Material == "grass" ? 0.1f : 1.0f, 0.0f), n.Rule->Material, i);
+			}
+		}
+		else if (what == "strikeVein") { if (at >= 0 && at < static_cast<int>(m_Content.Mine.Veins.size())) blow(m_MineShape.World(m_Content.Mine.Veins[static_cast<size_t>(at)].At, 1.2f), "metal", -1); }
+		else if (what == "sell" || what == "giveOrder") { m_Fx.Coins(body, 60); PlaySfx("coins", 0.6f, 0.03f, &body); }
+		else if (what == "deliver" || what == "pickUp" || what == "drop") PlaySfx("pickup", 0.4f, 0.1f, &body);
+		else if (what == "lightLantern" || what == "lightKiln") PlaySfx("lamp", 0.7f, 0.04f, &body);
+		else if (what == "ringBell") PlaySfx("bell", 0.8f, 0.02f, &body);
+		else if (what == "buy") news(m_Lang.Name("perk", word, word));
+		else if (what == "buyBot") news(m_Lang.Name("bot", word, word));
+		else if (what == "buyFurniture") news(FurnitureName(word));
+		else if (what == "buyMineWork") news(m_Lang.Name("mineWork", word, word));
+		else if (what == "buyStall") news(ElementName(word));
+		else if (what == "craft" || what == "remake") news(m_Lang.Text("Made: {0}", ToolName(o.Word(1))));
+		else if (what == "tell")
+			for (const StoryBeat& b : m_Story.Beats) if (b.Id == word && !b.Line.empty() && o.Int(1) != 0) { m_StoryLine = m_Lang.Text(b.Line); m_StoryAge = 0.0f; }
+	}
+
+	void OthersBlowLands(const OthersBlow& b)
+	{
+		if (glm::length(b.At - EyePosition()) > 60.0f) return;
+		if (b.Material == "grass") { m_Fx.Needles(b.At + glm::vec3(0.0f, 0.3f, 0.0f), 0.5f, 5); return; }
+		const bool stone = b.Material == "stone" || b.Material == "metal";
+		m_Fx.Strike(b.At, b.Toward, stone ? "stone" : "wood", 0);
+		SpawnChips(b.At, b.Material, 3);
+		PlaySfx(stone ? "hit_stone" : "hit_wood", 0.75f, 0.07f, &b.At);
+		if (b.Node >= 0 && b.Node < static_cast<int>(m_Game.Nodes.size()))
+		{
+			const NodeInstance& n = m_Game.Nodes[static_cast<size_t>(b.Node)];
+			if (n.State == NodeState::Standing) m_Kicks[b.Node] = { 0.0f, n.Rule->Plant ? 0.04f : 1.0f, !n.Rule->Plant };
+		}
+	}
+
 	// ---- the menus: the start menu, the pause, the saved games and the options
 	void ReadSaves()
 	{
@@ -8538,7 +8940,7 @@ private:
 		if (m_SavePath.empty()) return;
 		ReadSaves();
 		m_SavesOpen = true;
-		m_OptionsOpen = m_ConfirmNew = false;
+		m_OptionsOpen = m_ConfirmNew = m_FriendsOpen = false;
 		m_Menu.Open();
 		m_Menu.Choose(m_Slot - 1);
 	}
@@ -8546,7 +8948,7 @@ private:
 	void OpenOptions()
 	{
 		m_OptionsOpen = true;
-		m_SavesOpen = m_ConfirmNew = false;
+		m_SavesOpen = m_ConfirmNew = m_FriendsOpen = false;
 		m_Menu.Open();
 	}
 
@@ -8554,7 +8956,7 @@ private:
 	void CloseSubmenu()
 	{
 		if (m_SettingsDirty) StoreSettings();
-		m_OptionsOpen = m_SavesOpen = m_ConfirmNew = false;
+		m_OptionsOpen = m_SavesOpen = m_ConfirmNew = m_FriendsOpen = false;
 		m_Menu.Open();
 	}
 
@@ -8562,7 +8964,7 @@ private:
 	void OpenTitle()
 	{
 		m_Title = m_Paused = true;
-		m_OptionsOpen = m_SavesOpen = m_ConfirmNew = false;
+		m_OptionsOpen = m_SavesOpen = m_ConfirmNew = m_FriendsOpen = false;
 		ReadSaves();
 		SwayTitle();
 		m_Menu.Open();
@@ -8572,6 +8974,7 @@ private:
 	// From the pause: what is played is saved, and stays there to go on with.
 	void LeaveToTitle()
 	{
+		CloseParty();
 		SaveNow();
 		m_HasGame = m_ArrivalClock < 0.0f || m_Leaving;   // (left halfway: still the round one was leaving)
 		m_Leaving = false;
@@ -8600,7 +9003,7 @@ private:
 			m_SaveNoticeAt = m_Time;   // (what was earned while away is said now)
 			m_Holo.Boot(m_HoloTime);
 		}
-		m_Title = m_Paused = m_OptionsOpen = m_SavesOpen = m_ConfirmNew = false;
+		m_Title = m_Paused = m_OptionsOpen = m_SavesOpen = m_ConfirmNew = m_FriendsOpen = false;
 		m_EWasDown = m_LmbWasDown = true;   // (what closed the menu is not a deed of the hands)
 		SetCursorCaptured(!m_FixedCamera && !m_Panel && m_CraftSite < 0);
 	}
@@ -8652,12 +9055,13 @@ private:
 		const float s = m_UiScale, line = ImGui::GetTextLineHeight();
 		ImDrawList* dl = ImGui::GetForegroundDrawList();
 		ImDrawList* behind = ImGui::GetBackgroundDrawList();
-		const bool over = m_OptionsOpen || m_SavesOpen || m_ConfirmNew;
+		const bool over = m_OptionsOpen || m_SavesOpen || m_ConfirmNew || m_FriendsOpen;
 		const ImU32 dark = Rgba(4, 18, 28, 190), none = Rgba(4, 18, 28, 0);
 		if (!m_Title || over) behind->AddRectFilled({ 0.0f, 0.0f }, { w, h }, Rgba(4, 18, 28, 150));   // the island behind a veil
 		else behind->AddRectFilledMultiColor({ 0.0f, 0.0f }, { 0.62f * w, h }, dark, none, none, dark);
 
 		if (m_SavesOpen) { DrawSaves(w, h); return; }
+		if (m_FriendsOpen) { DrawFriends(w, h); return; }
 		m_Holo.Begin(dl, HandPane(w, h), 0, false);
 		m_Holo.TakeMouse();
 		if (m_OptionsOpen)
@@ -8696,6 +9100,7 @@ private:
 		{
 			if (m_HasGame) items.push_back({ "continue", m_Lang.Text("Continue"), Dotted({ m_Lang.Text("Game {0}", m_Slot), SaveLine(m_SaveList[static_cast<size_t>(m_Slot - 1)]) }) });
 			items.push_back({ "new", m_Lang.Text("New game"), "" });
+			items.push_back({ "friends", m_Lang.Text("Multiplayer"), "" });
 			if (!m_SavePath.empty()) items.push_back({ "saves", m_Lang.Text("Saved games"), "" });
 			items.push_back({ "options", m_Lang.Text("Options"), "" });
 			items.push_back({ "quit", m_Lang.Text("Quit"), "" });
@@ -8703,14 +9108,15 @@ private:
 		else
 		{
 			items.push_back({ "continue", m_Lang.Text("Go on"), "" });
-			if (!m_SavePath.empty())
+			items.push_back({ "friends", m_Lang.Text("Multiplayer"), m_Party.On() ? PartyLine() : "" });
+			if (!m_SavePath.empty() && !m_Party.Guest())
 			{
 				items.push_back({ "saves", m_Lang.Text("Saved games"), "" });
 				items.push_back({ "new", m_Lang.Text("New game"), "" });
 			}
 			items.push_back({ "options", m_Lang.Text("Options"), "" });
-			items.push_back({ "title", m_Lang.Text("Start menu"), "" });
-			items.push_back({ "quit", m_Lang.Text("Save and quit"), "" });
+			if (!m_Party.Guest()) items.push_back({ "title", m_Lang.Text("Start menu"), "" });
+			items.push_back({ "quit", m_Lang.Text(m_Party.Guest() ? "Quit" : "Save and quit"), "" });
 		}
 		const float wide = 300.0f * s, tall = MenuView::Height(items, s);
 		std::string id;
@@ -8740,6 +9146,7 @@ private:
 		else if (id == "new") { if (m_Title) NewFromTitle(); else AskNew(); }
 		else if (id == "saves") OpenSaves();
 		else if (id == "options") OpenOptions();
+		else if (id == "friends") OpenFriends();
 		else if (id == "title") LeaveToTitle();
 		else if (id == "quit") { SaveNow(); Close(); }
 	}
@@ -9004,7 +9411,8 @@ private:
 			}
 			m_TipsSeen = mine.Tips;
 		}
-		if (!InMine()) { mine.InWay = false; return; }
+		mine.InWay = OthersInWay();
+		if (!InMine()) return;
 
 		// the wheels over the joints of the rails
 		if (std::abs(mine.Train.V) > 0.4f && (m_RailClock += std::abs(mine.Train.V) * dt) > 2.2f)
@@ -9056,10 +9464,24 @@ private:
 		m_Player.Step(in, m_MineWorld, dt);
 		{
 			const glm::vec2 p = m_MineShape.Plan({ m_Player.GetPosition().x, m_Player.GetPosition().z });
-			float off = 9.0f;
-			const float s = m_MineShape.Line(mine.Train.Route).Nearest(p, &off), back = mine.Train.S + m_Content.Mine.WagonLength * static_cast<float>(m_Game.TrainWagons() - 1);
-			mine.InWay = off < 1.15f && m_Player.GetPosition().y < 1.5f && s > mine.Train.S - 4.0f && s < back + 4.0f;
+			mine.InWay |= BeforeTrain(p, m_Player.GetPosition().y);
 		}
+	}
+
+	// Somebody at `p` (the mine's plan) stands on the rails by the train.
+	bool BeforeTrain(glm::vec2 p, float height) const
+	{
+		const MineState::TrainState& train = m_Game.Mine.Train;
+		float off = 9.0f;
+		const float s = m_MineShape.Line(train.Route).Nearest(p, &off), back = train.S + m_Content.Mine.WagonLength * static_cast<float>(m_Game.TrainWagons() - 1);
+		return off < 1.15f && height < 1.5f && s > train.S - 4.0f && s < back + 4.0f;
+	}
+	bool OthersInWay() const
+	{
+		if (!m_Party.On() || m_Content.Mine.Empty()) return false;
+		for (int i = 0; i < kPlayersMost; ++i)
+			if (const CoopPose* p = m_Party.PoseOf(i); p && !(m_Game.Mine.Train.Aboard && m_Game.Mine.Train.Rider == i) && m_MineShape.Contains({ p->State.At.x, p->State.At.z }) && BeforeTrain(m_MineShape.Plan({ p->State.At.x, p->State.At.z }), p->State.At.y)) return true;
+		return false;
 	}
 
 	template <class Consider>
@@ -9942,6 +10364,16 @@ private:
 	// the menus (MenuView.h) and the options (Options.h)
 	MenuView m_Menu;
 	KeyMap m_Keys;
+	// a shared game (Party.h)
+	Party m_Party;
+	bool m_FriendsOpen = false;
+	std::string m_JoinCode, m_FriendsSaid;     // what is being written, and what went wrong
+	std::string m_WantsHost, m_WantsJoin;      // the command line's
+	bool m_WantsFriends = false, m_CodeSaid = false;
+	std::string m_Act;                         // what one does with the body, for the others (people.json acts)
+	int m_ActCount = 0, m_RoundSeen = 0, m_BuiltBefore = 0;
+	float m_ActSeconds = 0.0f, m_ActUntil = 0.0f, m_CopiedAt = -10.0f;
+	std::vector<OthersBlow> m_OthersBlows;
 	bool m_Title = false, m_HasGame = false, m_OptionsOpen = false;   // the start menu (it is a pause too); whether the slot has a game under way
 	bool m_SettingsDirty = false, m_PictureStale = false, m_Lamps = true;
 	glm::vec3 m_TitleEye{ 0.0f, 3.0f, 0.0f }, m_TitleWay{ 0.0f, 0.0f, -1.0f };

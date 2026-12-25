@@ -1095,6 +1095,7 @@ namespace GB::Incremental
 			for (const PlayerState& p : g.Players) here.push_back(p.Here);
 			b["here"] = here;
 			b["hostLight"] = g.Host().LightOn;
+			b["hostName"] = g.Host().Name;
 			const MineState::TrainState& t = g.Mine.Train;
 			b["train"] = { { "v", t.V }, { "aboard", t.Aboard }, { "yours", t.Yours }, { "rider", t.Rider }, { "throttle", t.Throttle }, { "called", t.Called }, { "toTip", t.ToTip },
 				{ "filling", t.Filling }, { "idle", t.Idle }, { "waited", t.Waited }, { "pour", t.Pour }, { "tipping", t.Tipping } };
@@ -1109,6 +1110,7 @@ namespace GB::Incremental
 			std::vector<bool> here;
 			if (Get(b, "here", here, c)) for (size_t i = 1; i < here.size() && i < g.Players.size(); ++i) g.Players[i].Here = here[i];
 			Get(b, "hostLight", g.Host().LightOn, c);
+			Get(b, "hostName", g.Host().Name, c);
 			if (const auto it = b.find("train"); it != b.end() && it->is_object())
 			{
 				MineState::TrainState& t = g.Mine.Train;
@@ -1489,6 +1491,7 @@ namespace GB::Incremental
 		if (s.Hud != "hologram" && s.Hud != "flat") s.Hud = "mixed";
 		Get(root, "hudLag", s.HudLag, c);
 		Get(root, "slot", s.Slot, c);
+		Get(root, "name", s.Name, c);
 		s.Slot = std::clamp(s.Slot, 1, kSaveSlots);
 		Get(root, "effects", s.Effects, c);
 		Get(root, "ambience", s.Ambience, c);
@@ -1515,7 +1518,7 @@ namespace GB::Incremental
 		s.UiScale = std::isfinite(s.UiScale) ? std::clamp(s.UiScale, 0.7f, 1.4f) : 1.0f;
 		s.Shake = std::clamp(s.Shake, 0.0f, 1.0f);
 		s.Volume = std::clamp(s.Volume, 0.0f, 1.0f);
-		static const std::set<std::string> known = { "version", "shake", "volume", "grassQuality", "controller", "uiScale", "hud", "hudLag", "slot", "effects", "ambience", "interface",
+		static const std::set<std::string> known = { "version", "shake", "volume", "grassQuality", "controller", "uiScale", "hud", "hudLag", "slot", "name", "effects", "ambience", "interface",
 			"mouse", "invertY", "keys", "samples", "shadowSize", "lanternShadows", "skyShade", "sunShafts", "renderScale", "fov", "vsync", "fullscreen" };
 		for (const auto& [key, v] : root.items())
 			if (!known.count(key)) s.Unknown[key] = v.dump();
@@ -1539,6 +1542,7 @@ namespace GB::Incremental
 		root["hud"] = s.Hud;
 		root["hudLag"] = s.HudLag;
 		root["slot"] = s.Slot;
+		if (!s.Name.empty()) root["name"] = s.Name;
 		root["effects"] = s.Effects;
 		root["ambience"] = s.Ambience;
 		root["interface"] = s.Interface;

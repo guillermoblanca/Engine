@@ -265,7 +265,7 @@ vueltas seguidas: `GBRenderTests incremental_skills rounds [vueltas] [semilla]` 
 
 ### Varios en la misma isla (`Incremental/src/Players.*`)
 
-Primer paso del cooperativo por internet: las reglas ya distinguen a cada jugador y los demás ya tienen cuerpo; aún no hay red.
+Las reglas distinguen a cada jugador, y los demás tienen cuerpo. Cómo se juntan por la red: «Multijugador», debajo.
 
 - **De cada uno** (`PlayerState`): los brazos, la herramienta en la mano, la comida que hace efecto, las habilidades y su espera, la racha, el farol y el sedal.
 - **De la isla** (el resto de `Game`): monedas, montones, obras, autómatas, mina, árbol, historia y las herramientas hechas (se hace una y vale para todos).
@@ -279,6 +279,31 @@ que sea de cada persona va en `PlayerState`, no en `Game`. Test `incremental_pla
 la carga en brazos o la carretilla y trabajan con su herramienta en la mano. `PersonState` es lo que hace falta saber de cada uno (sitio, giro, velocidad, qué lleva, qué hace y cuántas
 veces): el paso sale de lo que recorre y del largo de sus piernas, así que los pies no patinan. `Person::Tool()` y `Load()` dicen dónde van la herramienta y la carga. Se ven sin red con
 `--people=idle,walk,chop@0.36,load_walk` (y `--people-far=4`). Modelos y licencias: `tools/realistic/README.md`. Test `incremental_people`.
+
+### Multijugador (`Orders.*`, `Coop.*`, `Net.*`, `Party.*`)
+
+En el menú de inicio o en la pausa, «Multijugador». Una persona pulsa «Abrir mi isla» y su juego hace de servidor; le sale un código de 24 letras y números. Las demás (hasta tres) lo escriben en su
+juego y van a esa isla. La isla se guarda en la partida de quien la abre; la de los invitados no se toca y les espera como la dejaron. Solo el anfitrión puede irse en la barca a otra vuelta. Con
+gente en la isla, el menú de pausa no la para.
+
+**No hay ningún servidor por medio.** El código lleva la dirección de la casa por fuera y por dentro, el puerto y una clave de esa partida (cada vez que se abre es otra). Por eso:
+
+- El router de quien abre tiene que dejar entrar. El juego se lo pide por UPnP; si no lo hace, hay que abrir a mano el puerto UDP que dice el menú (27315, o uno de los nueve siguientes si está ocupado).
+- Si la compañía de internet comparte una dirección entre muchas casas (CGNAT), nadie puede entrar: que abra la isla la otra persona. El menú avisa.
+- En la misma casa funciona siempre.
+- Lo que se envía no va cifrado. El código lleva la dirección de internet de quien abre: se da solo a quien se quiere que venga.
+- Al abrir la isla se pregunta a un servidor STUN público (Google o Cloudflare) cuál es la dirección de fuera; no se le envía nada más.
+- Las dos personas necesitan la misma versión del juego: se comparan los datos (`ContentMark`).
+
+**Por dentro.** Cada copia del juego sigue sola con las mismas reglas. Lo que hace una persona es una **orden** (`Orders.*`: `Ordered said(*this, "buyBot", { kind });` al principio de cada función de `Game`
+que cambia algo por un jugador): se ve en el acto en su juego, va al anfitrión, que la comprueba, la hace y la pasa a los demás. Cada 3 s el anfitrión manda su estado (solo los bloques de la partida
+que cambiaron, `ShareBlocks`), que es el que vale, y el invitado repite encima lo que el anfitrión aún no había oído. Dónde está cada uno va aparte, 20 veces por segundo, y puede perderse
+(`PoseTrack` lo suaviza con 0,12 s de retraso). La línea es ENet (UDP) y el puerto lo abre miniupnpc, las dos por FetchContent con versión fija. Una acción nueva del jugador lleva su `Ordered` y su
+línea en la tabla de `Orders.cpp`: el test `incremental_coop` las hace todas en dos copias y las compara, y prueba una partida de tres con retraso y pérdidas, mensajes rotos y sockets de verdad.
+
+Para probarlo en un solo ordenador: `Incremental --host=home --name=Ana` (deja el código en el registro) y `Incremental --play --join=<código> --name=Luis`. `--friends` abre el menú.
+
+Falta: dormir, la barca y el ritmo de la economía entre varios; el farol de mano de los demás no alumbra y no salen en el mapa.
 
 ### La arcilla y el horno viejo (`clay.json`; reglas en `Incremental/src/Clay.cpp`)
 

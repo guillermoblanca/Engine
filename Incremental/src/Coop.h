@@ -8,7 +8,7 @@
 #include <string_view>
 #include <vector>
 
-// A shared game: one opens their island (the host) and up to three come to it with its code (README «Jugar con amigos»). CPU only and without
+// A shared game: one opens their island (the host) and up to three come to it with its code (README «Multijugador»). CPU only and without
 // sockets: these say what goes to whom, and Net.h takes it there; the test incremental_coop takes it by hand, late and lost.
 //
 // Every copy of the game goes on by itself (the same rules), so what one does is seen at once in their own. What each one does goes as an order
@@ -36,6 +36,9 @@ namespace GB::Incremental
 
 	// What the game is made of (its data files): two that differ do not play together.
 	uint64_t ContentMark(const std::string& contentDir);
+
+	// A name as it can be shown and sent: up to 24 bytes of Latin-1 letters in UTF-8, without spaces around.
+	std::string CleanName(const std::string& s);
 
 	// How somebody is seen.
 	struct CoopPose

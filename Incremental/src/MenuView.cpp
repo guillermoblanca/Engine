@@ -1,5 +1,6 @@
 #include "MenuView.h"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 
 namespace GB::Incremental
@@ -51,6 +52,7 @@ namespace GB::Incremental
 		bool taken = false;
 		Walk(static_cast<int>(items.size()), taken);
 		std::string out = taken && !items.empty() ? items[static_cast<size_t>(m_At)].Id : "";
+		if (!items.empty()) Write(items[static_cast<size_t>(m_At)]);
 		float y = at.y;
 		for (int i = 0; i < static_cast<int>(items.size()); ++i)
 		{
@@ -61,11 +63,52 @@ namespace GB::Incremental
 			if (over && m_MouseMoved) m_At = i;
 			Button(dl, a, b, m_At == i, s);
 			dl->AddText({ a.x + 16.0f * s, a.y + (item.Note.empty() ? 8.0f : 7.0f) * s }, m_At == i ? Holo::Text : Holo::Fade(Holo::Text, 0.88f), item.Text.c_str());
+			if (item.Field)
+			{
+				const float tx = a.x + 28.0f * s + ImGui::CalcTextSize(item.Text.c_str()).x;
+				const std::string shown = *item.Field + (m_At == i && std::fmod(ImGui::GetTime(), 1.0) < 0.55 ? "_" : "");
+				dl->AddText({ tx, a.y + (item.Note.empty() ? 8.0f : 7.0f) * s }, Holo::Amber, shown.c_str());
+			}
 			if (!item.Note.empty()) dl->AddText(ImGui::GetFont(), small, { a.x + 16.0f * s, a.y + 11.0f * s + line }, Holo::Dim, item.Note.c_str());
 			if (over && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) out = item.Id;
 			y += tall + 9.0f * s;
 		}
 		return out;
+	}
+
+	// What was typed since the last frame, onto the chosen field: the letters the game's type has (Latin-1); Ctrl+V pastes over it.
+	void MenuView::Write(const MenuItem& item)
+	{
+		if (!item.Field) return;
+		const ImGuiIO& io = ImGui::GetIO();
+		std::string& text = *item.Field;
+		const auto length = [&] { return static_cast<size_t>(std::count_if(text.begin(), text.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; })); };
+		const auto add = [&](unsigned c)
+		{
+			if (c < 0x20 || (c >= 0x7f && c < 0xa0) || c > 0xff || length() >= item.Most) return;
+			if (item.Capitals && c >= 'a' && c <= 'z') c -= 32;
+			if (c < 0x80) text += static_cast<char>(c);
+			else { text += static_cast<char>(0xC0 | (c >> 6)); text += static_cast<char>(0x80 | (c & 0x3f)); }
+		};
+		if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_V, false))
+		{
+			Paste(item);
+			return;
+		}
+		if (!io.KeyCtrl) for (const ImWchar c : io.InputQueueCharacters) add(static_cast<unsigned>(c));
+		if (ImGui::IsKeyPressed(ImGuiKey_Backspace) && !text.empty())
+		{
+			while (text.size() > 1 && (static_cast<unsigned char>(text.back()) & 0xC0) == 0x80) text.pop_back();
+			text.pop_back();
+		}
+	}
+
+	void MenuView::Paste(const MenuItem& item)
+	{
+		const char* pasted = ImGui::GetClipboardText();
+		if (!pasted || !item.Field) return;
+		item.Field->clear();
+		for (const char* p = pasted; *p && item.Field->size() < item.Most; ++p) if (*p >= 0x20 && *p < 0x7f) *item.Field += item.Capitals ? static_cast<char>(std::toupper(*p)) : *p;
 	}
 
 	bool MenuView::Options(HoloUi& holo, ImDrawList* dl, float w, float h, float s, Settings& settings, const KeyMap& keys, const Words& words, const KeyWords& keyWords, bool& back)

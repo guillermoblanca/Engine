@@ -24,6 +24,7 @@ namespace GB::Incremental
 		uint16_t Port() const;
 		float RoundTrip() const;       // seconds, of a client's (0: not connected)
 		void Goodbye();                // what was said last leaves, and the lines are cut (at most a moment)
+		static inline float Patience = 25.0f;   // seconds a line may be silent (somebody's disk or window held) before it is cut
 	private:
 		struct Impl;
 		explicit CoopNet(std::unique_ptr<Impl> impl);

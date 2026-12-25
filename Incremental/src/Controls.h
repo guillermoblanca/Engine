@@ -42,19 +42,21 @@ namespace GB::Incremental
 	class BoundInput final : public GB::IInputSource
 	{
 	public:
-		BoundInput(const GB::IInputSource& from, const KeyMap& keys) : m_From(from), m_Keys(keys) {}
-		bool IsKeyDown(GB::Key key) const override { return m_From.IsKeyDown(m_Keys.Of(key)); }
-		bool IsMouseDown(GB::MouseButton button) const override { return m_From.IsMouseDown(button); }
+		// `mute`: nothing is pressed (the island goes on under a menu).
+		BoundInput(const GB::IInputSource& from, const KeyMap& keys, bool mute = false) : m_From(from), m_Keys(keys), m_Mute(mute) {}
+		bool IsKeyDown(GB::Key key) const override { return !m_Mute && m_From.IsKeyDown(m_Keys.Of(key)); }
+		bool IsMouseDown(GB::MouseButton button) const override { return !m_Mute && m_From.IsMouseDown(button); }
 		std::pair<double, double> GetMousePosition() const override { return m_From.GetMousePosition(); }
 		std::pair<double, double> GetMouseDelta() const override { return m_From.GetMouseDelta(); }
-		float GetScrollDelta() const override { return m_From.GetScrollDelta(); }
-		bool IsGamepadConnected(int pad = 0) const override { return m_From.IsGamepadConnected(pad); }
-		bool IsGamepadButtonDown(GB::GamepadButton button, int pad = 0) const override { return m_From.IsGamepadButtonDown(button, pad); }
-		float GetGamepadAxis(GB::GamepadAxis axis, int pad = 0, float deadzone = 0.15f) const override { return m_From.GetGamepadAxis(axis, pad, deadzone); }
+		float GetScrollDelta() const override { return m_Mute ? 0.0f : m_From.GetScrollDelta(); }
+		bool IsGamepadConnected(int pad = 0) const override { return !m_Mute && m_From.IsGamepadConnected(pad); }
+		bool IsGamepadButtonDown(GB::GamepadButton button, int pad = 0) const override { return !m_Mute && m_From.IsGamepadButtonDown(button, pad); }
+		float GetGamepadAxis(GB::GamepadAxis axis, int pad = 0, float deadzone = 0.15f) const override { return m_Mute ? 0.0f : m_From.GetGamepadAxis(axis, pad, deadzone); }
 
 	private:
 		const GB::IInputSource& m_From;
 		const KeyMap& m_Keys;
+		bool m_Mute;
 	};
 
 	// The keys of a menu: the arrows (held, they repeat), Enter, and Tab from a tab to the next. Read once a frame; what is drawn takes them.

@@ -81,19 +81,7 @@ namespace GB::Incremental
 		}
 
 		// A name as it will be read: no more than 20 letters, none that breaks a line. (The type has the Latin letters: Lang.)
-		std::string CleanName(const std::string& s)
-		{
-			std::string out;
-			for (size_t i = 0; i < s.size() && out.size() < 24;)
-			{
-				const unsigned char c = static_cast<unsigned char>(s[i]);
-				if (c >= 0x20 && c < 0x7f) { out += s[i]; ++i; }
-				else if ((c == 0xC2 || c == 0xC3) && i + 1 < s.size() && (static_cast<unsigned char>(s[i + 1]) & 0xC0) == 0x80) { out.append(s, i, 2); i += 2; }
-				else ++i;
-			}
-			const size_t a = out.find_first_not_of(' '), b = out.find_last_not_of(' ');
-			return a == std::string::npos ? std::string() : out.substr(a, b - a + 1);
-		}
+
 	}
 
 	std::string Invite::Code() const
@@ -142,6 +130,19 @@ namespace GB::Incremental
 		return out.Port != 0;
 	}
 
+	std::string CleanName(const std::string& s)
+	{
+		std::string out;
+		for (size_t i = 0; i < s.size() && out.size() < 24;)
+		{
+			const unsigned char c = static_cast<unsigned char>(s[i]);
+			if (c >= 0x20 && c < 0x7f) { out += s[i]; ++i; }
+			else if ((c == 0xC2 || c == 0xC3) && i + 1 < s.size() && (static_cast<unsigned char>(s[i + 1]) & 0xC0) == 0x80) { out.append(s, i, 2); i += 2; }
+			else ++i;
+		}
+		const size_t a = out.find_first_not_of(' '), b = out.find_last_not_of(' ');
+		return a == std::string::npos ? std::string() : out.substr(a, b - a + 1);
+	}
 	uint64_t ContentMark(const std::string& contentDir)
 	{
 		std::vector<std::filesystem::path> files;
@@ -397,7 +398,8 @@ namespace GB::Incremental
 	{
 		if (m_Over) return;
 		m_Over = true;
-		Events.push_back({ CoopEvent::Kind::Closed, 0, {}, {} });
+		if (m_In) Events.push_back({ CoopEvent::Kind::Closed, 0, {}, {} });
+		else Events.push_back({ CoopEvent::Kind::Refused, 0, {}, "silent" });
 	}
 
 	void CoopGuest::Take(std::string_view bytes)

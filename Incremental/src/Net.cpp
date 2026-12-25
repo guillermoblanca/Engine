@@ -47,7 +47,8 @@ namespace GB::Incremental
 		bool Server = false;
 		State Is = State::Failed;
 		ENetPeer* Line = nullptr;                 // a client's, once it answers
-		Clock::time_point Began = Clock::now();
+		Clock::time_point Last = Clock::now();
+		double Waited = 0.0;                      // for an answer; a frame that takes long (the island loading) does not eat it
 		intptr_t Next = 1;                        // the number of the next line (0 is the server's)
 		~Impl() { if (Host) enet_host_destroy(Host); }
 		static int Number(const ENetPeer* p) { return static_cast<int>(reinterpret_cast<intptr_t>(p->data)); }
@@ -129,7 +130,7 @@ namespace GB::Incremental
 			if (e.type == ENET_EVENT_TYPE_CONNECT)
 			{
 				if (!n.Server && n.Line) { enet_peer_disconnect_now(e.peer, 0); continue; }   // (the other address answered first)
-				enet_peer_timeout(e.peer, 32, 6000, 15000);
+				enet_peer_timeout(e.peer, 32, static_cast<enet_uint32>(500.0f * Patience), static_cast<enet_uint32>(1000.0f * Patience));
 				if (n.Server) e.peer->data = reinterpret_cast<void*>(n.Next++);
 				else { n.Line = e.peer; n.Is = State::Connected; }
 			}
@@ -145,7 +146,9 @@ namespace GB::Incremental
 				else if (e.peer == n.Line) { n.Line = nullptr; n.Is = State::Failed; side.Gone(0); return; }
 			}
 		}
-		if (n.Is == State::Connecting && Since(n.Began) > kConnectSeconds) { n.Is = State::Failed; return; }
+		n.Waited += std::min(Since(n.Last), 0.25);
+		n.Last = Clock::now();
+		if (n.Is == State::Connecting && n.Waited > kConnectSeconds) { n.Is = State::Failed; return; }
 		send();   // (what it had to answer)
 		enet_host_flush(n.Host);
 	}
