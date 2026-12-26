@@ -21,7 +21,7 @@ namespace GB::Incremental
 			bool Deck = false, Crystals = false;
 			int Section = -1;                  // the stretch it is in: a miner works only where there is light
 		};
-		struct Ore { float Health = 60.0f; int Yield = 3, Price = 40; std::string Material, Clay, With, Loose; bool Shards = false; std::string Clear; };   // Clear: the great prisms of a cluster, that let one see through. With: the lumps of another mineral among its own (only seen)
+		struct Ore { float Health = 60.0f; int Yield = 3, Price = 40; std::string Material, Clay, With, Loose; bool Shards = false; std::string Clear; int Weight = 1; };   // Clear: the great prisms of a cluster, that let one see through. With: the lumps of another mineral among its own (only seen)
 		struct Work { std::string Id, After; double Cost = 0.0, Growth = 1.0; int Levels = 1; };
 		struct Fill { glm::vec3 At{ 0.0f }, Color{ 1.0f }; float Intensity = 0.0f, Radius = 1.0f; int Section = -1; float Dim = 1.0f; bool Day = false; };   // a still light (Day: it is the day's, and goes with the hour) (plan x, y, height); Dim: its share until its stretch is restored
 		std::vector<Fill> Fills;

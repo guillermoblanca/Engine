@@ -61,7 +61,7 @@ namespace GB::Incremental
 
 	int RoundsDef::LightsFor(double coins) const { return coins <= 0.0 ? 0 : static_cast<int>(std::floor(std::sqrt(coins / PerLight))); }
 
-	bool Game::CanLeave() const { return Data && !Data->Rounds.Lamps.empty() && CurrentMeta().What == Meta::Kind::End; }
+	bool Game::CanLeave() const { return Data && !Data->Rounds.Lamps.empty() && AllBuilt(); }
 
 	int Game::GatherLights()
 	{

@@ -339,18 +339,21 @@ namespace GB::Incremental
 				goal.After = g.value("after", "");
 				goal.Trade = g.value("trade", "");
 				goal.Since = g.value("since", "");
+				goal.Held = g.value("held", "");
 				goal.Work = g.value("work", false);
 				goal.Works = g.value("works", 0);
 				for (const Json& t : g.value("later", Json::array())) if (t.is_string()) goal.Later.push_back(t.get<std::string>());
 				if (const auto pv = g.find("provides"); pv != g.end() && pv->is_object())
 					for (const auto& [k, v] : pv->items()) if (v.is_number()) goal.Provides[k] = v.get<float>();
 			}
+			for (const Json& w : j.value("works", Json::array()))
+				ec.Works.push_back({ w.value("id", ""), w.value("kind", ""), w.value("target", w.value("id", "")), w.value("after", ""), w.value("trade", ""), w.value("opens", "") });
 			if (const auto t = j.find("trades"); t != j.end() && t->is_object())
 			{
 				ec.TradeDiscount = t->value("discount", 0.0f);
 				ec.TradeAfter = t->value("after", "");
 				for (const Json& one : t->value("list", Json::array()))
-					ec.Trades.push_back({ one.value("id", ""), one.value("branches", std::vector<std::string>{}), one.value("bots", false) });
+					ec.Trades.push_back({ one.value("id", ""), one.value("branches", std::vector<std::string>{}), one.value("bots", false), one.value("botSpeed", 1.0f) });
 			}
 			if (const auto h = j.find("hitos"); h != j.end() && h->is_object())
 				for (const Json& hj : h->value("list", Json::array()))
@@ -877,7 +880,7 @@ namespace GB::Incremental
 		{
 			if (Econ.SalePrices.count(id)) return "mine.json: the ore " + id + " has a price in economy.json too";
 			Econ.SalePrices[id] = ore.Price;
-			Econ.CarryWeight[id] = 1;
+			Econ.CarryWeight[id] = ore.Weight;
 		}
 		if (!Mine.After.empty() && !Econ.FindGoal(Mine.After)) return "mine.json: after names no known goal";
 		return Check();
@@ -1018,7 +1021,7 @@ namespace GB::Incremental
 			if (t.Damage <= 0.0f) return "hands.json: tool " + t.Id + " needs a positive damage";
 			if (!t.Element.empty() && !FindElement(t.Element)) return "hands.json: tool " + t.Id + " is held as an unknown element " + t.Element;
 			if (!t.CraftAt.empty() && (!FindElement(t.CraftAt) || t.CraftCost.empty())) return "hands.json: tool " + t.Id + " is made at an unknown station or costs nothing";
-			if (!t.After.empty() && !Econ.FindGoal(t.After)) return "hands.json: tool " + t.Id + " is made after an unknown goal " + t.After;
+			if (!t.After.empty() && !Econ.FindGoal(t.After) && !FindHito(t.After)) return "hands.json: tool " + t.Id + " is made after an unknown goal " + t.After;
 			if ((t.Role != "fell" && t.Role != "saw" && t.Role != "reap" && t.Role != "fish" && t.Role != "light") || t.Interval < 0.0f) return "hands.json: tool " + t.Id + " needs the role fell, saw, reap, fish or light and an interval >= 0";
 			if (t.ReapBeds < 0.0f || t.ReapTufts < 0.0f || t.ReapExtra < 0) return "hands.json: tool " + t.Id + " reaps less than nothing";
 			for (const auto& [material, x] : t.Mult)
@@ -1227,20 +1230,24 @@ namespace GB::Incremental
 				if (p.Element == g.Unlocks)
 					if (const Zone* z = Island.FindZone(p.Zone); z && !z->Opens.empty() && z->Opens != g.Hito)
 						return "economy.json: goal " + g.Id + " stands in " + p.Zone + ", closed until " + z->Opens;
-			if ((!g.After.empty() && !Econ.FindGoal(g.After)) || (!g.Since.empty() && !Econ.FindGoal(g.Since)) || (!g.Trade.empty() && !Econ.FindTrade(g.Trade)))
+			if ((!g.After.empty() && !Econ.FindGoal(g.After)) || (!g.Since.empty() && !Econ.FindGoal(g.Since)) || (!g.Held.empty() && !Econ.FindGoal(g.Held)) || (!g.Trade.empty() && !Econ.FindTrade(g.Trade)))
 				return "economy.json: goal " + g.Id + " names an unknown goal (after, since) or trade";
 			// never a dead end: the works a house asks for are offered before it (each opens with something that does not wait for that house)
 			if (g.Works > 0)
 			{
-				std::set<std::string> there;
+				std::set<std::string> there{ "" };   // the goals and the hitos that do not wait for it
 				for (bool more = true; more;)
 				{
 					more = false;
 					for (const Goal& o : Econ.Goals)
-						if (o.Id != g.Id && o.Works < g.Works && o.Hito.empty() && !there.count(o.Id) && (o.After.empty() || there.count(o.After))) { there.insert(o.Id); more = true; }
+						if (o.Id != g.Id && o.Works < g.Works && there.count(o.Hito) && there.count(o.After) && there.insert(o.Id).second) more = true;
+					for (const Hito& o : Econ.Hitos)
+						if (!o.After.empty() && there.count(o.After) && there.insert(o.Id).second) more = true;
 				}
 				int offered = 0;
 				for (const Goal& o : Econ.Goals) offered += o.Work && there.count(o.Id);
+				// (what a look may not have, and the potter that needs the kiln, are not counted on)
+				for (const Economy::Linked& w : Econ.Works) offered += there.count(w.After) && !w.OfLook() && w.Target != Clay.Bot;
 				if (offered <= g.Works) return "economy.json: goal " + g.Id + " asks for " + std::to_string(g.Works) + " works of " + std::to_string(offered) + ": nothing to choose";
 			}
 			if (!g.Replaces.empty() && !FindElement(g.Replaces)) return "economy.json: goal " + g.Id + " replaces an unknown element " + g.Replaces;
@@ -1248,9 +1255,23 @@ namespace GB::Incremental
 				if (!Hand.FindTool(t)) return "economy.json: goal " + g.Id + " gives an unknown tool " + t;
 		}
 		{
+			std::set<std::string> ids;
+			for (const Economy::Linked& w : Econ.Works)
+			{
+				bool known = w.Kind == "zip" ? Rides.After == w.After : w.Kind == "kiln" ? Clay.After == w.After : w.Kind == "claywork" ? Clay.Find(w.Target) >= 0 : w.Kind == "mine" ? Mine.FindWork(w.Target) && Mine.After == w.After : false;
+				if (const Tool* t = Hand.FindTool(w.Target); w.Kind == "tool") known = t && !t->CraftAt.empty() && t->CraftCost.count("coin");
+				if (const Economy::BotKind* k = Econ.FindBotKind(w.Target); w.Kind == "bots") known = k != nullptr;
+				if (const Economy::Stall* s = Econ.FindStall(w.Target); w.Kind == "stall") known = s && !s->Cost.empty();
+				if (w.Kind == "post") known = std::any_of(Econ.BotPosts.begin(), Econ.BotPosts.end(), [&](const Economy::BotPost& p) { return p.Id == w.Target; });
+				if (w.Kind == "wheel") known = std::any_of(Hand.AutoRecipes.begin(), Hand.AutoRecipes.end(), [&](const Hands::Recipe& r) { return r.Goal == w.Target && r.Levels > 0; });
+				if (!known || w.Id.empty() || Econ.FindGoal(w.Id) || !ids.insert(w.Id).second || !Econ.FindTrade(w.Trade) || w.Opens.empty() || (!Econ.FindGoal(w.After) && !FindHito(w.After)))
+					return "economy.json: the work '" + w.Id + "' needs an id of its own, a kind that has its target, a known goal or hito (after), a trade and what it opens";
+			}
+		}
+		{
 			static const std::set<std::string> trades{ "porter", "mason", "sawyer", "feller", "lamplighter", "potter", "gardener" }, caps{ "capPorter", "capMason", "capFeller" };
 			for (const Economy::BotKind& k : Econ.BotKinds)
-				if (!trades.count(k.Id) || k.Cost <= 0.0 || !Econ.FindGoal(k.After) || (k.Cap <= 0 && !caps.count(k.CapStat)) || (k.Cap > 0 && !k.CapStat.empty()) || !FindElement(k.Element))
+				if (!trades.count(k.Id) || k.Cost <= 0.0 || (!Econ.FindGoal(k.After) && !FindHito(k.After)) || (k.Cap <= 0 && !caps.count(k.CapStat)) || (k.Cap > 0 && !k.CapStat.empty()) || !FindElement(k.Element))
 					return "economy.json: bot kind '" + k.Id + "' needs a known trade, a cost, a known goal to open it, its cap stat or a fixed cap (not both) and a known element";
 			std::set<std::string> postIds;
 			for (const Economy::BotPost& p : Econ.BotPosts)

@@ -52,6 +52,8 @@ namespace GB::Incremental
 			}
 			if (h.Paid && !h.Open) v.Work = std::max(0.0f, (1.0f - g.HitoProgress(what.Index)) * h.Def->WorkSeconds);
 		}
+		else if (what.What == Meta::Kind::Work)
+			for (const auto& [res, n] : g.WorkCost(what.Index)) row(res, n, 0);
 		Sum(v);
 		return v;
 	}
@@ -62,7 +64,7 @@ namespace GB::Incremental
 		for (const Tool& t : g.Data->Hand.Tools)
 		{
 			const auto coins = t.CraftCost.find("coin");
-			if ((t.Role != "fell" && t.Role != "saw") || t.CraftAt.empty() || g.Owns(t.Id) || coins == t.CraftCost.end() || (!t.After.empty() && !g.Built(t.After))) continue;
+			if ((t.Role != "fell" && t.Role != "saw") || t.CraftAt.empty() || g.Owns(t.Id) || coins == t.CraftCost.end() || !g.GateOpen(t.After)) continue;
 			for (size_t i = 0; i < g.Sites.size(); ++i)
 				if (g.Sites[i].Built && g.Sites[i].Def->Id == t.CraftAt) { out.push_back({ &t, static_cast<int>(i), coins->second }); break; }
 		}
@@ -75,12 +77,14 @@ namespace GB::Incremental
 		GoalView next = ViewOf(g, meta);
 		int most = -1;   // the coins of the next goal (-1: none left)
 		for (const GoalView::Row& r : next.Rows) if (r.Resource == "coin") most = r.Need;
-		if (meta.What == Meta::Kind::End || next.Work >= 0.0f || (!g.Pinned.empty() && g.CanPin(g.Pinned))) return next;   // (what the player chose is the goal)
+		// (a work that is a tool to make is told as the tools are)
+		const std::string made = meta.What == Meta::Kind::Work && g.Data->Econ.Works[static_cast<size_t>(meta.Index)].Kind == "tool" ? g.Data->Econ.Works[static_cast<size_t>(meta.Index)].Target : "";
+		if (made.empty() && (meta.What == Meta::Kind::End || next.Work >= 0.0f || (!g.Pinned.empty() && g.CanPin(g.Pinned)))) return next;   // (what the player chose is the goal)
 		const Tool* tool = nullptr;
 		int bench = -1, cost = 0;
 		// (dearer than the next goal, it is the goal too once it can be paid)
 		for (const ToolOffer& o : ToolsOffered(g))
-			if ((o.Coins <= most || o.Coins <= g.Count("coin")) && (!tool || o.Coins < cost)) { tool = o.What; bench = o.Bench; cost = o.Coins; }
+			if (made.empty() ? (o.Coins <= most || o.Coins <= g.Count("coin")) && (!tool || o.Coins < cost) : o.What->Id == made) { tool = o.What; bench = o.Bench; cost = o.Coins; }
 		if (!tool) return next;
 		GoalView v;
 		v.What = { Meta::Kind::Site, bench };

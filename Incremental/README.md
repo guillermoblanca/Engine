@@ -74,22 +74,28 @@ Son las teclas de serie: las quince de acción se cambian en Opciones, Controles
 
 ### El bucle (economía v3: `documentation/01_diseno/incremental_isla/v3/economia-progresion-v3.md`)
 
-Todo se paga en monedas, con una curva de compras clave (economy.json `keyCurve`): unas x2 cada una hasta el hito 1 y x2,5 a x3 después.
+Todo se paga en monedas, con una curva de compras clave (economy.json `keyCurve`): unas x2 cada una hasta el hito 1 y x1,8 a x3 después.
 
 1. Golpea la roca junto a la caja (6 golpes a manos) y vende las piedras en la **caja del muelle**: 3 monedas cada una. Desde el primer
    minuto compras mejoras (Tab).
 2. El banco de trabajo (40 monedas) corta troncos en tablones; el hacha (120) se hace en él al momento: un pino en 8 golpes en vez de 30.
 3. Sube al pinar y tala: el pino da 2 troncos (5 monedas cada uno) y, si el golpe le sobra de largo, hasta 2 más. El tocón rebrota solo:
    el pino vuelve a estar en pie 60 s después de recoger sus troncos.
-4. **Del banco de trabajo al hito 1, el orden lo elige el jugador** (economy.json `goals`: `work`, `trade`, `after`, `works`). Con el banco hecho se abren el
+4. **Desde el banco de trabajo, el orden lo elige el jugador** (economy.json `goals`: `work`, `trade`, `after`, `works`). Con el banco hecho se abren el
    tobogán de troncos (350), el banco de cantero (400: la piedra en bruto, a 3, se talla con E y vale 6), el taller de autómatas (500: porteadores y canteros)
    y el de tablones (900). La casa pide un número de obras, las que sean: 2 la F1, 4 la F2, 6 la F3. La F1 abre el banco mejorado (2.500: 4 tablones por tronco y la
    sierra de mano, 5.000), el tobogán de piedra (4.000) y los leñadores; la F2, la cepilladora (15.000) y la sierra de agua (30.000).
    - *Obras* (Tab, primera pestaña): las obras abiertas con su precio y lo que dan. Un clic fija una como meta (`Game::Pin`); cualquier otra se puede pagar igual.
-   - *Oficio* (`trades`): leñador, cantero o mecánico; sus ramas (y los autómatas, el mecánico) cuestan un 25 % menos. No cierra nada y se cambia una vez al día.
-   - `incremental_skills path wood|stone|bots|random <semilla> <datos> [saver|fast]` juega cada camino hasta el hito 1.
+   - *Oficio* (`trades`): leñador, cantero o mecánico; sus ramas cuestan un 25 % menos; al mecánico, los autómatas, sus cargadores, la rueda grande, los mineros y el tren, y además todos trabajan un 20 % más rápido (`botSpeed`). No cierra nada y se cambia una vez al día.
+   - `incremental_skills path wood|stone|bots|random <semilla> <datos> [saver|fast]` juega cada camino hasta el hito 1; `snap` guarda la partida ahí y `late wood|stone|bots|suggest|random` sigue hasta la F5.
+   - *Después del hito 1* también se elige. La F4 pide 10 obras y la F5, 16, las que sean. Cuentan además las compras de `works` (`kind`, `target`, `after`): tras el hito 1, la caja del
+     bosque, la sierra grande, el horno y sus tres obras, la rueda grande, el cargador del bosque y el alfarero; tras la F4, la tirolina, la caja de la mina, apuntalar, los picos, los mineros y
+     el tren. Ninguna hace falta por sí misma (`Works.cpp`). Los autómatas antiguos y la llave no cuentan: sobreviven a la ronda.
+   - Medido desde el hito 1 (3 semillas, jugador que gasta y que ahorra): F4 a los 45-51 min y F5 30-33 min después, según el camino, si es el que se
+     traía. Quien llega al hito 1 sin autómatas y se pasa entonces a ellos tarda más en la F4: unos 60 min.
+   - Una partida de antes que ya tenía la casa siguiente abierta la conserva abierta (`held`).
    El hito 1 (110.000 monedas; también acepta tablones, cepillados y piedra tallada, un 10 % mejor pagados que en la caja: `takes`, `pays`)
-   abre el bosque, y su canal de troncos (200.000) la sierra grande a dos manos (450.000, x10 en madera).
+   abre el bosque, donde esperan el canal de troncos (200.000) y la sierra grande a dos manos (450.000, x10 en madera).
 5. La tala en cadena (un pino que cae puede tumbar al de al lado) y el golpe a tiempo son mecánicas base, sin mejoras.
 6. Suerte: golpe de fortuna (x5), pino o carga de piedra dorada (paga x10) y, en la venta, unidades que pagan x2 o x10.
 7. Los autómatas por oficio (economy.json `bots`, hands.json `helpers`; reglas en `Game.cpp`, caminos en `Nav.*`): porteador (recoge
@@ -145,8 +151,8 @@ Todo son datos; ningún precio anterior cambia. La etiqueta de lo que miras dice
 
 - **La veta de cobre** de la cantera (nodo `copper_vein`, `after`: `hito1`) da `native_copper`, que nadie compra: solo sirve para herramientas. El hierro y
   la hematites salen de la mina; lo que se deja en una pila se guarda.
-- **Ritmo**: `GBRenderTests incremental_skills pace 240 2` juega con un jugador simulado, con y sin todo esto (minutos): casa F1 29 y 29, F2 62 y 52, F3 92 y
-  79, hito 1 133 y 125, F4 170 y 156, F5 234 y 222. Sirve para comparar, no como duración real: no usa el golpe a tiempo, el huerto ni la noche.
+- **Ritmo**: `GBRenderTests incremental_skills pace 240 2` juega con un jugador simulado, con y sin todo esto (minutos): casa F1 27 y 26, F2 49 y 46, F3 69 y
+  63, hito 1 79 y 72, F4 125 y 120, F5 151 y 150. Sirve para comparar, no como duración real: no usa el golpe a tiempo, el huerto ni la noche.
 - Modelos: `tools/realistic/tools.py`. Capturas: `--state=skills`, `skills_charge`, `skills_weak`, `copper` y `tiers`; `--tool=axe:steel` pone esa herramienta
   en la mano (sin nivel, la de serie). Test `incremental_skills`.
 
@@ -169,8 +175,8 @@ Los que están sentados por la isla desde antes se pueden reparar (solo con el a
 | Nofre, el vigía | en el banco del pueblo | lente, en la estación | 350.000 + 20 cobre | el silbato dura 40 s en vez de 20 |
 | Margalida, la farera | junto al faro (tras la F4) | válvula, en la bocamina | 1,5 M + 40 hierro | sin jugar cuentan 12 h al 75 % en vez de 8 h al 60 % |
 
-- **Ritmo** (la tercera columna de `incremental_skills pace`; hito 1 a los 124 min): Tomeu a los 127, Xisca a los 140 y Nofre a los 144. Quien los repara llega a la F4 6 min
-  más tarde y a la F5 4 min más tarde; el simulador no cuenta lo que ahorran el encargo ni las horas sin jugar.
+- **Ritmo** (la tercera columna de `incremental_skills pace`; hito 1 a los 72 min): Tomeu a los 82, Biel a los 106, Xisca a los 110 y Nofre a los 113. Quien los repara llega a la F4 2 min
+  más tarde y a la F5 3 min antes; el simulador no cuenta lo que ahorran el encargo ni las horas sin jugar.
 - Se guarda en el bloque `elders`; una partida anterior carga sin ninguno. Modelos: `tools/realistic/elders.py` (cuerpo, cabeza y brazo aparte: la cabeza mira al
   jugador). Capturas: `--state=elder_<id>` (en su puesto), `eldertell_<id>` (contando algo), `eldersit_<id>` (como se encuentra), `eldereyes_<id>`, `eldermend_<id>`, `elderpart_<id>` y
   `eldertab`. Test `incremental_elders`.
@@ -188,8 +194,8 @@ Con la Casa F4 se abre el banco del cobertizo, al este de la casa. Es otra rama 
   | Arcón | 20 cepillados + 4 cobres nativos | 15 | 5.000 |
 - El mueble va a los brazos si cabe (pesan 2, 3 y 4) y si no, a casa: uno de cada se ve junto al banco. El barco puede pedir sillas y mesas, hasta 4 (`order`). Con el banco
   abierto el alfarero deja 24 tejas en casa para las mesas (`keepTiles`).
-- **Ritmo** (la quinta columna de `incremental_skills pace`: además de todo lo anterior, jardinero y muebles; el simulador acierta 7 golpes de cada 10): jardinero a los 84 min, F4 a
-  los 162 (170 sin ellos) y F5 a los 203 (216).
+- **Ritmo** (la quinta columna de `incremental_skills pace`: además de todo lo anterior, jardinero y muebles; el simulador acierta 7 golpes de cada 10): jardinero a los 70 min, F4 a
+  los 125 (128 sin ellos) y F5 a los 145 (147).
 - Se guarda en el bloque `carpentry`; una partida anterior carga con el banco vacío. Modelos: `tools/realistic/fuster.py`. Capturas: `--state=joinery`, `joinery_chair`,
   `joinery_table`, `joinery_chest`, `joinery_done` y `gardener`. Test `incremental_carpentry`.
 
@@ -220,7 +226,7 @@ Dos atajos para no repetir el camino de vuelta. Solo bajan y se va con la carga 
 - **El canal**, del bosque grande a la serrería: con el canal hecho, **E** en su boca sin troncos en los brazos monta en uno (con troncos, los echa como siempre). Empuja los
   troncos que lleve delante (`Game::PushFloating`).
 - **La tirolina**, de la explanada de la mina a la cala: la torre, el mástil y el poste de abajo están en pie desde siempre; falta el cable, que se compra una vez desde que abre la mina
-  (F4): 400.000 monedas y 40 de mineral de hierro. Ningún objetivo espera por ella y no cambia ningún precio anterior.
+  (F4): 400.000 monedas y 40 de mineral de hierro. Cuenta como obra para la F5; no hace falta.
 - | Bajada | Montado | A pie, el mismo viaje | Corriendo | Cargado |
   |---|---|---|---|---|
   | Bosque → serrería | 8 s | 146 m | 19 s | 35 s |
@@ -234,8 +240,8 @@ Dos atajos para no repetir el camino de vuelta. Solo bajan y se va con la carga 
 
 ### Las cajas de venta pequeñas (`sale.stalls` de `economy.json`; reglas en `Incremental/src/Game.cpp`)
 
-Un puesto (`stalls`) con `cost` es una caja pequeña: se monta una vez, con **E** en sus estacas, y vende lo que se lleva encima sin volver a la cala. Ramas opcionales: ningún objetivo
-espera por ellas y no cambian ningún precio anterior.
+Un puesto (`stalls`) con `cost` es una caja pequeña: se monta una vez, con **E** en sus estacas, y vende lo que se lleva encima sin volver a la cala. Cuentan como obras
+para la casa, pero ninguna hace falta.
 
 | Caja | Se abre con | Cuesta | Paga |
 |---|---|---|---|
@@ -356,15 +362,15 @@ Con el canal de troncos (`log_flume`) en pie se puede levantar el horno en ruina
 5. **Alfarero** (pestaña «Automatización», 250.000, uno): cava, carga, enciende con leña de la poda (no gasta troncos), guarda las tejas que pide la obra siguiente y vende el
    resto. La hornada que enciende el jugador se la deja mientras es el momento de abrirla.
 
-- **Ritmo** (la cuarta columna de `incremental_skills pace`; canal a los 131 min): horno a los 142, noria a los 147, caños a los 152 y segunda cámara a los 159. Quien lo compra
-  todo llega a la F4 a los 170 min (163 sin la arcilla) y a la F5 a los 215 (227 sin ella). El simulador compra el alfarero enseguida: no mide las hornadas a mano.
+- **Ritmo** (la cuarta columna de `incremental_skills pace`; canal a los 84 min): horno a los 112, noria a los 115, caños a los 120 y segunda cámara a los 126. Quien lo compra
+  todo llega a la F4 a los 128 min (122 sin la arcilla) y a la F5 a los 147 (igual sin ella). El simulador compra el alfarero enseguida: no mide las hornadas a mano.
 - Se guarda en el bloque `clay`; una partida anterior carga con el horno en ruinas. Modelos: `tools/realistic/alfar.py`. Capturas: `--state=clay_ruin`, `clay_load`, `clay_fire`,
   `clay_ready`, `clay_works`, `clay_pit` y `claytab`. Test `incremental_clay`.
 - Con más filas de las que caben a tres líneas, «Automatización» pone cada una en una línea y al pie el detalle de la señalada.
 
 ### La mina por dentro (`mine.json`)
 La boca de la mina se abre con su zona; `E` entra y sale. Dentro hay una galería (cobre y hierro) y, tras apuntalarla, una gran cámara (malaquita, hematites, plata y cuarzo) con pasarela.
-- **Picar**: el pico golpea una veta hasta que suelta su mineral (`ores`: aguante, unidades, precio). El mineral va a la carga del jugador, que lo vende como lo demás o lo echa a la vagoneta.
+- **Picar**: el pico golpea una veta hasta que suelta su mineral (`ores`: aguante, unidades, precio y `weight`, lo que ocupa cada una en los brazos: 2 el cobre, el hierro, la malaquita y el hematites; 3 la plata y el cuarzo). El mineral va a la carga del jugador, que lo vende como lo demás o lo echa a la vagoneta.
 - **Vagoneta**: `E` sube y baja, `W`/`S` conducen. En el volcadero de la entrada (`tip`) se vacía y se vende. Lleva `wagon.capacity` por vagoneta del tren.
 - **Automatización** (pestaña «Mina» de las mejoras, `works`): apuntalar, más vagonetas, mineros autómatas (cada uno en su veta; su mineral espera en la parada), mejores picos y tren
   automático (va de las paradas al volcadero y vende; si el jugador sube, conduce él).

@@ -126,7 +126,7 @@ namespace GB::Incremental
 		if (b.When == "chargers") return !game.Posts.empty() && std::all_of(game.Posts.begin(), game.Posts.end(), [](const PostInstance& p) { return p.Built; });
 		if (b.When == "later") return true;   // (after its beat, with the player away)
 		if (b.When == "chosen") return false;   // (Choose tells it)
-		if (b.When == "end") return game.Data && game.CurrentMeta().What == Meta::Kind::End;
+		if (b.When == "end") return game.Data && game.AllBuilt();
 		if (!b.Section.empty()) return game.Mine.Restored.count(b.Section) > 0;
 		return !view.Mine && plan.x > b.Enter.x && plan.y > b.Enter.y && plan.x < b.Enter.z && plan.y < b.Enter.w;
 	}

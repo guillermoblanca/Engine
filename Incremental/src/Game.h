@@ -53,6 +53,7 @@ namespace GB::Incremental
 		std::map<std::string, int> Given;   // its materials delivered so far (the house's stone pile)
 		int Loaded = 0;      // a station's work in hand: what is left of the input on it
 		bool Built = false;
+		bool Held = false;   // a house a save had open before it asked for works: it goes on being open
 	};
 
 	// A hito of the climb (economy.json hitos, instrucciones 2026-12-18 section 4): offered once its after goal is built, paid in parts at its
@@ -70,7 +71,7 @@ namespace GB::Incremental
 	// What the HUD's goal line shows now (Game decides, the app draws): a goal's site, a hito, or the end of this version.
 	struct Meta
 	{
-		enum class Kind { Site, Hito, End } What = Kind::End;
+		enum class Kind { Site, Hito, Work, End } What = Kind::End;   // Work: one that is no goal of its own (Economy::Works)
 		int Index = -1;
 	};
 
@@ -455,6 +456,7 @@ namespace GB::Incremental
 		// the posts: open once their goal or hito is there, bought once
 		int PostIndex(const std::string& id) const;
 		bool PostOpen(int post) const;
+		double PostCost(int post) const;           // (a mechanic pays less for what the automatons use: the chargers, the big wheel, the miners, their train)
 		bool CanBuyPost(int post) const;
 		bool BuyPost(int post);
 		// where a bot with nothing to do waits: by the nearest built post of its trade, else beside the station's queue
@@ -737,7 +739,15 @@ namespace GB::Incremental
 		int CurrentSiteIndex() const;
 		// The open order of the first stretch: what can be paid now, in any order (Goal::After, Works, Hito).
 		bool SiteOpen(int site) const;
-		int WorksBuilt() const;
+		int WorksBuilt() const;                    // the works done: the goals that are one, and those bought where each belongs
+		// The works that are no goal of their own (Economy::Works; Works.cpp), by their place in the list. Each is bought as ever, where it belongs.
+		int WorkIndex(const std::string& id) const;
+		bool WorkDone(int work) const;             // bought, whatever the gate
+		bool WorkOpen(int work) const;             // it can be bought now, with its price
+		std::map<std::string, int> WorkCost(int work) const;
+		int WorkNeeds(const std::string& resource) const;   // the goal is one that takes that material: how much of it is kept for it
+		bool WorksWanted() const;                  // a house waits only for more works
+		bool AllBuilt() const;                     // no goal nor hito left: what is no goal never holds the end back
 		int SiteNeeding(const std::string& resource) const;   // the open site that still takes that material, the goal's first; -1 none
 		int NeededNow(const std::string& resource) const;     // of all the open sites: what is not sold from under them
 		// The goal the player chose: a site's goal id or a hito's; "" the game suggests one. Pinned again, it is let go.
@@ -750,6 +760,7 @@ namespace GB::Incremental
 		bool TradeOpen() const;
 		bool CanChooseTrade(const std::string& id) const;
 		bool ChooseTrade(const std::string& id);
+		float TradeSpeed() const;                              // of the automatons, by the trade
 		double TradeFactor(const std::string& branch) const;   // of a node of that branch ("" an automaton)
 		// The hito's coins paid in wares: those it takes that one has, what they are worth there, and how many would pay what is left.
 		std::map<std::string, int> HitoWares(int hito) const;

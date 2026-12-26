@@ -35,7 +35,7 @@
     { "id": "feller", "cost": 1500, "after": "house1",           "capStat": "capFeller", "element": "bot_feller" },
     { "id": "lamplighter", "cost": 3500, "after": "house2",      "cap": 1,                "element": "bot_lamplighter" },
     { "id": "gardener", "cost": 20000, "after": "house3",      "cap": 1,                "element": "bot_gardener" },
-    { "id": "potter",  "cost": 250000, "after": "log_flume",  "cap": 1,                "element": "bot_potter" }
+    { "id": "potter",  "cost": 250000, "after": "hito1",  "cap": 1,                "element": "bot_potter" }
   ],
   "_posts": "the small chargers by the works (the director 2026-12-22): a bot_post placed in each zone (layout.json, from isla_v3.py), bought once in the Automation tab for cost once after is there, with slots places (spots, local metres; the queue at queueAt) for the trades in kinds. A bot that needs a charge goes to the nearest charger with a free place that serves its trade (the station serves every trade), and with nothing to do it waits by the nearest post of its trade. Prices on the key curve: the quarry's after house1 for 2,000 (between F1 and the improved bench: the masons' 120 s battery lost a third to the walk), the pinar's for 4,000 (porters and fellers, before the hand saw), the forest's after hito 1 for 150,000 (between hito 1 and the flume)",
   "posts": { "element": "bot_post", "spots": [ [-1.0, -0.3], [0, -0.3], [1.0, -0.3] ], "queueAt": [0, 1.8], "list": [
@@ -95,13 +95,31 @@
     { "id": "house4",      "kind": "goal",    "target": "house4", "opens": "The pick, the mine and the carpenter's bench" },
     { "id": "house5",      "kind": "goal",    "target": "house5", "opens": "The first floor and the guest room" }
   ],
-  "_trades": "the player's trade (the director 2026-12-26): one of the paths, chosen in the works' board once after is built; its branches of the tree (and with bots, the automatons) cost discount less. It closes nothing, makes nothing dearer, and changes once a day (the bed)",
+  "_trades": "the player's trade (the director 2026-12-26): one of the paths, chosen in the works' board once after is built; its branches of the tree (and with bots, the automatons, their chargers, the big wheel, the miners and their train) cost discount less; botSpeed: and the automatons walk and work so much faster while it lasts. It closes nothing, makes nothing dearer, and changes once a day (the bed)",
   "trades": { "discount": 0.25, "after": "workbench", "list": [
     { "id": "wood",  "branches": [ "damage", "swing", "move", "carry" ] },
     { "id": "stone", "branches": [ "crit", "luck", "load", "saleLuck" ] },
-    { "id": "bots",  "branches": [ "botGather", "botFell", "botMove", "botLoad" ], "bots": true }
+    { "id": "bots",  "branches": [ "botGather", "botFell", "botMove", "botLoad" ], "bots": true, "botSpeed": 1.2 }
   ] },
-  "_open": "the open order of the first stretch (the director 2026-12-26): a goal with work is one of the works the player chooses among, offered once after is built, in any order; a house asks for works of them, whichever; trade: whose path it is. After hito 1 the goals go one after another (after, hito)",
+  "_open": "the open order of the first stretch (the director 2026-12-26): a goal with work is one of the works the player chooses among, offered once after is built, in any order; a house asks for works of them, whichever; trade: whose path it is. held: a save from before that house asked for works finds it open if this goal stood",
+  "_works": "the works that are not a goal of their own: things bought where each belongs (kind: a tool, an automaton, a charger, a sale box, the kiln, what its tiles build, the zip line, the mine's, the saw's big wheel) that count among those a house asks for, once after is built or open. trade: whose path; opens: what it gives, in the board",
+  "works": [
+    { "id": "forest_box",     "kind": "stall",    "after": "hito1",  "trade": "wood",  "opens": "Sells whole logs in the forest" },
+    { "id": "crosscut_saw",   "kind": "tool",     "after": "hito1",  "trade": "wood",  "opens": "A pine in one strike" },
+    { "id": "kiln",           "kind": "kiln",     "after": "hito1",  "trade": "stone", "opens": "Clay fired into tiles, at 250 each" },
+    { "id": "clay_wheel",     "kind": "claywork", "after": "hito1",  "trade": "stone", "opens": "Twice the clay from each block" },
+    { "id": "clay_pipes",     "kind": "claywork", "after": "hito1",  "trade": "stone", "opens": "The garden grows half as fast again" },
+    { "id": "second_chamber", "kind": "claywork", "after": "hito1",  "trade": "stone", "opens": "Twice the clay in each firing" },
+    { "id": "big_wheel",      "kind": "wheel",    "target": "water_saw", "after": "hito1", "trade": "bots", "opens": "The water saw cuts twice as fast" },
+    { "id": "post_bosque",    "kind": "post",     "after": "hito1",  "trade": "bots",  "opens": "The automatons charge in the forest" },
+    { "id": "potter",         "kind": "bots",     "after": "hito1",  "trade": "bots",  "opens": "Digs, fires and sells the tiles alone" },
+    { "id": "zip",            "kind": "zip",      "after": "house4", "trade": "wood",  "opens": "From the mine to the cove in 12 seconds" },
+    { "id": "mine_box",       "kind": "stall",    "after": "house4", "trade": "wood",  "opens": "Sells inside the mine" },
+    { "id": "shoring",        "kind": "mine",     "after": "house4", "trade": "stone", "opens": "The great chamber and its ores" },
+    { "id": "drill",          "kind": "mine",     "after": "house4", "trade": "stone", "opens": "The miners pick faster" },
+    { "id": "miner",          "kind": "mine",     "after": "house4", "trade": "bots",  "opens": "Picks alone in a lit gallery" },
+    { "id": "haul",           "kind": "mine",     "after": "house4", "trade": "bots",  "opens": "The train takes the ore out alone" }
+  ],
   "goals": [
     { "id": "workbench",        "resource": "coin",  "amount": 40, "unlocks": "workbench", "_doc": "bought with the first coins at its spot under the yard's shed (Guille 2026-12-19: fixed, as in the concept): about a minute of stones; E there turns every log into 3 planks at once" },
     { "id": "log_chute",        "after": "workbench", "work": true, "trade": "wood", "resource": "coin",  "amount": 350, "unlocks": "log_chute", "_doc": "T1, the first automation built (v3: before the improved bench): logs dropped at its mouth on the shelf roll down to the log pile" },
@@ -115,9 +133,9 @@
     { "id": "planer",           "after": "house2", "work": true, "trade": "wood", "resource": "coin",  "amount": 15000, "unlocks": "planer", "_doc": "planes planks: a planed plank sells for twice a plank" },
     { "id": "water_saw",        "after": "house2", "work": true, "trade": "bots", "resource": "coin",  "amount": 30000, "unlocks": "water_saw", "_doc": "the stream turns it: it saws the logs of the pile alone (hands.json autoRecipes)" },
     { "id": "house3",           "after": "house2", "works": 6, "cost": { "coin": 50000, "stone": 300 }, "unlocks": "house_f3", "replaces": "house_f2", "provides": { "battery": 240, "chargerSlots": 6, "botAxe": 4 }, "later": [ "8 garden beds" ], "_doc": "the house's F3: the big shed against it and a weathervane. It opens the caps' levels 3 and 4 (perks afterLevels) and hito 1 (hitos after)" },
-    { "id": "log_flume",        "resource": "coin",  "amount": 200000, "unlocks": "flume_mouth", "hito": "hito1", "_doc": "the log flume (instrucciones 2026-12-18 1, Z3): its mouth by the stream in the forest; logs dropped in float down a water trough along the stream to the water saw, which saws them into the store (hands.json flume). It takes away carrying the forest's logs down the climb" },
-    { "id": "house4",           "after": "log_flume", "cost": { "coin": 1200000, "stone": 700 }, "unlocks": "house_f4", "replaces": "house_f3", "gives": [ "pick" ], "later": [ "The mine's tunnels" ], "_doc": "the house's F4: the dug cellar and the carpenter's bench. It gives the pick (slot 4, free with the phase) and opens the mine yard (island.json opens)" },
-    { "id": "house5",           "after": "house4", "cost": { "coin": 3000000, "stone": 1500 }, "unlocks": "house_f5", "replaces": "house_f4", "later": [ "The guest room and the first neighbour", "Hydroponics: the garden works alone" ], "_doc": "the house's F5: a first floor with its balcony" }
+    { "id": "log_flume",        "work": true, "trade": "wood", "resource": "coin",  "amount": 200000, "unlocks": "flume_mouth", "hito": "hito1", "_doc": "the log flume (instrucciones 2026-12-18 1, Z3): its mouth by the stream in the forest; logs dropped in float down a water trough along the stream to the water saw, which saws them into the store (hands.json flume). It takes away carrying the forest's logs down the climb" },
+    { "id": "house4",           "after": "house3", "hito": "hito1", "works": 10, "held": "log_flume", "cost": { "coin": 1200000, "stone": 700 }, "unlocks": "house_f4", "replaces": "house_f3", "gives": [ "pick" ], "later": [ "The mine's tunnels" ], "_doc": "the house's F4: the dug cellar and the carpenter's bench. It gives the pick (slot 4, free with the phase) and opens the mine yard (island.json opens)" },
+    { "id": "house5",           "after": "house4", "works": 16, "held": "house4", "cost": { "coin": 3000000, "stone": 1500 }, "unlocks": "house_f5", "replaces": "house_f4", "later": [ "The guest room and the first neighbour", "Hydroponics: the garden works alone" ], "_doc": "the house's F5: a first floor with its balcony" }
   ],
   "targets": {
     "_doc": "GDD 6.2: target times in minutes, for the headless economy simulation (phase 2b, within 20 %)",

@@ -106,9 +106,26 @@ int GBTest_incremental_rounds(int, char**)
 	error = story.Load(dir + "/" + look.Story);
 	Check(error.empty(), error);
 	Check(Story::Marks(g) == 1, "one mark at the end of the first round");
+	// (every work that is no goal bought too, and a house kept open by an old save)
+	for (const Economy::Linked& w : content.Econ.Works)
+	{
+		if (w.Kind == "tool") g.Owned.insert(w.Target);
+		else if (w.Kind == "stall") g.Boxes.insert(w.Target);
+		else if (w.Kind == "claywork") g.Clay.Works.insert(w.Target);
+		else if (w.Kind == "mine") g.Mine.Works[w.Target] = 1;
+		else if (w.Kind == "wheel") g.AutoLevel[w.Target] = 1;
+		else if (w.Kind == "kiln") g.Clay.Built = true;
+		else if (w.Kind == "zip") g.ZipBuilt = true;
+		else if (w.Kind == "post") { for (PostInstance& p : g.Posts) p.Built = true; }
+		else { g.Bots.emplace_back(); g.Bots.back().Kind = w.Target; }
+	}
+	for (SiteInstance& s : g.Sites) s.Held = s.Target->Works > 0;
+	for (size_t i = 0; i < content.Econ.Works.size(); ++i) Check(g.WorkDone(static_cast<int>(i)), content.Econ.Works[i].Id + " is done before leaving");
 	Game second = g;
 	Check(second.NewRound(placements, story.Forget), "the round ends");
 	{
+		Check(second.WorksBuilt() == 0 && std::none_of(second.Sites.begin(), second.Sites.end(), [](const SiteInstance& s) { return s.Held; }), "no work and no house kept open is carried over");
+		for (SiteInstance& s : second.Sites) if (s.Target->Id == "workbench") { s.Built = true; for (size_t i = 0; i < second.Sites.size(); ++i) Check(second.Sites[i].Target->Id != "house1" || !second.SiteOpen(static_cast<int>(i)), "the house's F1 asks for its works again"); s.Built = false; }
 		Check(second.Rounds.Done == 1 && second.Rounds.Gathered == 0 && second.Rounds.Lights == 2 && second.Rounds.Coins == 15100000 && second.Rounds.Lamps == g.Rounds.Lamps, "the lights and the lamps stay");
 		Check(second.Furniture == g.Furniture && second.Elders.Awake == g.Elders.Awake && second.Elders.Wrench && second.Fishing.Caught == g.Fishing.Caught, "the furniture, the old automatons and the fish stay");
 		Check(second.Told == std::set<std::string>{ "arrival", "mural" }, "what was told stays told, but for the end");

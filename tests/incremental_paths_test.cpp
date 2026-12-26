@@ -6,8 +6,10 @@
 #include <nlohmann/json.hpp>
 #include <cmath>
 #include <cstdio>
+#include <random>
 #include <set>
 #include <string>
+#include <vector>
 
 using namespace GB::Incremental;
 
@@ -41,6 +43,53 @@ namespace
 		for (int k = 0; k < 3 && g.CanDeliver(site); ++k) g.Deliver(site);
 		return g.Sites[static_cast<size_t>(site)].Built;
 	}
+
+	// buys a work that is no goal as the player does, with what it costs
+	bool BuyWork(Game& g, int work)
+	{
+		const Economy::Linked& w = g.Data->Econ.Works[static_cast<size_t>(work)];
+		const int had = g.WorksBuilt();
+		for (const auto& [res, n] : g.WorkCost(work)) g.Stock[res] = n;
+		if (w.Kind == "tool") { for (size_t i = 0; i < g.Sites.size(); ++i) if (g.CanCraft(w.Target, static_cast<int>(i))) { g.Craft(w.Target, static_cast<int>(i)); break; } }
+		else if (w.Kind == "bots") g.BuyBot(w.Target);
+		else if (w.Kind == "stall") g.BuyStall(w.Target);
+		else if (w.Kind == "kiln") g.RebuildKiln();
+		else if (w.Kind == "claywork") g.BuildClayWork();
+		else if (w.Kind == "zip") g.BuyZip();
+		else if (w.Kind == "wheel") g.UpgradeAuto(w.Target);
+		else if (w.Kind == "post") { for (size_t i = 0; i < g.Posts.size(); ++i) if (g.Posts[i].Def->Id == w.Target) g.BuyPost(static_cast<int>(i)); }
+		else if (w.Kind == "mine")
+		{
+			if (w.Target == "miner" && g.MineWorkMost("miner") == 0) { const int coins = g.Count("coin"); g.Stock["coin"] = 100000; g.Restore(0); g.Stock["coin"] = coins; }
+			g.BuyMineWork(w.Target);
+		}
+		return g.WorkDone(work) && g.WorksBuilt() == had + 1;
+	}
+	std::string Done(const Game& g)
+	{
+		std::string out = Built(g);
+		for (size_t i = 0; i < g.Data->Econ.Works.size(); ++i) if (g.WorkDone(static_cast<int>(i))) out += g.Data->Econ.Works[i].Id + " ";
+		return out;
+	}
+	// what can be built or bought now: the goals' sites, then the works
+	std::vector<Meta> Offered(const Game& g)
+	{
+		std::vector<Meta> out;
+		for (size_t i = 0; i < g.Sites.size(); ++i) if (g.SiteOpen(static_cast<int>(i))) out.push_back({ Meta::Kind::Site, static_cast<int>(i) });
+		for (size_t i = 0; i < g.Data->Econ.Works.size(); ++i) if (g.WorkOpen(static_cast<int>(i))) out.push_back({ Meta::Kind::Work, static_cast<int>(i) });
+		return out;
+	}
+	// from hito 1 on: `game` with these works done, and the hito open
+	Game AfterHito(const Game& blank, std::initializer_list<const char*> works)
+	{
+		Game g = blank;
+		Build(g, { "workbench", "house1", "house2", "house3" });
+		Build(g, works);
+		g.Hitos[0].Paid = g.Hitos[0].Open = true;
+		return g;
+	}
+	std::string Name(const Game& g, Meta m) { return m.What == Meta::Kind::Site ? g.Sites[static_cast<size_t>(m.Index)].Target->Id : g.Data->Econ.Works[static_cast<size_t>(m.Index)].Id; }
+	bool Take(Game& g, Meta m) { return m.What == Meta::Kind::Site ? Pay(g, m.Index) : BuyWork(g, m.Index); }
 }
 
 int GBTest_incremental_paths(int, char**)
@@ -90,11 +139,118 @@ int GBTest_incremental_paths(int, char**)
 		g.Pin("hito1");
 		Check(g.CurrentSiteIndex() < 0 && g.CurrentMeta().What == Meta::Kind::Hito, "the hito, if the player wants it");
 		g.Hitos[0].Paid = g.Hitos[0].Open = true;
-		Check(g.SiteOpen(At(g, "log_flume")) && !g.SiteOpen(At(g, "house4")), "then the flume, and the house after it, as ever");
+		Check(g.SiteOpen(At(g, "log_flume")) && !g.SiteOpen(At(g, "house4")), "then the works after it, and the house waits for more of them");
 		Build(g, { "log_flume", "house4", "house5" });
 		Check(g.CurrentMeta().What == Meta::Kind::Site && g.CanPin("planer"), "with the house done, the works left");
 		Build(g, { "planer", "water_saw" });
 		Check(g.CurrentMeta().What == Meta::Kind::End, "and then the end");
+	}
+	// ---- after hito 1 and after F4: with the look's kiln and zip line or without them, from the fewest works or from all, never stuck
+	for (const bool look : { false, true })
+	{
+		content.Clay.There = content.Rides.There = look;
+		Game start = blank;
+		start.Start(content, content.Layout);
+		for (const Game& from : { AfterHito(start, { "stone_bench", "bot_workshop", "stone_chute", "log_chute", "plank_chute", "better_saw_bench" }),
+			AfterHito(start, { "stone_bench", "bot_workshop", "stone_chute", "log_chute", "plank_chute", "better_saw_bench", "planer", "water_saw" }) })
+		{
+			// every way up to F4
+			size_t most = 0;
+			std::set<std::string> seen;
+			std::vector<Game> open{ from }, fourth;
+			while (!open.empty())
+			{
+				Game g = std::move(open.back());
+				open.pop_back();
+				const std::string mark = Done(g);
+				if (!seen.insert(mark).second) continue;
+				if (g.SiteOpen(At(g, "house4"))) { Check(!g.WorksWanted(), "enough works, after " + mark); if (fourth.size() < 40 || seen.size() % 9 == 0) fourth.push_back(g); continue; }
+				const std::vector<Meta> offered = Offered(g);
+				most = std::max(most, offered.size() + 1);
+				Check(!offered.empty() && g.WorksWanted(), "stuck after " + mark);
+				const Meta next = g.CurrentMeta();
+				Check(next.What != Meta::Kind::End && !CurrentGoal(g).Rows.empty(), "something is suggested after " + mark);
+				for (const Meta& m : offered)
+				{
+					Game more = g;
+					Check(more.Pin(Name(more, m)) && more.CurrentMeta().What == m.What && more.CurrentMeta().Index == m.Index, Name(more, m) + " can be the goal, after " + mark);
+					if (Take(more, m)) open.push_back(std::move(more));
+					else Check(false, Name(g, m) + " is offered and cannot be had, after " + mark);
+				}
+			}
+			// and from many of those, at random, to F5 and to the end
+			std::mt19937 dice(7);
+			size_t ends = 0;
+			for (const Game& there : fourth)
+			{
+				Game g = there;
+				Check(Pay(g, At(g, "house4")), "F4 paid");
+				for (int k = 0; k < 40 && !g.SiteOpen(At(g, "house5")); ++k)
+				{
+					const std::vector<Meta> offered = Offered(g);
+					most = std::max(most, offered.size() + 1);
+					Check(!offered.empty(), "stuck after " + Done(g));
+					if (offered.empty()) break;
+					const Meta m = offered[dice() % offered.size()];
+					Check(Take(g, m), Name(g, m) + " is offered and cannot be had, after " + Done(g));
+				}
+				if (!Pay(g, At(g, "house5"))) { Check(false, "F5 is not reached: " + Done(g)); continue; }
+				for (int k = 0; k < 20 && g.CurrentSiteIndex() >= 0; ++k) Pay(g, g.CurrentSiteIndex());
+				Check(g.AllBuilt() && g.CurrentMeta().What == Meta::Kind::End, "every goal done, what was not bought holds nothing back: " + Done(g));
+				++ends;
+			}
+			std::printf("after hito 1 (%s): %zu ways to F4, %zu of them played to the end, %zu cards at most in the board\n", look ? "the look" : "bare", seen.size(), ends, most);
+			Check(most <= 12, "the board has room for all that is open");
+			Check(seen.size() > 10 && ends >= 10, "there are many ways to F4");   // (bare and with all the early works: two of five)
+		}
+	}
+	// ---- each path of its own reaches F4; the goal's materials are kept for it; what is bought without being the goal counts too
+	{
+		Game g = AfterHito(blank, { "stone_bench", "bot_workshop", "stone_chute", "log_chute", "plank_chute", "better_saw_bench" });
+		const int works = g.WorksBuilt();
+		Check(works == 6 && !g.CanPin("house4") && !g.CanPin("shoring") && !g.CanPin("clay_wheel") && !g.CanPin("potter"), "nothing of the next chapter, nor what waits for the kiln");
+		g.Stock["stone"] = 150;
+		const int free = g.Queueable("cut_stone");
+		Check(g.Pin("kiln") && g.NeededNow("stone") == 100 && free == 150 && g.Queueable("cut_stone") == 50, "the kiln the goal: its 100 stones are not dressed");
+		g.Stock["cut_stone"] = 0;
+		Check(g.Chute(At(g, "stone_chute")) == 0 && g.Count("stone") == 150, "nor sent down");
+		const GoalView v = CurrentGoal(g);
+		Check(v.What.What == Meta::Kind::Work && v.Rows.size() == 2 && v.Tool.empty(), "the panel tells what it takes");
+		Check(g.Pin("crosscut_saw") && CurrentGoal(g).Tool == "crosscut_saw", "a tool as the goal is told as one");
+		g.Stock["coin"] = 30000;
+		g.Stock["plank"] = 40;
+		Check(g.BuyStall("forest_box") && g.WorksBuilt() == works + 1 && g.Pinned == "crosscut_saw", "another can still be bought, and counts");
+		const double wheel = g.AutoLevelCost("water_saw"), post = g.PostCost(0), miner = g.MineWorkCost("miner"), shoring = g.MineWorkCost("shoring");
+		g.TradeId = "bots";
+		Check(g.AutoLevelCost("water_saw") == std::round(0.75 * wheel) && g.PostCost(0) == std::round(0.75 * post) && g.MineWorkCost("miner") == std::round(0.75 * miner) && g.MineWorkCost("shoring") == shoring && g.TradeSpeed() > 1.0f, "a mechanic pays less for what the automatons use");
+	}
+	// ---- a save from before: with the flume F4 was open, with F4 F5 was; they still are, and what was given stays. A round starts from nothing
+	for (const char* last : { "log_flume", "house4" })
+	{
+		Game g = AfterHito(blank, { "stone_bench", "bot_workshop", "stone_chute", "log_chute", "plank_chute", "better_saw_bench", "log_flume" });
+		if (std::string(last) == "house4") Build(g, { "house4" });
+		const std::string house = std::string(last) == "house4" ? "house5" : "house4";
+		g.Sites[static_cast<size_t>(At(g, house))].Given["stone"] = 300;
+		std::map<std::string, std::string> blocks = ShareBlocks(g);
+		Game now = blank;
+		Check(LoadShared(now, blocks, nullptr) && !now.SiteOpen(At(now, house)), "a save of now asks for the works");
+		nlohmann::json sites = nlohmann::json::parse(blocks["sites"]);
+		for (nlohmann::json& s : sites["list"]) s.erase("held");
+		blocks["sites"] = sites.dump();
+		Game back = blank;
+		Check(LoadShared(back, blocks, nullptr) && back.SiteOpen(At(back, house)) && back.MaterialNeeded(At(back, house), "stone") == content.Econ.FindGoal(house)->Materials.at("stone") - 300, "one from before has " + house + " open, with its stone");
+		Game again = blank;
+		Check(LoadShared(again, ShareBlocks(back), nullptr) && again.SiteOpen(At(again, house)), "and goes on so once saved");
+	}
+	{
+		Game g = blank;
+		g.Elders.Wrench = true;
+		for (const ElderDef& e : content.Elders.List) g.Elders.Awake.insert(e.Id);
+		Build(g, { "workbench" });
+		Check(g.WorksBuilt() == 0 && !g.SiteOpen(At(g, "house1")), "what stays between rounds is no work");
+		for (SiteInstance& s : g.Sites) s.Built = true;
+		for (HitoInstance& h : g.Hitos) if (h.Def->Id == "hito1") h.Paid = h.Open = true;
+		Check(g.CanLeave() && g.CanPin("forest_box") && g.Pin("forest_box") && g.CurrentMeta().What == Meta::Kind::Work && g.CanLeave(), "an island done before the works can be left, whatever is left to buy");
 	}
 	// ---- the pinned goal
 	{
@@ -129,7 +285,7 @@ int GBTest_incremental_paths(int, char**)
 		g.Pin("");
 		Check(CurrentGoal(g).Tool == "hand_saw" && CurrentGoal(g).Ready, "unpinned and with its price in the purse, the hand saw");
 		g.Hitos[0].Open = true;
-		Check(!g.Choosing(), "after hito 1, the steps again");
+		Check(g.Choosing() && g.SiteOpen(At(g, "log_flume")), "after hito 1 too");
 	}
 	// ---- the stone path: dressed at the bench, never the stone a house waits for; the masons dress theirs
 	{

@@ -345,9 +345,9 @@ int GBTest_incremental_loop(int argc, char** argv)
 		t.Stock["coin"] = 5000;
 		Expect(t.CraftableAt(better) == "hand_saw" && t.Craft("hand_saw", better) && t.BestTool("wood") == "axe", "the hand saw at the improved bench (5 K); the axe stays the best for felling");
 		t.Stock["coin"] = 1000000;
-		Expect(t.CraftableAt(better).empty(), "no crosscut saw before the flume");
-		BuildGoal(t, "log_flume");
-		Expect(t.CraftableAt(better) == "crosscut_saw" && t.Craft("crosscut_saw", better) && t.BestTool("wood") == "crosscut_saw", "the crosscut saw after the flume (800 K)");
+		Expect(t.CraftableAt(better).empty(), "no crosscut saw before hito 1");
+		OpenHito(t, "hito1");
+		Expect(t.CraftableAt(better) == "crosscut_saw" && t.Craft("crosscut_saw", better) && t.BestTool("wood") == "crosscut_saw", "the crosscut saw after hito 1, with or without the flume (450 K)");
 		Expect(!t.Owns("pick"), "the pick is not made in this version (house F4)");
 		// the hand saw on a lying log: 3 strikes, 5 planks in the arms
 		const int fresh = FindNode(t, "pine");
@@ -390,7 +390,11 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(hs.HitoOffered(h1Index(hs)), "hito 1 is offered after the house's F3");
 		OpenHito(hs, "hito1");
 		BuildGoal(hs, "log_flume");
-		Expect(hs.SiteOpen(house[3]), "after the flume, open: the house's F4");
+		const int asked = hs.Sites[static_cast<size_t>(house[3])].Target->Works;
+		Expect(hs.WorksBuilt() < asked && !hs.SiteOpen(house[3]), "the flume alone does not open the house's F4: it asks for works");
+		for (const char* id : { "stone_bench", "bot_workshop", "better_saw_bench" }) if (!hs.Built(id)) BuildGoal(hs, id);
+		hs.Boxes.insert("forest_box");
+		Expect(hs.WorksBuilt() >= asked && hs.SiteOpen(house[3]), "with enough works, whichever, open: the house's F4 (" + std::to_string(hs.WorksBuilt()) + " of " + std::to_string(asked) + ")");
 		hs.Stock["coin"] = 1200000;
 		hs.Stock["stone"] = 700;
 		Expect(hs.Deliver(house[3]) == 1200700 && hs.Owns("pick") && hs.ZoneOpen("mina"), "F4 gives the pick (free) and opens the mine");
@@ -447,6 +451,15 @@ int GBTest_incremental_loop(int argc, char** argv)
 			k.Stock["coin"] = static_cast<int>(std::min(e.Coin * 2.0 + 1000.0, 2.0e9));
 			if (const Goal* goal = content.Econ.FindGoal(e.Id))
 			{
+				// (the curve is of the dearest things: the works a house still asks for, bought on the way)
+				if (goal->Works > k.WorksBuilt())
+				{
+					Expect(e.Id == "house5" && !k.CanPin(e.Id) && k.WorksWanted(), "key curve: only house F5 asks for more works than the curve has");
+					k.Boxes.insert("forest_box");
+					k.AutoLevel["water_saw"] = 1;
+					for (PostInstance& p : k.Posts) if (p.Def->Id == "post_bosque") p.Built = true;
+					for (const char* w : { "shoring", "miner", "drill" }) k.Mine.Works[w] = 1;
+				}
 				Expect(k.CanPin(e.Id), "key curve: " + e.Id + " is offered when its turn comes");
 				if (k.CurrentSiteIndex() < 0 || k.Sites[static_cast<size_t>(k.CurrentSiteIndex())].Target != goal) k.Pin(e.Id);
 				const int cur = k.CurrentSiteIndex();

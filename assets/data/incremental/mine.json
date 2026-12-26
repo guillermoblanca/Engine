@@ -83,12 +83,12 @@
  ],
  "_ores": "each mineral: what it costs to pick (health), what a finished vein gives, its price at the box and at the tip; all of weight 1",
  "ores": {
-  "ore": {"health": 60, "yield": 3, "price": 40, "material": "mine_copper", "with": "mine_iron", "clay": "mine_clay", "loose": "mine_ore_mix"},
-  "iron_ore": {"health": 80, "yield": 3, "price": 60, "material": "mine_iron", "clay": "mine_clay"},
-  "malachite": {"health": 120, "yield": 3, "price": 100, "material": "mine_malachite", "with": "mine_hematite", "clay": "mine_clay_green", "shards": true},
-  "hematite": {"health": 160, "yield": 3, "price": 140, "material": "mine_hematite", "clay": "mine_clay", "shards": true},
-  "silver_ore": {"health": 240, "yield": 2, "price": 260, "material": "mine_silver", "clay": "mine_clay_grey", "shards": true},
-  "quartz": {"health": 300, "yield": 2, "price": 400, "material": "mine_quartz", "clay": "mine_clay_pale", "shards": true, "loose": "mine_quartz_piece", "clear": "mine_quartz_clear"}
+  "ore": {"health": 60, "yield": 3, "weight": 2, "price": 40, "material": "mine_copper", "with": "mine_iron", "clay": "mine_clay", "loose": "mine_ore_mix"},
+  "iron_ore": {"health": 80, "yield": 3, "weight": 2, "price": 60, "material": "mine_iron", "clay": "mine_clay"},
+  "malachite": {"health": 120, "yield": 3, "weight": 2, "price": 75, "material": "mine_malachite", "with": "mine_hematite", "clay": "mine_clay_green", "shards": true},
+  "hematite": {"health": 160, "yield": 3, "weight": 2, "price": 105, "material": "mine_hematite", "clay": "mine_clay", "shards": true},
+  "silver_ore": {"health": 240, "yield": 2, "weight": 3, "price": 195, "material": "mine_silver", "clay": "mine_clay_grey", "shards": true},
+  "quartz": {"health": 300, "yield": 2, "weight": 3, "price": 300, "material": "mine_quartz", "clay": "mine_clay_pale", "shards": true, "loose": "mine_quartz_piece", "clear": "mine_quartz_clear"}
  },
  "_works": "what is bought for the mine (the panel's Mine tab): level n costs cost x growth^n. shoring opens the chamber; wagon: one more behind; miner: an automaton on the next vein; drill: they pick faster; haul: the train goes alone",
  "works": [
@@ -98,7 +98,7 @@
   {"id": "drill", "cost": 200000, "growth": 2.2, "levels": 5, "after": "miner"},
   {"id": "haul", "cost": 450000, "growth": 1, "levels": 1, "after": "miner"}
  ],
- "miner": {"element": "bot_mason", "real": "real_miner", "seconds": 4.5, "drill": 0.25, "battery": 120, "recharge": 15},
+ "miner": {"element": "bot_mason", "real": "real_miner", "seconds": 3, "drill": 0.25, "battery": 120, "recharge": 15},
  "haul": {"wait": 12, "speed": 6},
  "_lamp": "the oil lanterns: the light each gives; size: the flame and its glass (m). hand: the lamp one carries, whole in the dark and `lit` of it where the lanterns burn",
  "lamp": {"model": "mine_lantern_plain", "real": "real_mine_lantern", "color": [1.0, 0.68, 0.38], "intensity": 25, "radius": 11.5, "size": 0.38},

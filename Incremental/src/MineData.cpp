@@ -73,7 +73,7 @@ namespace GB::Incremental
 			for (const Json& a : j.value("arches", Json::array())) Arches.push_back({ V2(a.at("at")), a.value("face", 0.0f), a.value("half", 2.5f), a.value("spring", 1.9f), a.value("thick", 0.3f) });
 			for (const Json& r : j.value("ruins", Json::array())) Ruins.push_back({ r.value("kind", ""), V2(r.at("at")), r.value("yaw", 0.0f), r.value("size", 1.0f), section(r, "section") });
 			for (const auto& [id, o] : j.at("ores").items())
-				Ores[id] = { o.value("health", 60.0f), o.value("yield", 3), o.value("price", 40), o.value("material", ""), o.value("clay", ""), o.value("with", ""), o.value("loose", ""), o.value("shards", false), o.value("clear", "") };
+				Ores[id] = { o.value("health", 60.0f), o.value("yield", 3), o.value("price", 40), o.value("material", ""), o.value("clay", ""), o.value("with", ""), o.value("loose", ""), o.value("shards", false), o.value("clear", ""), o.value("weight", 1) };
 			for (const Json& k : j.at("works")) Works.push_back({ k.value("id", ""), k.value("after", ""), k.value("cost", 0.0), k.value("growth", 1.0), k.value("levels", 1) });
 			for (const Json& v : j.at("veins"))
 			{
@@ -114,7 +114,7 @@ namespace GB::Incremental
 			for (const Work& k : Works)
 				if (k.Id.empty() || k.Levels < 1 || k.Cost <= 0.0 || (!k.After.empty() && !FindWork(k.After))) return "mine.json: the work '" + k.Id + "' needs a cost, levels and a known after";
 			for (const auto& [id, o] : Ores)
-				if (o.Health <= 0.0f || o.Yield < 1 || o.Price < 1) return "mine.json: the ore " + id + " needs health, yield and price";
+				if (o.Health <= 0.0f || o.Yield < 1 || o.Price < 1 || o.Weight < 1) return "mine.json: the ore " + id + " needs health, yield, price and weight";
 			const Json& m = j.at("miner");
 			MinerElement = m.value("element", "");
 			MinerReal = m.value("real", "");

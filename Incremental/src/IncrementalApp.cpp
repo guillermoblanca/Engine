@@ -1984,8 +1984,8 @@ private:
 		}
 		else if (state.rfind("works", 0) == 0)
 		{
-			// the open order: right after the first minutes; "works2" the house's first phase up and a goal chosen; "works3" at the hito, with wares; without the board, workshud, worksnear and workshito
-			const int far = state == "works3" || state == "workshito" ? 3 : state == "works2" || state == "worksnear" ? 2 : 1;
+			// the open order: right after the first minutes; "works2" the house's first phase up and a goal chosen; "works3" at the hito, with wares; "works4" after the hito, "works5" after F4; without the board, workshud, worksnear, workshito, works4hud and works5hud
+			const int far = state.rfind("works4", 0) == 0 || state.rfind("works5", 0) == 0 ? 4 : state == "works3" || state == "workshito" ? 3 : state == "works2" || state == "worksnear" ? 2 : 1;
 			const auto built = [&](std::initializer_list<const char*> ids) { for (const char* id : ids) for (SiteInstance& st : g.Sites) if (st.Target->Id == id) { st.Built = true; st.Delivered = st.Target->Amount; } };
 			built({ "workbench" });
 			if (far >= 2) built({ "stone_bench", "bot_workshop", "house1" });
@@ -1998,8 +1998,27 @@ private:
 			if (far >= 2) { g.ChooseTrade("stone"); if (far == 2) g.Pin("stone_chute"); }
 			if (state == "workshito") g.Pin("hito1");
 			if (far == 3) { g.Stock["cut_stone"] = 850; g.Stock["plank"] = 400; }
+			if (far == 4)
+			{
+				HitoInstance& h = g.Hitos[static_cast<size_t>(g.HitoIndex("hito1"))];
+				h.Paid = h.Open = true;
+				g.HitosOpened = 1;
+				g.Owned.insert("hand_saw");
+				g.Stock = { { "coin", 212000 }, { "plank", 12 }, { "stone", 64 } };
+				g.CoinsEarned = 900000;
+				if (state.rfind("works4", 0) == 0) g.Pin("kiln");
+				else
+				{
+					built({ "log_flume", "house4" });
+					g.Clay.Built = true;
+					g.Boxes.insert("forest_box");
+					g.Owned.insert("pick");
+					g.Stock["coin"] = 380000;
+					g.Mine.Restored.insert("entrada");
+				}
+			}
 			if (state == "worksnear") g.Me().Carried["stone"] = 6;
-			else if (state != "workshud" && state != "workshito") { m_Panel = true; m_PanelTab = 5; }
+			else if (state != "workshud" && state != "workshito" && state != "works4hud" && state != "works5hud") { m_Panel = true; m_PanelTab = 5; }
 		}
 		else if (state == "chute")
 		{
@@ -6572,7 +6591,7 @@ private:
 				std::string cost;
 				for (const auto& [res, n] : next->CraftCost) cost += (cost.empty() ? "" : " + ") + std::to_string(n) + " " + ResourceName(res, n);
 				std::string line = m_Lang.Name("tool", next->Id, next->Id) + ": " + cost;
-				if (!next->After.empty() && !g.Built(next->After)) line += " (" + m_Lang.Text("after {0}", m_Lang.Name("goal", next->After, next->After)) + ")";
+				if (!g.GateOpen(next->After)) line += " (" + m_Lang.Text("after {0}", m_Lang.Name("goal", next->After, m_Lang.Name("hito", next->After, next->After))) + ")";
 				actions.push_back(line);
 				toolGain = m_Lang.Name("tool", next->Id, next->Id) + ": " + ToolGain(*next);
 			}
@@ -6897,18 +6916,28 @@ private:
 		if (choice)
 		{
 			for (const ToolOffer& o : ToolsOffered(m_Game))
-				if (goal.Tool != o.What->Id) rows.push_back({ m_Lang.Text("Make: {0}", m_Lang.Name("tool", o.What->Id, o.What->Id)) + "  \xC2\xB7  " + Whole(o.Coins), m_Game.Count("coin") >= o.Coins ? Holo::Green : Holo::Text, 2 });
+				if (goal.Tool != o.What->Id) rows.push_back({ m_Lang.Text("Make: {0}", m_Lang.Name("tool", o.What->Id, o.What->Id)) + "  \xC2\xB7  " + Big(o.Coins), m_Game.Count("coin") >= o.Coins ? Holo::Green : Holo::Text, 2 });
+			// (the houses first; of the works, the cheapest: all of them are in the board)
+			struct Open { std::string Name; int Coins; };
+			std::vector<Open> works;
+			for (size_t i = 0; i < m_Content.Econ.Works.size(); ++i)
+				if (const int k = static_cast<int>(i); m_Game.WorkOpen(k) && m_Content.Econ.Works[i].Kind != "tool" && !(goal.What.What == Meta::Kind::Work && goal.What.Index == k)) works.push_back({ WorkName(k), m_Game.WorkCost(k).at("coin") });
 			for (size_t i = 0; i < m_Game.Sites.size(); ++i)
 			{
 				const SiteInstance& site = m_Game.Sites[i];
 				const Goal& t = *site.Target;
 				if (site.Built || (goal.What.What == Meta::Kind::Site && goal.What.Index == static_cast<int>(i) && goal.Tool.empty())) continue;
-				if (m_Game.SiteOpen(static_cast<int>(i))) rows.push_back({ m_Lang.Name("goal", t.Id, t.Id) + "  \xC2\xB7  " + Whole(t.Amount), m_Game.Count("coin") >= t.Amount ? Holo::Green : Holo::Text, 2 });
+				if (t.Work && m_Game.SiteOpen(static_cast<int>(i))) works.push_back({ m_Lang.Name("goal", t.Id, t.Id), t.Amount });
+				else if (m_Game.SiteOpen(static_cast<int>(i))) rows.push_back({ m_Lang.Name("goal", t.Id, t.Id) + "  \xC2\xB7  " + Big(t.Amount), m_Game.Count("coin") >= t.Amount ? Holo::Green : Holo::Text, 2 });
 				else if (t.Works > 0 && (t.After.empty() || m_Game.Built(t.After))) rows.push_back({ m_Lang.Text("{0}: {1}/{2} works", m_Lang.Name("goal", t.Id, t.Id), m_Game.WorksBuilt(), t.Works), Holo::Dim, 2 });
 			}
 			for (size_t i = 0; i < m_Game.Hitos.size(); ++i)
 				if (const HitoInstance& hito = m_Game.Hitos[i]; m_Game.HitoOffered(static_cast<int>(i)) && !hito.Paid && !(goal.What.What == Meta::Kind::Hito && goal.What.Index == static_cast<int>(i)))
-					rows.push_back({ HitoName(hito) + "  \xC2\xB7  " + Whole(m_Game.HitoNeeded(static_cast<int>(i))), m_Game.Count("coin") >= m_Game.HitoNeeded(static_cast<int>(i)) ? Holo::Green : Holo::Text, 2 });
+					rows.push_back({ HitoName(hito) + "  \xC2\xB7  " + Big(m_Game.HitoNeeded(static_cast<int>(i))), m_Game.Count("coin") >= m_Game.HitoNeeded(static_cast<int>(i)) ? Holo::Green : Holo::Text, 2 });
+			std::stable_sort(works.begin(), works.end(), [](const Open& a, const Open& b) { return a.Coins < b.Coins; });
+			const size_t most = works.size() > 5 ? 4 : works.size();
+			for (size_t i = 0; i < most; ++i) rows.push_back({ works[i].Name + "  \xC2\xB7  " + Big(works[i].Coins), m_Game.Count("coin") >= works[i].Coins ? Holo::Green : Holo::Text, 2 });
+			if (works.size() > most) rows.push_back({ m_Lang.Text("and {0} works more", static_cast<int>(works.size() - most)), Holo::Dim, 2 });
 			// (what the steps ask that is no work: the first porter, the garden)
 			for (size_t i = static_cast<size_t>(kGuideSteps); i < steps.size(); ++i)
 				if (const Economy::Step& st = steps[i]; st.Kind != "goal" && st.Kind != "hito" && st.Kind != "tool" && m_Game.StepOpen(st) && !m_Game.StepMet(st)) { rows.push_back({ StepText(st, false), Holo::Dim, 2 }); break; }
@@ -7079,7 +7108,7 @@ private:
 	bool StepMark(glm::vec3& at, std::string& name) const
 	{
 		const Economy::Step* st = m_Game.Choosing() ? nullptr : m_Game.CurrentStep();   // (while there is something to choose, the mark is the goal's)
-		if ((!st || st->At.empty()) && m_Game.MineOpen() && m_Game.Mine.Mined == 0 && MineMouth(at)) { at.y += 2.4f; name = m_Lang.Text("The mine"); return true; }   // open and never picked in
+		if ((!st || st->At.empty()) && m_Game.MineOpen() && m_Game.Mine.Mined == 0 && m_Game.Pinned.empty() && MineMouth(at)) { at.y += 2.4f; name = m_Lang.Text("The mine"); return true; }   // open and never picked in
 		if (!st || st->At.empty()) return false;
 		const glm::vec2 me(m_Player.GetPosition().x, m_Player.GetPosition().z);
 		float best = 1e9f;
@@ -7106,6 +7135,39 @@ private:
 		if (best > 1e8f) return false;
 		name = ElementName(st->At);
 		return true;
+	}
+	// ---- the works that are no goal of their own (Economy::Works): their name, where they stand and how they are had
+	std::string WorkName(int work) const
+	{
+		const Economy::Linked& w = m_Content.Econ.Works[static_cast<size_t>(work)];
+		const char* section = w.Kind == "tool" ? "tool" : w.Kind == "bots" ? "bot" : w.Kind == "post" ? "post" : w.Kind == "stall" ? "element" : w.Kind == "claywork" ? "clayWork" : w.Kind == "mine" ? "mineWork" : "goal";
+		return m_Lang.Name(section, std::string(section) == "goal" ? w.Id : w.Target, w.Id);
+	}
+	// false: it is bought in the panel, nowhere in the island
+	bool WorkPlace(int work, glm::vec3& at) const
+	{
+		const Economy::Linked& w = m_Content.Econ.Works[static_cast<size_t>(work)];
+		if (w.Kind == "mine" || w.Target == m_Content.Mine.Box.Element) { if (!MineMouth(at)) return false; at.y += 2.4f; return true; }
+		glm::vec2 p;
+		if (w.Kind == "kiln" || w.Kind == "claywork") p = m_Content.Clay.KilnAt;
+		else if (w.Kind == "zip") p = m_Content.Rides.Posts.front().At;
+		else if (w.Kind == "stall")
+		{
+			const auto it = std::find_if(m_Piles.begin(), m_Piles.end(), [&](const Pile& o) { return o.Def && o.Def->Id == w.Target; });
+			if (it == m_Piles.end()) return false;
+			p = { it->Position.x, it->Position.z };
+		}
+		else return false;
+		at = { p.x, GroundAt(p) + 3.0f, p.y };
+		return true;
+	}
+	std::string WorkHow(int work) const
+	{
+		const Economy::Linked& w = m_Content.Econ.Works[static_cast<size_t>(work)];
+		if (w.Kind == "claywork") return m_Lang.Text("Press {0} at the kiln", "R");
+		if (w.Kind == "mine") return m_Lang.Text("Buy it: {0}, Mine", KeyOf("upgrades"));
+		if (w.Kind == "bots" || w.Kind == "post" || w.Kind == "wheel") return m_Lang.Text("Buy it: {0}, Automation", KeyOf("upgrades"));
+		return m_Lang.Text("Press {0} at its place", KeyOf("use"));
 	}
 	// "Also takes planks, dressed stone: 10 % more than at the box"
 	std::string HitoTakes(const HitoInstance& h) const
@@ -7503,6 +7565,7 @@ private:
 		if (!goal.Tool.empty()) return m_Lang.Text("Make: {0}", m_Lang.Name("tool", goal.Tool, goal.Tool));
 		if (goal.What.What == Meta::Kind::Hito) return HitoName(m_Game.Hitos[static_cast<size_t>(goal.What.Index)]);
 		if (goal.What.What == Meta::Kind::Site) { const std::string& id = m_Game.Sites[static_cast<size_t>(goal.What.Index)].Target->Id; return m_Lang.Name("goal", id, id); }
+		if (goal.What.What == Meta::Kind::Work) return WorkName(goal.What.Index);
 		if (m_HasLook && m_Arrival.LeaveSeconds > 0.0f && m_Game.CanLeave())
 			return m_Lang.Text(m_Game.Told.count("peace") ? "There is nothing left to do. The island is fine as it is" : !m_Game.Told.count("lit") ? "Everything stands again but the lighthouse: go up to its door"
 				: BoatWaits() ? "There is a boat at the dock, with a light" : "The lighthouse burns. When night falls, look at the dock");
@@ -7537,7 +7600,7 @@ private:
 		std::string how, gain;
 		if (goal.Work >= 0.0f) how = m_Lang.Text("the work, {0} s left", static_cast<int>(std::ceil(goal.Work)));
 		else if (goal.Ready)
-			how = !goal.Tool.empty() ? m_Lang.Text("Ready: make it at the {0}", LowerFirst(ElementName(g.Sites[static_cast<size_t>(goal.What.Index)].Def->Id))) : goal.What.What == Meta::Kind::Hito ? m_Lang.Text("Ready: press {0} at the pillar", KeyOf("use")) : g.Sites[static_cast<size_t>(goal.What.Index)].Target->Placed ? m_Lang.Text("[B] buy and place it") : m_Lang.Text("Ready: press {0} to deliver", KeyOf("use"));
+			how = !goal.Tool.empty() ? m_Lang.Text("Ready: make it at the {0}", LowerFirst(ElementName(g.Sites[static_cast<size_t>(goal.What.Index)].Def->Id))) : goal.What.What == Meta::Kind::Hito ? m_Lang.Text("Ready: press {0} at the pillar", KeyOf("use")) : goal.What.What == Meta::Kind::Work ? WorkHow(goal.What.Index) : g.Sites[static_cast<size_t>(goal.What.Index)].Target->Placed ? m_Lang.Text("[B] buy and place it") : m_Lang.Text("Ready: press {0} to deliver", KeyOf("use"));
 		else
 			for (const GoalView::Row& r : goal.Rows)
 				if (const long long pace = m_Pace.CoinsPerMinute(); r.Resource == "coin" && r.Missing() > 0 && pace > 0)
@@ -7548,6 +7611,7 @@ private:
 			if (gain.empty()) gain = ToolGain(*tool);
 		}
 		else if (goal.What.What == Meta::Kind::Hito && goal.Work < 0.0f && !g.Hitos[static_cast<size_t>(goal.What.Index)].Def->Takes.empty()) gain = HitoTakes(g.Hitos[static_cast<size_t>(goal.What.Index)]);
+		else if (goal.What.What == Meta::Kind::Work) gain = m_Lang.Text(m_Content.Econ.Works[static_cast<size_t>(goal.What.Index)].Opens.c_str());
 		else if (goal.What.What == Meta::Kind::Site) gain = GoalGain(*g.Sites[static_cast<size_t>(goal.What.Index)].Target);
 		const std::vector<std::string> name = Wrapped(GoalName(goal), wide - side - 10.0f * s, title), gains = Wrapped(gain, wide, small);
 		const float head = std::max(side, line + 2.0f * s + title * static_cast<float>(name.size()));
@@ -7924,13 +7988,15 @@ private:
 		const Meta meta = g.CurrentMeta();
 		const bool making = !goal.Tool.empty();   // (then its bench)
 		const SiteInstance* site = making || meta.What == Meta::Kind::Site ? &g.Sites[static_cast<size_t>(making ? goal.What.Index : meta.Index)] : nullptr;
+		glm::vec3 workAt(0.0f);
+		const bool work = !making && meta.What == Meta::Kind::Work && WorkPlace(meta.Index, workAt);
 		const auto pillar = !making && meta.What == Meta::Kind::Hito ? m_Pillars.find(meta.Index) : m_Pillars.end();
 		glm::vec3 stepAt;
 		std::string stepName;
 		const bool stepMark = StepMark(stepAt, stepName), costShown = !asleep && !InMine() && DrawGoalCost(dl, ViewOf(g, meta), h);   // (the site's own, though a tool be the goal)
-		if ((stepMark || (site && (making || !site->Target->Placed)) || pillar != m_Pillars.end()) && !m_Panel && !asleep && !InMine())
+		if ((stepMark || (site && (making || !site->Target->Placed)) || work || pillar != m_Pillars.end()) && !m_Panel && !asleep && !InMine())
 		{
-			const glm::vec3 at = stepMark ? stepAt : site ? glm::vec3(site->At.x, GroundAt(site->At) + site->Def->Height + 1.2f, site->At.y) : pillar->second + glm::vec3(0.0f, 2.9f, 0.0f);
+			const glm::vec3 at = stepMark ? stepAt : site ? glm::vec3(site->At.x, GroundAt(site->At) + site->Def->Height + 1.2f, site->At.y) : work ? workAt : pillar->second + glm::vec3(0.0f, 2.9f, 0.0f);
 			const std::string label = stepMark ? stepName : "";   // (the goal's name is in its pane)
 			if (!together) DrawGoalMark(dl, at, label, !costShown || stepMark);   // (it would fall over who is waited for)
 			DrawMap(dl, h, y, &at);
@@ -8720,6 +8786,7 @@ private:
 	{
 		std::vector<int> out;
 		for (size_t i = 0; i < m_Game.Sites.size(); ++i) if (m_Game.Sites[i].Target->Work && m_Game.SiteOpen(static_cast<int>(i))) out.push_back(static_cast<int>(i));
+		for (size_t i = 0; i < m_Content.Econ.Works.size(); ++i) if (m_Game.WorkOpen(static_cast<int>(i))) out.push_back(static_cast<int>(m_Game.Sites.size() + i));
 		return out;
 	}
 	static const char* PathIcon(const std::string& trade) { return trade == "wood" ? "strike" : trade == "stone" ? "mason" : trade == "bots" ? "porter" : "goal"; }
@@ -8760,21 +8827,22 @@ private:
 				dl->AddText({ x, p.y + 8.0f * s }, on ? Holo::Text : PathColour(t.Id), name.c_str());
 				std::string what;
 				for (const std::string& br : t.Branches) what += (what.empty() ? "" : ", ") + m_Lang.Name("branch", br, br);
-				if (t.Bots) what = m_Lang.Text("Buying automatons") + ", " + LowerFirst(what);
+				if (t.Bots) what = m_Lang.Text("Automatons, chargers and miners") + (t.BotSpeed > 1.0f ? ". " + m_Lang.Text("They all work {0} % faster", static_cast<int>(std::lround((t.BotSpeed - 1.0f) * 100.0f))) : "");
 				lines(what, { x, p.y + 12.0f * s + line }, q.x - x - 8.0f * s, small, Holo::Dim, 3);
 				if (hover && click) trade = t.Id;
 			}
 			y += tall + 14.0f * s;
 		}
 		// the works, the houses and the hito that can be paid now; then the next house, with what it waits for
-		struct Card { int Site = -1, Hito = -1; std::string Waits; };
+		struct Card { int Site = -1, Hito = -1; std::string Waits; int Work = -1; };
 		std::vector<Card> cards;
 		for (size_t i = 0; i < g.Sites.size(); ++i) if (g.SiteOpen(static_cast<int>(i))) cards.push_back({ static_cast<int>(i), -1, "" });
 		for (size_t i = 0; i < g.Hitos.size(); ++i) if (g.HitoOffered(static_cast<int>(i)) && !g.Hitos[i].Paid) cards.push_back({ -1, static_cast<int>(i), "" });
-		std::stable_sort(cards.begin(), cards.end(), [&](const Card& p, const Card& q) { const auto work = [&](const Card& c) { return c.Site >= 0 && g.Sites[static_cast<size_t>(c.Site)].Target->Work; }; return !work(p) && work(q); });
+		for (size_t i = 0; i < ec.Works.size(); ++i) if (g.WorkOpen(static_cast<int>(i))) { cards.push_back({}); cards.back().Work = static_cast<int>(i); }
+		std::stable_sort(cards.begin(), cards.end(), [&](const Card& p, const Card& q) { const auto work = [&](const Card& c) { return c.Work >= 0 || (c.Site >= 0 && g.Sites[static_cast<size_t>(c.Site)].Target->Work); }; return !work(p) && work(q); });
 		for (size_t i = 0; i < g.Sites.size(); ++i)
 			if (const Goal& t = *g.Sites[i].Target; !g.Sites[i].Built && !g.SiteOpen(static_cast<int>(i)) && t.Works > 0 && (t.After.empty() || g.Built(t.After))) cards.push_back({ static_cast<int>(i), -1, SiteWaits(static_cast<int>(i)) });
-		const int columns = 3, rows = std::max(2, (static_cast<int>(cards.size()) + columns - 1) / columns);
+		const int columns = cards.size() > 9 ? 4 : 3, rows = std::max(2, (static_cast<int>(cards.size()) + columns - 1) / columns);
 		const std::string head = m_Lang.Text("Open works, in the order you like");
 		dl->AddText({ a.x, y }, Holo::Amber, head.c_str());
 		y += line + 6.0f * s;
@@ -8785,29 +8853,33 @@ private:
 			const Card& c = cards[i];
 			const ImVec2 p(a.x + static_cast<float>(i % columns) * (wide + gap), y + static_cast<float>(i / columns) * (tall + gap)), q(p.x + wide, p.y + tall);
 			const Goal* t = c.Site >= 0 ? g.Sites[static_cast<size_t>(c.Site)].Target : nullptr;
-			const std::string id = t ? t->Id : g.Hitos[static_cast<size_t>(c.Hito)].Def->Id, path = t && t->Work ? t->Trade : "";
-			const bool open = c.Waits.empty(), pinned = open && g.Pinned == id, goal = !pinned && (c.Site >= 0 ? now.What == Meta::Kind::Site && now.Index == c.Site : now.What == Meta::Kind::Hito && now.Index == c.Hito), hover = open && inside(p, q);
-			const GoalView v = ViewOf(g, c.Site >= 0 ? Meta{ Meta::Kind::Site, c.Site } : Meta{ Meta::Kind::Hito, c.Hito });
+			const std::string id = t ? t->Id : c.Work >= 0 ? ec.Works[static_cast<size_t>(c.Work)].Id : g.Hitos[static_cast<size_t>(c.Hito)].Def->Id, path = t && t->Work ? t->Trade : c.Work >= 0 ? ec.Works[static_cast<size_t>(c.Work)].Trade : "";
+			const Meta what = c.Site >= 0 ? Meta{ Meta::Kind::Site, c.Site } : c.Work >= 0 ? Meta{ Meta::Kind::Work, c.Work } : Meta{ Meta::Kind::Hito, c.Hito };
+			const bool open = c.Waits.empty(), pinned = open && g.Pinned == id, goal = !pinned && now.What == what.What && now.Index == what.Index, hover = open && inside(p, q);
+			const GoalView v = ViewOf(g, what);
 			dl->AddRectFilled(p, q, hover ? Rgba(22, 88, 112, 245) : Rgba(10, 48, 66, open ? 240 : 150), 8.0f * s);
 			dl->AddRect(p, q, pinned ? Holo::Amber : PathColour(path, open ? 110 : 50), 8.0f * s, 0, (pinned ? 3.0f : 1.0f) * s);
 			dl->PushClipRect(p, q, true);
 			const float side = 34.0f * s, x = p.x + 12.0f * s;
 			m_Icons.Draw(dl, open ? PathIcon(path) : "lock", { x, p.y + 10.0f * s }, side, PathColour(path, 150), open ? 1.0f : 0.5f);
-			dl->AddText({ x + side + 10.0f * s, p.y + 8.0f * s }, open ? Holo::Text : Holo::Dim, (t ? m_Lang.Name("goal", id, id) : HitoName(g.Hitos[static_cast<size_t>(c.Hito)])).c_str());
+			dl->AddText({ x + side + 10.0f * s, p.y + 8.0f * s }, open ? Holo::Text : Holo::Dim, (t ? m_Lang.Name("goal", id, id) : c.Work >= 0 ? WorkName(c.Work) : HitoName(g.Hitos[static_cast<size_t>(c.Hito)])).c_str());
 			const std::string tag = !open ? c.Waits : pinned ? m_Lang.Text("Your goal") : goal ? m_Lang.Text("Suggested") : !path.empty() ? m_Lang.Name("path", path, path) : m_Lang.Text("Goes up a chapter");
-			dl->AddText(ImGui::GetFont(), small, { x + side + 10.0f * s, p.y + 10.0f * s + line }, pinned ? Holo::Amber : PathColour(path, open ? 255 : 150), tag.c_str());
+			const auto fits = [&](const std::string& of, float size, float room) { return size * std::clamp(room / std::max(ImGui::GetFont()->CalcTextSizeA(size, 1e9f, 0.0f, of.c_str()).x, 1.0f), 0.7f, 1.0f); };
+			dl->AddText(ImGui::GetFont(), fits(tag, small, q.x - x - side - 20.0f * s), { x + side + 10.0f * s, p.y + 10.0f * s + line }, pinned ? Holo::Amber : PathColour(path, open ? 255 : 150), tag.c_str());
 			float ty = p.y + side + 18.0f * s;
 			std::string price;
-			for (const GoalView::Row& r : v.Rows) price += (price.empty() ? "" : "  +  ") + Whole(r.Have) + "/" + Whole(r.Need) + " " + ResourceName(r.Resource, r.Need);
-			dl->AddText({ x, ty }, v.Ready ? Holo::Green : Holo::Amber, price.c_str());
+			for (const GoalView::Row& r : v.Rows) price += (price.empty() ? "" : "  +  ") + Big(r.Have) + "/" + Big(r.Need) + " " + ResourceName(r.Resource, r.Need);
+			dl->AddText(ImGui::GetFont(), fits(price, ImGui::GetFontSize(), q.x - x - 12.0f * s), { x, ty }, v.Ready ? Holo::Green : Holo::Amber, price.c_str());
 			ty += line + 3.0f * s;
 			dl->AddRectFilled({ x, ty }, { q.x - 12.0f * s, ty + 5.0f * s }, Rgba(6, 28, 40), 2.0f * s);
 			dl->AddRectFilled({ x, ty }, { x + (q.x - 12.0f * s - x) * std::clamp(v.Share, 0.0f, 1.0f), ty + 5.0f * s }, v.Ready ? Holo::Green : Holo::Amber, 2.0f * s);
 			ty += 11.0f * s;
 			std::string gain;
 			for (const Economy::Step& st : ec.Steps) if ((st.Kind == "goal" || st.Kind == "hito") && st.Target == id && !st.Opens.empty()) gain = m_Lang.Text(st.Opens.c_str());
+			if (c.Work >= 0) gain = m_Lang.Text(ec.Works[static_cast<size_t>(c.Work)].Opens.c_str());
 			ty = lines(UpperFirst(gain), { x, ty }, q.x - x - 12.0f * s, small, open ? Holo::Green : Holo::Dim, 2);
-			if (!t) lines(HitoTakes(g.Hitos[static_cast<size_t>(c.Hito)]), { x, ty }, q.x - x - 12.0f * s, small, Holo::Dim, 2);
+			if (c.Work >= 0) lines(ec.Works[static_cast<size_t>(c.Work)].Kind == "tool" ? m_Lang.Text("Make it at the {0}", LowerFirst(ElementName(m_Content.Hand.FindTool(id)->CraftAt))) : WorkHow(c.Work), { x, ty }, q.x - x - 12.0f * s, small, Holo::Dim, 1);
+			if (c.Hito >= 0) lines(HitoTakes(g.Hitos[static_cast<size_t>(c.Hito)]), { x, ty }, q.x - x - 12.0f * s, small, Holo::Dim, 2);
 			dl->PopClipRect();
 			if (hover && click) pin = id;
 		}
@@ -8963,7 +9035,7 @@ private:
 			}
 			const bool can = g.CanBuyPost(static_cast<int>(pi));
 			const std::string status = can ? "" : m_Lang.Text("Not enough coins");
-			if (row(name, "", gain, m_Lang.Text("Buy for {0}", Big(p.Def->Cost) + " " + ResourceName("coin", 2)), true, can, status, red)) post = static_cast<int>(pi);
+			if (row(name, "", gain, m_Lang.Text("Buy for {0}", Big(g.PostCost(static_cast<int>(pi))) + " " + ResourceName("coin", 2)), true, can, status, red)) post = static_cast<int>(pi);
 		}
 		if (post >= 0)
 		{

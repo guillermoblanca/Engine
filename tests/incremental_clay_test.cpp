@@ -20,6 +20,8 @@ namespace
 	}
 	void BuildTo(Game& g, const std::string& last)
 	{
+		// (a hito: open, with what it asks for)
+		for (HitoInstance& h : g.Hitos) if (h.Def->Id == last) { h.Paid = h.Open = true; BuildTo(g, h.Def->After); return; }
 		for (SiteInstance& s : g.Sites) { s.Built = true; if (s.Target->Id == last) return; }
 	}
 	void Give(Game& g, const std::map<std::string, int>& cost) { for (const auto& [r, n] : cost) g.Stock[r] += n; }
@@ -37,7 +39,7 @@ int GBTest_incremental_clay(int, char**)
 	{
 		Game g;
 		g.Start(content, content.Layout);
-		BuildTo(g, "log_flume");
+		BuildTo(g, "hito1");
 		Give(g, d.Cost);
 		Check(!g.ClayOpen() && !g.RebuildKiln() && !g.BotOpen(d.Bot), "without the look: neither the kiln nor its automaton");
 	}
@@ -87,7 +89,7 @@ int GBTest_incremental_clay(int, char**)
 
 	Game g;
 	g.Start(content, content.Layout);
-	for (SiteInstance& t : g.Sites) { if (t.Target->Id == d.After) break; t.Built = true; }
+	BuildTo(g, content.FindHito(d.After)->After);   // (all but the hito itself; without F4, whose carpenter's bench keeps tiles too)
 	Give(g, d.Cost);
 	Check(!g.ClayOpen() && g.KilnNow() == KilnUse::None && !g.RebuildKiln(), "closed until the " + d.After);
 	BuildTo(g, d.After);

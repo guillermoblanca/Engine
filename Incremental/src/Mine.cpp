@@ -56,7 +56,7 @@ namespace GB::Incremental
 	double Game::MineWorkCost(const std::string& work) const
 	{
 		const MineDef::Work* w = Data->Mine.FindWork(work);
-		return w && MineLevel(work) < w->Levels ? std::round(w->Cost * std::pow(w->Growth, MineLevel(work))) : -1.0;
+		return w && MineLevel(work) < w->Levels ? std::round(w->Cost * std::pow(w->Growth, MineLevel(work)) * (work == "miner" || work == "haul" ? TradeFactor("") : 1.0)) : -1.0;
 	}
 
 	bool Game::CanBuyMineWork(const std::string& work) const
@@ -314,7 +314,7 @@ namespace GB::Incremental
 		for (float& s : Mine.Shake) s = std::max(0.0f, s - dt);
 
 		// the miners: each a yield of its vein every so many seconds into its stop's pile, while it has room; on its battery, then charging there
-		const float seconds = d.MinerSeconds / (1.0f + d.MinerDrill * static_cast<float>(MineLevel("drill"))) / Whistled(stats).BotGather * stats.BotGather;
+		const float seconds = d.MinerSeconds / (1.0f + d.MinerDrill * static_cast<float>(MineLevel("drill"))) / Whistled(stats).BotGather * stats.BotGather / TradeSpeed();
 		for (MineState::Miner& m : Mine.Miners)
 		{
 			if (m.Charge > 0.0f)

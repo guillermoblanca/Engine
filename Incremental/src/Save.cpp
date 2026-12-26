@@ -330,7 +330,7 @@ namespace GB::Incremental
 			json list = json::array();
 			for (const SiteInstance& s : g.Sites)
 				list.push_back({ { "goal", s.Target->Id }, { "at", Vec2(s.At) }, { "yaw", s.Yaw }, { "delivered", s.Delivered }, { "given", s.Given },
-					{ "loaded", s.Loaded }, { "built", s.Built } });
+					{ "loaded", s.Loaded }, { "built", s.Built }, { "held", s.Held } });
 			b["list"] = list;
 		}
 		void ReadSites(Game& g, SaveFile&, const json& b, Ctx& c)
@@ -358,6 +358,7 @@ namespace GB::Incremental
 				Get(s, "given", st.Given, c);
 				Get(s, "loaded", st.Loaded, c);
 				Get(s, "built", st.Built, c);
+				Get(s, "held", st.Held, c);
 				// it asks for less than when this was saved: what was left over goes back to the stock
 				if (!st.Built)
 					for (const auto& [mat, n] : st.Target->Materials)
@@ -366,6 +367,9 @@ namespace GB::Incremental
 			// a goal this save does not know: built already if it had what this one opens now (the workshop: the automatons came with the house)
 			for (size_t i = 0; i < g.Sites.size(); ++i)
 				if (SiteInstance& st = g.Sites[i]; !used.count(static_cast<int>(i)) && !st.Target->Since.empty() && g.Built(st.Target->Since)) { st.Built = true; st.Delivered = st.Target->Amount; }
+			// a save from before the works after hito 1: the house it had open is still open
+			if (!it->empty() && !it->front().contains("held"))
+				for (SiteInstance& st : g.Sites) st.Held = !st.Built && !st.Target->Held.empty() && g.Built(st.Target->Held);
 		}
 
 		// ---- hitos: paid in parts, their work, open

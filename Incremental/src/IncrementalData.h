@@ -161,6 +161,7 @@ namespace GB::Incremental
 		std::string After, Trade;
 		bool Work = false;
 		int Works = 0;
+		std::string Held;       // a save from before this house asked for works has it open if that goal stood in it
 		std::string Since;      // a save from before this goal existed has it built once that goal is (it already had what this one opens now)
 		std::vector<std::string> Later;   // what it opens that is not in the game yet (English keys of lang/es.json): "comes later"
 	};
@@ -209,9 +210,17 @@ namespace GB::Incremental
 			return nullptr;
 		}
 		std::vector<Goal> Goals;
+		// the works that are no goal of their own (the director 2026-12-26): things bought where each belongs that count, once After is there, among
+		// those a house asks for. Kind: tool, bots, post, stall, kiln, claywork, zip, mine, wheel; Target: its id there; Opens: what it gives
+		struct Linked
+		{
+			std::string Id, Kind, Target, After, Trade, Opens;
+			bool OfLook() const { return Kind == "kiln" || Kind == "claywork" || Kind == "zip"; }   // (only there with a look that has it)
+		};
+		std::vector<Linked> Works;
 		// the player's trade (the director 2026-12-26): its branches of the tree and, with Bots, the automatons cost Discount less. One at a
 		// time, changed once a day; it closes nothing and makes nothing dearer
-		struct Trade { std::string Id; std::vector<std::string> Branches; bool Bots = false; };
+		struct Trade { std::string Id; std::vector<std::string> Branches; bool Bots = false; float BotSpeed = 1.0f; };   // BotSpeed: the automatons walk and work so much faster
 		std::vector<Trade> Trades;
 		float TradeDiscount = 0.0f;
 		std::string TradeAfter;   // the goal that opens the choice
