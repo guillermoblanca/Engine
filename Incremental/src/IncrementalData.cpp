@@ -1227,7 +1227,7 @@ namespace GB::Incremental
 				bool kinds = !p.Kinds.empty();
 				for (const std::string& k : p.Kinds) kinds &= Econ.FindBotKind(k) != nullptr;
 				if (p.Id.empty() || !postIds.insert(p.Id).second || !FindElement(Econ.PostElement) || !placed || p.Cost <= 0.0 || p.Slots < 1 ||
-					p.Slots > static_cast<int>(Econ.PostSpots.size()) || !kinds || !(p.After.empty() || Econ.FindGoal(p.After) || std::any_of(Econ.Hitos.begin(), Econ.Hitos.end(), [&](const Hito& h) { return h.Id == p.After; })))
+					p.Slots > static_cast<int>(Econ.PostSpots.size()) || !kinds || !(p.After.empty() || Econ.FindGoal(p.After) || std::any_of(Econ.Hitos.begin(), Econ.Hitos.end(), [&](const Hito& one) { return one.Id == p.After; })))
 					return "economy.json: bot post '" + p.Id + "' needs its own id, a " + Econ.PostElement + " placed in its zone " + p.Zone + ", a cost, places up to the spots, known trades and a known goal or hito";
 			}
 			if (!Econ.BotKinds.empty() && Econ.BotGrowth <= 1.0) return "economy.json: the bots need a growth over 1";

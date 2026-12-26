@@ -320,9 +320,9 @@ namespace GB::Incremental
 			{
 				const Json& v = *it;
 				GB::AirSettings& a = next.Mist.Air;
-				for (const auto& [name, value] : std::initializer_list<std::pair<const char*, float*>>{ { "density", &a.Density }, { "high", &a.High }, { "depth", &a.Depth }, { "lowest", &a.Lowest },
+				for (const auto& [key, value] : std::initializer_list<std::pair<const char*, float*>>{ { "density", &a.Density }, { "high", &a.High }, { "depth", &a.Depth }, { "lowest", &a.Lowest },
 					{ "patches", &a.Patches }, { "reach", &a.Reach }, { "forward", &a.Forward }, { "sun", &a.Sun }, { "sunReach", &a.SunReach }, { "lamps", &a.Lamps }, { "sky", &a.Sky }, { "particles", &a.Particles },
-					{ "dust", &a.Dust }, { "dustSize", &a.DustSize } }) *value = v.value(name, *value);
+					{ "dust", &a.Dust }, { "dustSize", &a.DustSize } }) *value = v.value(key, *value);
 				a.Color = Vec3(v, "color", a.Color);
 				if (!(a.Density >= 0.0f && a.Depth > 0.0f && a.Reach > 1.0f && a.Forward >= 0.0f && a.Forward < 1.0f)) return file + ": mist: a density of 0 or more, a depth and a reach over 0, forward from 0 to 1";
 				if (const auto places = v.find("places"); places != v.end())
