@@ -336,9 +336,21 @@ namespace GB::Incremental
 						else goal.Materials[res] = n;
 					}
 				for (const Json& t : g.value("gives", Json::array())) if (t.is_string()) goal.Gives.push_back(t.get<std::string>());
+				goal.After = g.value("after", "");
+				goal.Trade = g.value("trade", "");
+				goal.Since = g.value("since", "");
+				goal.Work = g.value("work", false);
+				goal.Works = g.value("works", 0);
 				for (const Json& t : g.value("later", Json::array())) if (t.is_string()) goal.Later.push_back(t.get<std::string>());
 				if (const auto pv = g.find("provides"); pv != g.end() && pv->is_object())
 					for (const auto& [k, v] : pv->items()) if (v.is_number()) goal.Provides[k] = v.get<float>();
+			}
+			if (const auto t = j.find("trades"); t != j.end() && t->is_object())
+			{
+				ec.TradeDiscount = t->value("discount", 0.0f);
+				ec.TradeAfter = t->value("after", "");
+				for (const Json& one : t->value("list", Json::array()))
+					ec.Trades.push_back({ one.value("id", ""), one.value("branches", std::vector<std::string>{}), one.value("bots", false) });
 			}
 			if (const auto h = j.find("hitos"); h != j.end() && h->is_object())
 				for (const Json& hj : h->value("list", Json::array()))
@@ -348,6 +360,8 @@ namespace GB::Incremental
 					hito.Age = hj.value("age", "");
 					if (const auto c = hj.find("cost"); c != hj.end()) hito.Cost = ReadCounts(*c);
 					hito.After = hj.value("after", "");
+					hito.Takes = hj.value("takes", std::vector<std::string>{});
+					hito.Pays = hj.value("pays", 1.0f);
 					hito.WorkSeconds = hj.value("workSeconds", 0.0f);
 					ec.Hitos.push_back(std::move(hito));
 				}
@@ -1213,6 +1227,22 @@ namespace GB::Incremental
 				if (p.Element == g.Unlocks)
 					if (const Zone* z = Island.FindZone(p.Zone); z && !z->Opens.empty() && z->Opens != g.Hito)
 						return "economy.json: goal " + g.Id + " stands in " + p.Zone + ", closed until " + z->Opens;
+			if ((!g.After.empty() && !Econ.FindGoal(g.After)) || (!g.Since.empty() && !Econ.FindGoal(g.Since)) || (!g.Trade.empty() && !Econ.FindTrade(g.Trade)))
+				return "economy.json: goal " + g.Id + " names an unknown goal (after, since) or trade";
+			// never a dead end: the works a house asks for are offered before it (each opens with something that does not wait for that house)
+			if (g.Works > 0)
+			{
+				std::set<std::string> there;
+				for (bool more = true; more;)
+				{
+					more = false;
+					for (const Goal& o : Econ.Goals)
+						if (o.Id != g.Id && o.Works < g.Works && o.Hito.empty() && !there.count(o.Id) && (o.After.empty() || there.count(o.After))) { there.insert(o.Id); more = true; }
+				}
+				int offered = 0;
+				for (const Goal& o : Econ.Goals) offered += o.Work && there.count(o.Id);
+				if (offered <= g.Works) return "economy.json: goal " + g.Id + " asks for " + std::to_string(g.Works) + " works of " + std::to_string(offered) + ": nothing to choose";
+			}
 			if (!g.Replaces.empty() && !FindElement(g.Replaces)) return "economy.json: goal " + g.Id + " replaces an unknown element " + g.Replaces;
 			for (const std::string& t : g.Gives)
 				if (!Hand.FindTool(t)) return "economy.json: goal " + g.Id + " gives an unknown tool " + t;
@@ -1238,6 +1268,20 @@ namespace GB::Incremental
 				for (const auto& [k, v] : g.Provides)
 					if ((k != "battery" && k != "chargerSlots" && k != "botAxe") || v <= 0.0f || (k == "chargerSlots" && static_cast<int>(h.ChargerSpots.size()) < static_cast<int>(v)))
 						return "economy.json: goal " + g.Id + " provides an unknown or wrong " + k + " (battery, chargerSlots up to the spots, botAxe)";
+		}
+		{
+			std::set<std::string> taken;
+			for (const Economy::Trade& t : Econ.Trades)
+			{
+				if (t.Id.empty() || Econ.TradeDiscount <= 0.0f || Econ.TradeDiscount >= 1.0f || (!Econ.TradeAfter.empty() && !Econ.FindGoal(Econ.TradeAfter)))
+					return "economy.json: trade '" + t.Id + "' needs an id, a discount under 1 and a known goal";
+				for (const std::string& b : t.Branches)
+					if (!taken.insert(b).second || std::none_of(Hand.Branches.begin(), Hand.Branches.end(), [&](const PerkBranch& o) { return o.Id == b; }))
+						return "economy.json: trade " + t.Id + ": the branch " + b + " is unknown or another trade's";
+			}
+			for (const Hito& hi : Econ.Hitos)
+				for (const std::string& res : hi.Takes)
+					if (!Econ.SalePrices.count(res) || !hi.Cost.count("coin") || hi.Pays <= 0.0f) return "economy.json: hito " + hi.Id + " takes " + res + ", which has no price";
 		}
 		for (const Economy::Step& st : Econ.Steps)
 		{
@@ -1362,15 +1406,17 @@ namespace GB::Incremental
 			}
 			if (!content.FindHito(p.Id) || !pillars.insert(p.Id).second) continue;   // a pass a goal opens has no pillar (it opens with the goal)
 			// the pillar beside the pass, off the path: the first spot whose ground is level under it (a pass is often a gate with drops
-			// on both sides, and the pillar hung over one of them)
-			glm::vec2 best{ 2.6f, 1.2f };
+			// on both sides, and the pillar hung over one of them). Always on the open side (the pass faces its closed zone): past the rubble nobody
+			// could get at it to pay (2026-12-26: hito 1's stood 3.5 m from the nearest one could stand)
+			glm::vec2 best{ 2.6f, -1.2f };
 			if (const Element* pillar = content.FindElement("hito_pillar"); pillar && ground)
 			{
-				const glm::vec2 spots[] = { { 2.6f, 1.2f }, { -2.6f, 1.2f }, { 2.6f, -1.2f }, { -2.6f, -1.2f }, { 2.6f, 2.4f }, { -2.6f, 2.4f },
-					{ 2.6f, -2.4f }, { -2.6f, -2.4f }, { 2.6f, 3.6f }, { -2.6f, 3.6f }, { 2.6f, -3.6f }, { -2.6f, -3.6f } };
+				std::vector<glm::vec2> spots;
+				for (float back = 1.2f; back < 5.1f; back += 0.4f)
+					for (const float off : { 2.6f, 2.2f, 3.0f, 1.9f, 1.6f }) for (const float hand : { 1.0f, -1.0f }) spots.push_back({ hand * off, -back });
 				const float f0 = glm::radians(p.Facing), r = 0.5f * std::max(pillar->Footprint.x, pillar->Footprint.y);
 				const glm::vec2 dir{ std::cos(f0), std::sin(f0) }, side{ -dir.y, dir.x };
-				// off every walked path (the pass's own route turns back behind it): its obstacle must not stand on the walk
+				// at most on the edge of a walked path (the pass's own route turns back behind it): its obstacle must not stand on the walk
 				auto pathDistance = [&](glm::vec2 q)
 				{
 					float d = 1e9f;
@@ -1383,16 +1429,18 @@ namespace GB::Incremental
 						}
 					return d;
 				};
+				const glm::vec2 before = PlanToWorld(p.At - dir * 2.0f);
+				const float level = ground(before.x, before.y);   // (where one stands to pay: not up on the wall beside it)
 				float flattest = 1e9f;
 				for (const glm::vec2 o : spots)
 				{
-					if (pathDistance(p.At + dir * o.y + side * o.x) < 0.0f) continue;
+					if (pathDistance(p.At + dir * o.y + side * o.x) < 1.5f) continue;
 					const glm::vec2 w = PlanToWorld(p.At + dir * o.y + side * o.x);
 					const float h = ground(w.x, w.y);
-					float drop = 0.0f;
-					for (const glm::vec2 c : { glm::vec2(r, r), glm::vec2(-r, r), glm::vec2(r, -r), glm::vec2(-r, -r) }) drop = std::max(drop, std::fabs(ground(w.x + c.x, w.y + c.y) - h));
+					float drop = std::max(0.0f, std::fabs(h - level) - 1.0f);
+					for (const glm::vec2 c : { glm::vec2(r, r), glm::vec2(-r, r), glm::vec2(r, -r), glm::vec2(-r, -r), glm::vec2(1.4f * r, 0.0f), glm::vec2(-1.4f * r, 0.0f), glm::vec2(0.0f, 1.4f * r), glm::vec2(0.0f, -1.4f * r) }) drop = std::max(drop, std::fabs(ground(w.x + c.x, w.y + c.y) - h));
 					if (drop < flattest - 0.02f) { flattest = drop; best = o; }
-					if (drop < 0.12f) break;
+					if (drop < 0.18f) break;
 				}
 			}
 			add("hito_pillar", p, best, p.Id);

@@ -50,6 +50,17 @@
     "planer": {"kind": "station", "footprint": [2.4, 0.9], "height": 1.1, "obstacle": 0.7, "note": "the planer of the mill: a long bench where planks are planed (hands.json recipes)", "parts": [
       {"model": "inc_planer"}
     ]},
+    "stone_bench": {"kind": "station", "footprint": [2.6, 1.4], "height": 1.6, "site": true, "obstacle": 0.8, "note": "the stone path's bench by the quarry: a block on the banker, the pick against it, the dressed blocks beside (hands.json recipes)", "parts": [
+      {"model": "inc_workbench"},
+      {"model": "inc_block", "pos": [-0.1, 0.9, 0.0], "rot": [0, 8, 0]},
+      {"model": "inc_block", "pos": [1.5, 0.0, 0.1], "rot": [0, 82, 0]},
+      {"model": "inc_block", "pos": [1.52, 0.5, 0.05], "rot": [0, 95, 0]},
+      {"model": "inc_block", "pos": [-1.45, 0.0, 0.3], "rot": [0, 20, 0]}
+    ]},
+    "bot_workshop": {"kind": "station", "footprint": [2.8, 2.0], "height": 1.9, "site": true, "obstacle": 1.0, "note": "the automatons' path: the bench where they are put together, its tools behind", "parts": [
+      {"model": "inc_furn_carpenter"},
+      {"model": "inc_furn_tool_rack", "pos": [0.0, 0.0, -0.9]}
+    ]},
     "tool_hand_saw": {"kind": "tool", "footprint": [0.2, 0.7], "height": 0.15, "note": "the hand saw, held: a wooden grip and a toothed blade", "parts": [
       {"model": "inc_hand_saw"}
     ]},

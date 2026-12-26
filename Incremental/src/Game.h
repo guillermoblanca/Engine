@@ -735,6 +735,26 @@ namespace GB::Incremental
 
 		const SiteInstance* CurrentSite() const;   // the first goal not yet built (a goal after a hito: once its work is done)
 		int CurrentSiteIndex() const;
+		// The open order of the first stretch: what can be paid now, in any order (Goal::After, Works, Hito).
+		bool SiteOpen(int site) const;
+		int WorksBuilt() const;
+		int SiteNeeding(const std::string& resource) const;   // the open site that still takes that material, the goal's first; -1 none
+		int NeededNow(const std::string& resource) const;     // of all the open sites: what is not sold from under them
+		// The goal the player chose: a site's goal id or a hito's; "" the game suggests one. Pinned again, it is let go.
+		std::string Pinned;
+		bool CanPin(const std::string& id) const;
+		bool Pin(const std::string& id);
+		// The player's trade (Economy::Trades): changed once a day.
+		std::string TradeId;
+		bool TradeChanged = false;   // since the last sleep
+		bool TradeOpen() const;
+		bool CanChooseTrade(const std::string& id) const;
+		bool ChooseTrade(const std::string& id);
+		double TradeFactor(const std::string& branch) const;   // of a node of that branch ("" an automaton)
+		// The hito's coins paid in wares: those it takes that one has, what they are worth there, and how many would pay what is left.
+		std::map<std::string, int> HitoWares(int hito) const;
+		double HitoWorth(int hito, const std::string& resource) const;
+		std::string Dressed(const std::string& resource) const;   // what a mason's stone is sold as: dressed, once the stone bench stands
 		// The site the player looks at and uses where several goals share one spot (the house's five phases on one plot): the first of them
 		// not built (the current phase, or the next one with what it waits for); once they are all built, the last. Only that one is
 		// aimed at: the others on the spot are not (the director 2026-12-22: E on the house hit the built F1 for ever).
@@ -814,7 +834,10 @@ namespace GB::Incremental
 		bool StepMet(const Economy::Step& st) const;
 		// a counting step's count and its target (need 0: a goal or hito, shown by its own line)
 		void StepCount(const Economy::Step& st, int& have, int& need) const;
+		static constexpr int kGuideSteps = 7;   // of economy.json steps: rock, box, upgrade, workbench, axe, pine, planks
+		bool StepOpen(const Economy::Step& st) const;   // it can be done now
 		const Economy::Step* CurrentStep() const;
+		bool Choosing() const;   // the first minutes done and works to choose among (until hito 1 is open): the player's goal leads, not the steps
 		void AdvanceSteps();
 		std::map<std::string, float> AutoTimer;  // the built goals that work alone: seconds to the next piece
 		int AutoWorked = 0;

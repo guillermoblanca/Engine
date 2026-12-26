@@ -41,6 +41,8 @@
     {"element": "rails", "zone": "cantera", "x": 46.0, "y": 15.6, "yaw": -180, "scale": 0.7},
     {"element": "mine_cart", "zone": "cantera", "x": 48.0, "y": 15.6, "yaw": -180, "scale": 1.0},
     {"element": "barrels", "zone": "cantera", "x": 30.0, "y": 29.6, "yaw": 90, "scale": 1.0},
+    {"element": "stone_bench", "zone": "cantera", "x": 30.5, "y": 19.0, "yaw": 0, "scale": 1.0},
+    {"element": "bot_workshop", "zone": "estacion", "x": 15.5, "y": 57.0, "yaw": 0, "scale": 1.0},
     {"element": "stone_chute", "zone": "cantera", "x": 31.0, "y": 15.0, "yaw": -68.2, "scale": 1.0},
     {"element": "log_pile", "zone": "serreria", "x": 1.3, "y": 79.4, "yaw": 0, "scale": 1.0, "fill": 0.0},
     {"element": "work_shed", "zone": "serreria", "x": 0.5, "y": 71.5, "yaw": 0, "scale": 1.2},

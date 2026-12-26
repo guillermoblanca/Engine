@@ -168,7 +168,7 @@ namespace GB::Incremental
 	int Game::Spare(const std::string& resource) const
 	{
 		const int arms = Available(resource) - Count(resource);
-		return arms + std::max(0, Count(resource) - std::max(0, MaterialNeeded(CurrentSiteIndex(), resource)));
+		return arms + std::max(0, Count(resource) - NeededNow(resource));
 	}
 
 	double Game::OrderBonus() const { return std::round(UnitPrice(Hours.Resource, Stats()) * Hours.Count * Data->Hours.OrderBonus); }

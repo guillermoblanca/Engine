@@ -56,23 +56,31 @@ namespace GB::Incremental
 		return v;
 	}
 
+	std::vector<ToolOffer> ToolsOffered(const Game& g)
+	{
+		std::vector<ToolOffer> out;
+		for (const Tool& t : g.Data->Hand.Tools)
+		{
+			const auto coins = t.CraftCost.find("coin");
+			if ((t.Role != "fell" && t.Role != "saw") || t.CraftAt.empty() || g.Owns(t.Id) || coins == t.CraftCost.end() || (!t.After.empty() && !g.Built(t.After))) continue;
+			for (size_t i = 0; i < g.Sites.size(); ++i)
+				if (g.Sites[i].Built && g.Sites[i].Def->Id == t.CraftAt) { out.push_back({ &t, static_cast<int>(i), coins->second }); break; }
+		}
+		return out;
+	}
+
 	GoalView CurrentGoal(const Game& g)
 	{
 		const Meta meta = g.CurrentMeta();
 		GoalView next = ViewOf(g, meta);
 		int most = -1;   // the coins of the next goal (-1: none left)
 		for (const GoalView::Row& r : next.Rows) if (r.Resource == "coin") most = r.Need;
-		if (meta.What == Meta::Kind::End || next.Work >= 0.0f) return next;
+		if (meta.What == Meta::Kind::End || next.Work >= 0.0f || (!g.Pinned.empty() && g.CanPin(g.Pinned))) return next;   // (what the player chose is the goal)
 		const Tool* tool = nullptr;
 		int bench = -1, cost = 0;
-		for (const Tool& t : g.Data->Hand.Tools)
-		{
-			const auto coins = t.CraftCost.find("coin");
-			if ((t.Role != "fell" && t.Role != "saw") || t.CraftAt.empty() || g.Owns(t.Id) || coins == t.CraftCost.end() || coins->second > most || (tool && coins->second >= cost)) continue;
-			if (!t.After.empty() && !g.Built(t.After)) continue;
-			for (size_t i = 0; i < g.Sites.size(); ++i)
-				if (g.Sites[i].Built && g.Sites[i].Def->Id == t.CraftAt) { tool = &t; bench = static_cast<int>(i); cost = coins->second; }
-		}
+		// (dearer than the next goal, it is the goal too once it can be paid)
+		for (const ToolOffer& o : ToolsOffered(g))
+			if ((o.Coins <= most || o.Coins <= g.Count("coin")) && (!tool || o.Coins < cost)) { tool = o.What; bench = o.Bench; cost = o.Coins; }
 		if (!tool) return next;
 		GoalView v;
 		v.What = { Meta::Kind::Site, bench };

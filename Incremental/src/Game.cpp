@@ -141,10 +141,20 @@ namespace GB::Incremental
 		{
 			const auto it = h.Delivered.find(res);
 			if ((it == h.Delivered.end() ? 0 : it->second) >= n) continue;
-			if (res == "coin") { if (Count(res) >= n - (it == h.Delivered.end() ? 0 : it->second)) return true; continue; }
+			if (res == "coin") { if (Count(res) >= n - (it == h.Delivered.end() ? 0 : it->second) || !HitoWares(hito).empty()) return true; continue; }
 			if (Count(res) + (res == Data->Hand.CutResource ? Me().CarriedLogs : 0) + (res == Data->Hand.CutOutput ? Me().CarriedPlanks : 0) > 0) return true;
 		}
 		return false;
+	}
+
+	double Game::HitoWorth(int hito, const std::string& resource) const { return ArrivalValue(resource) * static_cast<double>(Hitos[static_cast<size_t>(hito)].Def->Pays); }
+
+	std::map<std::string, int> Game::HitoWares(int hito) const
+	{
+		std::map<std::string, int> out;
+		for (const std::string& r : Hitos[static_cast<size_t>(hito)].Def->Takes)
+			if (const int n = std::max(0, Count(r) - NeededNow(r) - ToolNeeds(r)) + (r == Data->Hand.CutOutput ? Me().CarriedPlanks : 0); n > 0) out[r] = n;
+		return out;
 	}
 
 	int Game::PayHito(int hito)
@@ -152,11 +162,30 @@ namespace GB::Incremental
 		const Ordered said(*this, "payHito", { hito });
 		if (!CanPayHito(hito)) return 0;
 		HitoInstance& h = Hitos[static_cast<size_t>(hito)];
+		Me().LastGiven.clear();
 		int given = 0;
 		for (const auto& [res, n] : h.Def->Cost)
 		{
 			int& done = h.Delivered[res];
 			int need = n - done;
+			// the coins are paid whole; while they do not reach, the wares it takes count for them (only as many as it takes)
+			if (res == "coin" && Count(res) < need)
+			{
+				for (const auto& [ware, have] : HitoWares(hito))
+				{
+					const double worth = HitoWorth(hito, ware);
+					const int k = std::min(have, static_cast<int>(std::ceil((n - done) / worth)));
+					if (k <= 0) continue;
+					int left = k;
+					if (ware == Data->Hand.CutOutput) { const int a = std::min(left, Me().CarriedPlanks); Me().CarriedPlanks -= a; left -= a; }
+					Stock[ware] -= left;
+					Me().LastGiven[ware] += k;
+					const int coins = std::min(n - done, static_cast<int>(std::lround(k * worth)));
+					done += coins;
+					given += coins;
+				}
+				continue;
+			}
 			// the arms first, then the piles
 			if (res == Data->Hand.CutResource) { const int a = std::min(need, Me().CarriedLogs); Me().CarriedLogs -= a; need -= a; done += a; given += a; }
 			if (res == Data->Hand.CutOutput) { const int a = std::min(need, Me().CarriedPlanks); Me().CarriedPlanks -= a; need -= a; done += a; given += a; }
@@ -642,7 +671,8 @@ namespace GB::Incremental
 		if (!c) return 0;
 		if (c->Logs()) return Me().CarriedLogs;
 		int n = 0;
-		for (const std::string& r : c->Resources) n += Available(r);
+		// (with the stone bench beside it, only the stone a house waits for goes down undressed)
+		for (const std::string& r : c->Resources) n += Dressed(r) == r || r == Data->Hand.CutOutput ? Available(r) : std::min(Available(r), NeededNow(r));
 		return n;
 	}
 
@@ -665,6 +695,15 @@ namespace GB::Incremental
 		for (const std::string& r : c.Resources)
 		{
 			int take = 0;
+			if (Dressed(r) != r && r != Data->Hand.CutOutput)
+			{
+				take = std::min(Available(r), NeededNow(r));
+				int left = take;
+				if (const auto it = Me().Carried.find(r); it != Me().Carried.end()) { const int a = std::min(left, it->second); it->second -= a; left -= a; if (it->second <= 0) Me().Carried.erase(it); }
+				Stock[r] -= left;
+				for (int i = 0; i < take; ++i, ++n) Sliding.push_back({ c.Seconds + 0.3f * static_cast<float>(n % 16), r, site });
+				continue;
+			}
 			if (r == Data->Hand.CutOutput) { take += Me().CarriedPlanks; Me().CarriedPlanks = 0; }
 			if (r == Data->Hand.CutResource) { take += Me().CarriedLogs; Me().CarriedLogs = 0; }
 			if (const auto it = Me().Carried.find(r); it != Me().Carried.end()) { take += it->second; Me().Carried.erase(it); }
@@ -741,7 +780,7 @@ namespace GB::Incremental
 	double Game::BotCost(const std::string& kind) const
 	{
 		const Economy::BotKind* k = Data->Econ.FindBotKind(kind);
-		return k ? std::round(k->Cost * std::pow(Data->Econ.BotGrowth, std::max(BotCount(kind) - LampBots(kind), 0))) : 0.0;
+		return k ? std::round(k->Cost * std::pow(Data->Econ.BotGrowth, std::max(BotCount(kind) - LampBots(kind), 0)) * TradeFactor("")) : 0.0;
 	}
 
 	bool Game::CanBuyBot(const std::string& kind) const
@@ -1014,6 +1053,7 @@ namespace GB::Incremental
 		for (size_t i = 0; i < Sites.size(); ++i) DayStart.Built[i] = Sites[i].Built;
 		for (PlayerState& p : Players) if (p.Waits == Together::Bed) p.Waits = Together::Nothing;
 		BedClock = 0.0f;
+		TradeChanged = false;
 		LastNight = d;
 		return d;
 	}
@@ -1244,8 +1284,8 @@ namespace GB::Incremental
 		else if (b.Cargo.count("stone"))
 		{
 			// the house's pile while its phase needs stone (or T3, which feeds it); otherwise sold (T3 or the box)
-			const int cur = CurrentSiteIndex();
-			const bool needed = MaterialNeeded(cur, "stone") > 0;
+			const int cur = SiteNeeding("stone");
+			const bool needed = cur >= 0;
 			if (needed) consider(BotDrop::House, cur, Sites[static_cast<size_t>(cur)].At);
 			chutesOf("stone", BotDrop::StoneChute);
 			if (!needed) consider(BotDrop::Box, -1, BoxAt);
@@ -1280,7 +1320,7 @@ namespace GB::Incremental
 				const int give = std::min(n, MaterialNeeded(b.DropSite, res));
 				Sites[static_cast<size_t>(b.DropSite)].Given[res] += give;
 				BotStonesFed += give;
-				if (n > give) SellAtBox(res, n - give, true);
+				if (n > give) SellAtBox(Dressed(res), n - give, true);
 				break;
 			}
 			case BotDrop::StoneChute:
@@ -1289,7 +1329,7 @@ namespace GB::Incremental
 				for (int k = 0; k < n; ++k) Sliding.push_back({ (c ? c->Seconds : 6.0f) + 0.3f * static_cast<float>(k), res, b.DropSite, true });
 				break;
 			}
-			case BotDrop::Box: SellAtBox(res, n, res == "stone" || res == Data->Clay.Output || IsCrop(res)); break;
+			case BotDrop::Box: SellAtBox(res == "stone" ? Dressed(res) : res, n, res == "stone" || res == Data->Clay.Output || IsCrop(res)); break;
 			case BotDrop::Kiln:
 			{
 				// (what no longer fits goes to the clay kept at home)
@@ -1676,7 +1716,7 @@ namespace GB::Incremental
 
 	bool Game::CanDeliver(int site) const
 	{
-		if (site != CurrentSiteIndex() || site < 0) return false;
+		if (!SiteOpen(site)) return false;
 		const SiteInstance& st = Sites[static_cast<size_t>(site)];
 		if (st.Target->Placed) return false;
 		// the materials first, in parts (the house's stone pile)
@@ -1920,7 +1960,9 @@ namespace GB::Incremental
 	{
 		const Hands::Recipe* r = ActiveRecipe(output);
 		if (!r) return 0;
-		return Count(r->Input) + (r->Input == Data->Hand.CutResource ? Me().CarriedLogs : 0) + (r->Input == Data->Hand.CutOutput ? Me().CarriedPlanks : 0);
+		const auto arms = Me().Carried.find(r->Input);
+		return std::max(0, Count(r->Input) - NeededNow(r->Input)) + (r->Input == Data->Hand.CutResource ? Me().CarriedLogs : 0) + (r->Input == Data->Hand.CutOutput ? Me().CarriedPlanks : 0) +
+			(arms == Me().Carried.end() ? 0 : arms->second);
 	}
 
 	int Game::Queue(const std::string& output, int count)
@@ -1933,6 +1975,7 @@ namespace GB::Incremental
 		// the arms first
 		if (r->Input == Data->Hand.CutResource) { const int a = std::min(n, Me().CarriedLogs); Me().CarriedLogs -= a; n -= a; }
 		if (r->Input == Data->Hand.CutOutput) { const int a = std::min(n, Me().CarriedPlanks); Me().CarriedPlanks -= a; n -= a; }
+		if (const auto it = Me().Carried.find(r->Input); it != Me().Carried.end()) { const int a = std::min(n, it->second); it->second -= a; n -= a; if (it->second <= 0) Me().Carried.erase(it); }
 		Stock[r->Input] -= n;
 		if (r->Seconds <= 0.0f)
 		{
@@ -1950,7 +1993,7 @@ namespace GB::Incremental
 		if (site < 0 || site >= static_cast<int>(Sites.size())) return false;
 		const SiteInstance& st = Sites[static_cast<size_t>(site)];
 		if (!st.Target->Placed) return false;
-		return st.Built || (site == CurrentSiteIndex() && Count(st.Target->Resource) >= st.Target->Amount);
+		return st.Built || (SiteOpen(site) && Count(st.Target->Resource) >= st.Target->Amount);
 	}
 
 	bool Game::Place(int site, glm::vec2 at, float yaw)
@@ -1982,11 +2025,10 @@ namespace GB::Incremental
 		for (const auto& [res, n] : Me().Carried)
 			if (n > 0 && ec.SalePrices.count(res) && ToolNeeds(res) == 0) return { res, n };
 		if (carriedOnly) return { "", 0 };
-		const int site = CurrentSiteIndex();
 		for (const Economy::SaleItem& it : ec.SaleItems)
 		{
 			// the stock the current goal's materials still need stays (the house's stone is not sold from under it)
-			const int n = Count(it.Resource) - MaterialNeeded(site, it.Resource) - (it.Resource == Data->Clay.Output ? TilesKept() : 0) - ToolNeeds(it.Resource);
+			const int n = Count(it.Resource) - NeededNow(it.Resource) - (it.Resource == Data->Clay.Output ? TilesKept() : 0) - ToolNeeds(it.Resource);
 			const auto pr = ec.SalePrices.find(it.Resource);
 			if (n > 0 && pr != ec.SalePrices.end() && pr->second > 0) return { it.Resource, it.PerUse > 0 ? std::min(it.PerUse, n) : n };
 		}
@@ -2051,7 +2093,7 @@ namespace GB::Incremental
 			if (o.Gate.empty() && o.Level + 1 >= level && !GateOpen(gate)) o.Gate = gate;
 		o.Locked = o.NeedsParent || !o.Gate.empty();
 		const float growth = o.Def->Growth > 0.0f ? o.Def->Growth : h.PerkCostGrowth;
-		o.Cost = static_cast<int>(std::lround(static_cast<double>(o.Def->Cost) * std::pow(static_cast<double>(growth), o.Level)));
+		o.Cost = static_cast<int>(std::lround(static_cast<double>(o.Def->Cost) * std::pow(static_cast<double>(growth), o.Level) * TradeFactor(o.Def->Branch)));
 		o.Affordable = !o.Maxed && !o.Locked && Count(o.Def->Resource) >= o.Cost;
 		return o;
 	}
@@ -2091,17 +2133,45 @@ namespace GB::Incremental
 		return have >= need;
 	}
 
+	bool Game::Choosing() const
+	{
+		if (StepsDone < kGuideSteps || HitoOpen("hito1")) return false;
+		for (size_t i = 0; i < Sites.size(); ++i) if (Sites[i].Target->Work && SiteOpen(static_cast<int>(i))) return true;
+		return false;
+	}
+
 	const Economy::Step* Game::CurrentStep() const
 	{
 		const auto& steps = Data->Econ.Steps;
-		return StepsDone < static_cast<int>(steps.size()) ? &steps[static_cast<size_t>(StepsDone)] : nullptr;
+		for (size_t i = static_cast<size_t>(StepsDone); i < steps.size(); ++i)
+			if (StepsDone < kGuideSteps || (!StepMet(steps[i]) && StepOpen(steps[i]))) return &steps[i];
+		return nullptr;
 	}
 
 	void Game::AdvanceSteps()
 	{
 		const auto& steps = Data->Econ.Steps;
-		for (size_t i = static_cast<size_t>(StepsDone); i < steps.size(); ++i)
+		// the first minutes one after another (a later one met does the ones before); from then on the works are the player's to order: each its own
+		const size_t guide = std::min(steps.size(), static_cast<size_t>(kGuideSteps));
+		for (size_t i = static_cast<size_t>(StepsDone); i < guide; ++i)
 			if (StepMet(steps[i])) StepsDone = static_cast<int>(i) + 1;
+		if (StepsDone < kGuideSteps && WorksBuilt() > 0) StepsDone = kGuideSteps;
+		while (StepsDone >= kGuideSteps && StepsDone < static_cast<int>(steps.size()) && StepMet(steps[static_cast<size_t>(StepsDone)])) ++StepsDone;
+	}
+
+	bool Game::StepOpen(const Economy::Step& st) const
+	{
+		if (st.Kind == "goal")
+		{
+			for (size_t i = 0; i < Sites.size(); ++i) if (Sites[i].Target->Id == st.Target) return SiteOpen(static_cast<int>(i));
+			return false;
+		}
+		if (st.Kind == "hito") return HitoOffered(HitoIndex(st.Target));
+		if (st.Kind == "tool") { const Tool* t = Data->Hand.FindTool(st.Target); return t && GateOpen(t->CraftAt) && GateOpen(t->After); }
+		if (st.Kind == "bots") return BotOpen(st.Target);
+		if (st.Kind == "harvested") return GardenOpen();
+		if (st.Kind == "mined") return MineOpen();
+		return true;
 	}
 
 	void Game::Tick(float dt)
@@ -2197,11 +2267,11 @@ namespace GB::Incremental
 				sl.Left -= dt;
 				if (sl.Left > 0.0f) continue;
 				const Hands::ChuteDef* c = ChuteOf(sl.Site);
-				const int cur = CurrentSiteIndex();
-				if (c && c->Feeds && MaterialNeeded(cur, sl.Resource) > 0) { ++Sites[static_cast<size_t>(cur)].Given[sl.Resource]; ++SlideFed; }
+				const int cur = SiteNeeding(sl.Resource);
+				if (c && c->Feeds && cur >= 0) { ++Sites[static_cast<size_t>(cur)].Given[sl.Resource]; ++SlideFed; }
 				else if (c && c->To == "box")
 				{
-					const double v = ArrivalValue(sl.Resource);
+					const double v = ArrivalValue(sl.Bot ? Dressed(sl.Resource) : sl.Resource);
 					coins += v;
 					++SlideSold;
 					if (sl.Bot) AddBotShare(v);
@@ -2280,10 +2350,97 @@ namespace GB::Incremental
 
 	int Game::CurrentSiteIndex() const
 	{
-		// the goals in their order: the first not built; one after a hito waits for its work (meanwhile the hito is the goal)
+		// the player's choice; else what the game suggests: the cheapest thing open, be it a work, the house or the hito (-1). A work of another
+		// trade than the player's counts double: theirs first
 		for (size_t i = 0; i < Sites.size(); ++i)
-			if (!Sites[i].Built) return Sites[i].Target->Hito.empty() || HitoOpen(Sites[i].Target->Hito) ? static_cast<int>(i) : -1;
+			if (Sites[i].Target->Id == Pinned && SiteOpen(static_cast<int>(i))) return static_cast<int>(i);
+		for (size_t i = 0; i < Hitos.size(); ++i)
+			if (Hitos[i].Def->Id == Pinned && HitoOffered(static_cast<int>(i))) return -1;
+		int best = -1;
+		double least = 0.0;
+		for (size_t i = 0; i < Sites.size(); ++i)
+		{
+			if (!SiteOpen(static_cast<int>(i))) continue;
+			const Goal& t = *Sites[i].Target;
+			const double price = t.Amount * (t.Work && !TradeId.empty() && t.Trade != TradeId ? 2.0 : 1.0);
+			if (best < 0 || price < least) { best = static_cast<int>(i); least = price; }
+		}
+		for (size_t i = 0; i < Hitos.size(); ++i)
+			if (const auto coins = Hitos[i].Def->Cost.find("coin"); HitoOffered(static_cast<int>(i)) && (best < 0 || (coins != Hitos[i].Def->Cost.end() && coins->second <= least))) return -1;
+		return best;
+	}
+
+	int Game::WorksBuilt() const
+	{
+		int n = 0;
+		for (const SiteInstance& s : Sites) n += s.Target->Work && s.Built;
+		return n;
+	}
+
+	bool Game::SiteOpen(int site) const
+	{
+		if (site < 0 || site >= static_cast<int>(Sites.size())) return false;
+		const SiteInstance& st = Sites[static_cast<size_t>(site)];
+		const Goal& t = *st.Target;
+		return !st.Built && (t.Hito.empty() || HitoOpen(t.Hito)) && (t.After.empty() || Built(t.After)) && WorksBuilt() >= t.Works;
+	}
+
+	int Game::SiteNeeding(const std::string& resource) const
+	{
+		if (const int cur = CurrentSiteIndex(); MaterialNeeded(cur, resource) > 0) return cur;
+		for (size_t i = 0; i < Sites.size(); ++i)
+			if (MaterialNeeded(static_cast<int>(i), resource) > 0 && SiteOpen(static_cast<int>(i))) return static_cast<int>(i);
 		return -1;
+	}
+
+	int Game::NeededNow(const std::string& resource) const
+	{
+		int n = 0;
+		for (size_t i = 0; i < Sites.size(); ++i)
+			if (const int k = MaterialNeeded(static_cast<int>(i), resource); k > 0 && SiteOpen(static_cast<int>(i))) n += k;
+		return n;
+	}
+
+	bool Game::CanPin(const std::string& id) const
+	{
+		for (size_t i = 0; i < Sites.size(); ++i) if (Sites[i].Target->Id == id) return SiteOpen(static_cast<int>(i));
+		return HitoOffered(HitoIndex(id));
+	}
+
+	bool Game::Pin(const std::string& id)
+	{
+		const Ordered said(*this, "pin", { id });
+		if (id.empty() || id == Pinned) { Pinned.clear(); return true; }
+		if (!CanPin(id)) return false;
+		Pinned = id;
+		return true;
+	}
+
+	bool Game::TradeOpen() const { return !Data->Econ.Trades.empty() && GateOpen(Data->Econ.TradeAfter); }
+
+	bool Game::CanChooseTrade(const std::string& id) const { return TradeOpen() && id != TradeId && Data->Econ.FindTrade(id) && !TradeChanged; }
+
+	bool Game::ChooseTrade(const std::string& id)
+	{
+		const Ordered said(*this, "trade", { id });
+		if (!CanChooseTrade(id)) return false;
+		TradeChanged = !TradeId.empty();   // (the first one is a choice, not a change)
+		TradeId = id;
+		return true;
+	}
+
+	double Game::TradeFactor(const std::string& branch) const
+	{
+		const Economy::Trade* t = Data->Econ.FindTrade(TradeId);
+		const bool its = t && (branch.empty() ? t->Bots : std::find(t->Branches.begin(), t->Branches.end(), branch) != t->Branches.end());
+		return its ? 1.0 - static_cast<double>(Data->Econ.TradeDiscount) : 1.0;
+	}
+
+	std::string Game::Dressed(const std::string& resource) const
+	{
+		for (const Hands::Recipe& r : Data->Hand.Recipes)
+			if (r.Input == resource && r.Input != Data->Hand.CutResource && r.Input != Data->Hand.CutOutput && ActiveRecipe(r.Output)) return r.Output;
+		return resource;
 	}
 
 	int Game::SiteShownAt(int site) const

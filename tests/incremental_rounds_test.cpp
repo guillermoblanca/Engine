@@ -162,7 +162,7 @@ int GBTest_incremental_rounds(int, char**)
 		Check(!n.Built("log_chute") && n.Boxes.empty(), "nothing before its hour");
 		BuildTo(n, "workbench");
 		n.Tick(0.01f);
-		Check(n.Built("log_chute") && n.Built("plank_chute") && n.CurrentSite() && n.CurrentSite()->Target->Id == "house1", "the chutes stand with the workbench, and the works go on after them");
+		Check(n.Built("log_chute") && n.Built("plank_chute") && n.CurrentSite() && n.CurrentSite()->Target->Id == "stone_bench" && n.CanPin("house1"), "the chutes stand with the workbench, and the works go on after them");
 		BuildTo(n, "house2");
 		n.Tick(0.01f);
 		Check(n.Built("stone_chute") && n.Built("water_saw") && !n.Built("planer"), "the water works with the stone walls");

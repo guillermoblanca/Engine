@@ -92,6 +92,9 @@ namespace GB::Incremental
 			for (const auto& [out, line] : g.Lines) lines[out] = { { "queued", line.Queued }, { "progress", line.Progress } };
 			b["lines"] = lines;
 			b["stepsDone"] = g.StepsDone;
+			b["pinned"] = g.Pinned;
+			b["trade"] = g.TradeId;
+			b["tradeChanged"] = g.TradeChanged;
 		}
 		void ReadEconomy(Game& g, SaveFile&, const json& b, Ctx& c)
 		{
@@ -109,6 +112,10 @@ namespace GB::Incremental
 					g.Lines[out] = line;
 				}
 			Get(b, "stepsDone", g.StepsDone, c);
+			Get(b, "pinned", g.Pinned, c);
+			Get(b, "trade", g.TradeId, c);
+			if (!g.Data->Econ.FindTrade(g.TradeId)) g.TradeId.clear();
+			Get(b, "tradeChanged", g.TradeChanged, c);
 		}
 
 		// ---- tools: the tools made and the active one
@@ -356,6 +363,9 @@ namespace GB::Incremental
 					for (const auto& [mat, n] : st.Target->Materials)
 						if (const auto given = st.Given.find(mat); given != st.Given.end() && given->second > n) { g.Stock[mat] += given->second - n; given->second = n; }
 			}
+			// a goal this save does not know: built already if it had what this one opens now (the workshop: the automatons came with the house)
+			for (size_t i = 0; i < g.Sites.size(); ++i)
+				if (SiteInstance& st = g.Sites[i]; !used.count(static_cast<int>(i)) && !st.Target->Since.empty() && g.Built(st.Target->Since)) { st.Built = true; st.Delivered = st.Target->Amount; }
 		}
 
 		// ---- hitos: paid in parts, their work, open

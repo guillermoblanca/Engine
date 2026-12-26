@@ -62,6 +62,62 @@ namespace
 		bool Log = false;   // every purchase, said as it is made (Curve)
 		double Limit = 7200.0;
 		bool UntilEnd = false;   // stop with nothing left to buy
+		// the path played (the director 2026-12-26): wood, stone, bots, or random (works, trade and what is done, at the dice's choice); "" as the game suggests
+		std::string Path, Doing, StopAt;
+		double StoneCoins = 0.0;   // of what was sold, the stone struck by hand
+		int Hands = 0;             // strikes and strokes given
+		double NextState = 0.0;
+		std::vector<std::string> Mixed;
+
+		std::vector<std::string> Order()
+		{
+			if (Path == "wood") return { "log_chute", "plank_chute", "better_saw_bench", "bot_workshop", "planer", "water_saw" };
+			if (Path == "stone") return { "stone_bench", "log_chute", "bot_workshop", "stone_chute", "plank_chute", "better_saw_bench" };
+			if (Path == "bots") return { "bot_workshop", "log_chute", "plank_chute", "better_saw_bench", "planer", "stone_bench", "stone_chute", "water_saw" };
+			if (Mixed.empty()) { for (const Goal& g : G.Data->Econ.Goals) if (g.Work) Mixed.push_back(g.Id); std::shuffle(Mixed.begin(), Mixed.end(), Rng); }
+			return Mixed;
+		}
+		// the trade and the work of the path; the houses and the hito as the game says
+		void Choose()
+		{
+			if (Path.empty()) return;
+			const std::vector<std::string> order = Order();
+			if (G.TradeId.empty() && G.TradeOpen()) G.ChooseTrade(Path == "random" ? G.Data->Econ.Trades[static_cast<size_t>(U(Rng) * 2.99f)].Id : Path);
+			if (Path == "random") { if (std::fmod(T, 600.0) < 60.0 || Doing.empty()) Doing = std::vector<std::string>{ "wood", "stone", "bots" }[static_cast<size_t>(U(Rng) * 2.99f)]; }
+			else Doing = Path;
+			if (!G.Pinned.empty()) G.Pin("");
+			if (G.HitoOpen("hito1")) return;
+			// the house as soon as its works stand, the hito as soon as it is offered; before them, the works in the path's order
+			for (const char* id : { "hito1", "house1", "house2", "house3" }) if (G.CanPin(id)) { G.Pin(id); return; }
+			for (const std::string& id : order) if (G.CanPin(id)) { G.Pin(id); return; }
+		}
+		// a load of stone dressed at its bench, and every few loads sold: down its chute, or at the box
+		int Loads = 0;
+		void StoneRound()
+		{
+			const int rock = Nearest("stone"), bench = SiteOf(G, "stone_bench"), chute = SiteOf(G, "stone_chute");
+			if (G.Me().CarriedLogs + G.Me().CarriedPlanks > 0) SellAll();
+			if (const int home = G.CurrentSiteIndex(); G.Me().Carried.count("stone") && G.MaterialNeeded(home, "stone") > 0) { Walk(G.Sites[static_cast<size_t>(home)].At); G.Deliver(home); return; }
+			if (rock < 0 && !G.Carrying()) { Wait(2.0f); return; }
+			if (rock >= 0) { Walk(G.Nodes[static_cast<size_t>(rock)].At); Work(rock); }
+			++Loads;
+			const bool dress = G.Built("stone_bench");
+			if (dress) { Walk(G.Sites[static_cast<size_t>(bench)].At); G.Queue("cut_stone", -1); Wait(0.3f); }
+			if (G.Built("stone_chute"))
+			{
+				const double n = G.Count("cut_stone") * G.ArrivalValue("cut_stone") + (dress ? 0.0 : G.Available("stone") * G.ArrivalValue("stone"));
+				Walk(G.Sites[static_cast<size_t>(chute)].At);
+				if (G.Chute(chute) > 0) StoneCoins += n;
+				Wait(0.3f);
+				if (G.Me().CarriedLogs + G.Me().CarriedPlanks > 0) SellAll();
+				return;
+			}
+			if (dress && Loads % 3 != 0 && G.Count("coin") + G.Count("cut_stone") * G.ArrivalValue("cut_stone") < NextCost()) return;
+			Walk(BoxAt());
+			const long long was = G.CoinsEarned;
+			for (int k = 0; k < 60 && G.CanSell(); ++k) { G.Sell(U(Rng), U(Rng)); Wait(0.25f); }
+			StoneCoins += static_cast<double>(G.CoinsEarned - was);
+		}
 
 		void Wait(float seconds)
 		{
@@ -88,7 +144,7 @@ namespace
 		{
 			if (!Log) return;
 			const HandStats s = G.Stats();
-			std::printf("BUY,%.2f,%s,%s,%lld,%lld,%d,%.2f,%.3f,%.2f,%zu,%.1f\n", T / 60.0, kind, id.c_str(), static_cast<long long>(G.CoinsEarned), static_cast<long long>(G.BotEarned), s.Load, s.Damage, s.Interval, s.Carry, G.Bots.size(), PineStrikes());
+			std::fflush(stdout), std::printf("BUY,%.2f,%s,%s,%lld,%lld,%d,%.2f,%.3f,%.2f,%zu,%.1f\n", T / 60.0, kind, id.c_str(), static_cast<long long>(G.CoinsEarned), static_cast<long long>(G.BotEarned), s.Load, s.Damage, s.Interval, s.Carry, G.Bots.size(), PineStrikes());
 		}
 		void Key(const std::string& id) { Keys.emplace_back(id, T); Say("key", id); }
 		void Hold(const std::string& tool) { if (G.Owns(tool)) G.Me().ToolId = tool; }
@@ -107,6 +163,7 @@ namespace
 			Hold(G.BestTool(n.Rule->Material));
 			for (int guard = 0; guard < 400 && G.CanStrike(node); ++guard)
 			{
+				++Hands;
 				if (Extras && G.Bots.size() > 0 && G.SkillOpen("whistle") && G.SkillWait("whistle") <= 0.0f) G.UseSkill("whistle");
 				if (Extras && !n.Rule->Plant && G.SkillOpen("eye") && G.SkillWait("eye") <= 0.0f) G.UseSkill("eye");
 				if (Extras && G.SkillOpen("sweep") && G.SkillWait("sweep") <= 0.0f && !n.Rule->Respawn)
@@ -138,6 +195,7 @@ namespace
 			{
 				const float mult = Extras ? G.Sway(pull) : 1.0f;
 				pull = !pull;
+				++Hands;
 				G.Saw(node, U(Rng), mult);
 				Wait(G.Stats().Interval);
 			}
@@ -217,6 +275,10 @@ namespace
 			for (int guard = 0; guard < 60; ++guard)
 			{
 				bool did = false;
+				// (a house finished by a mason's last stone is not paid here: said all the same)
+				for (const SiteInstance& st : G.Sites)
+					if (st.Built && std::none_of(Keys.begin(), Keys.end(), [&](const auto& k) { return k.first == st.Target->Id; })) Key(st.Target->Id);
+				Choose();
 				const double next = NextCost();
 				for (const char* tool : { "axe", "hand_saw", "crosscut_saw" })
 					if (const Tool* t = G.Data->Hand.FindTool(tool); !G.Owns(tool))
@@ -232,12 +294,11 @@ namespace
 					{
 						Walk(st.At);
 						G.Deliver(s);
-						if (st.Built) Key(st.Target->Id);
 						did = st.Built;
 					}
 				}
 				for (const Economy::BotKind& k : G.Data->Econ.BotKinds)
-					if (k.Id != "lamplighter" && (Trades || k.Id != "gardener") && G.CanBuyBot(k.Id) && G.BotCost(k.Id) < 0.35 * next) { const bool bought = G.BuyBot(k.Id); if (bought) Say("bot", k.Id); if (bought && k.Id == "gardener") Key(k.Id); did |= bought; }
+					if (k.Id != "lamplighter" && (Trades || k.Id != "gardener") && G.CanBuyBot(k.Id) && G.BotCost(k.Id) < (Path == "bots" ? 0.6 : 0.35) * next) { const bool bought = G.BuyBot(k.Id); if (bought) Say("bot", k.Id); if (bought && k.Id == "gardener") Key(k.Id); did |= bought; }
 				if (Extras)
 				{
 					for (int i = 0; i < static_cast<int>(G.Posts.size()); ++i)
@@ -252,6 +313,14 @@ namespace
 				const Perk* cheap = nullptr;
 				for (const Perk& p : G.Data->Hand.Perks)
 					if (const PerkOffer o = G.Offer(p.Id); o.Affordable && o.Cost < most && (!cheap || o.Cost < G.Offer(cheap->Id).Cost)) cheap = &p;
+				// (who lives off the automatons looks after them first)
+				if (Path == "bots" && G.Bots.size() > 0)
+				{
+					const Perk* its = nullptr;
+					for (const Perk& p : G.Data->Hand.Perks)
+						if (const PerkOffer o = G.Offer(p.Id); o.Affordable && G.TradeFactor(p.Branch) < 1.0 && o.Cost < 0.2 * next && (!its || o.Cost < G.Offer(its->Id).Cost)) its = &p;
+					if (its) cheap = its;
+				}
 				if (cheap && G.Buy(cheap->Id)) { Say("perk", cheap->Id); did = true; }
 				if (Extras)
 					for (const Tool& t : G.Data->Hand.Tools)
@@ -396,6 +465,19 @@ namespace
 			{
 				Spend();
 				if (UntilEnd && G.CanLeave()) return;
+				if (Log && T > NextState)
+				{
+					NextState = T + 120.0;
+					std::map<std::string, int> n;
+					for (const NodeInstance& o : G.Nodes) if (o.Rule->Plant && G.ZoneOpen(o.Zone)) { ++n[o.State == NodeState::Standing ? "up" : o.State == NodeState::Fallen ? "lying" : "growing"]; }
+					for (const Bot& b : G.Bots) ++n[b.Kind + (b.Task == BotTask::Idle || b.Task == BotTask::Wait ? " idle" : b.Task == BotTask::Charge || b.Task == BotTask::ToCharge || b.Task == BotTask::Queue ? " charging" : b.Task == BotTask::Work ? " works" : " walks")];
+					std::printf("STATE,%.1f,coins %lld,logs %d,planks %d,planed %d", T / 60.0, static_cast<long long>(G.CoinsEarned), G.Count("log"), G.Count("plank"), G.Count("planed"));
+					std::printf(",has %d,cut %d,arms %d/%d of %d logs %d planks,at %.0f %.0f", G.Count("coin"), G.Count("cut_stone"), G.LoadNow(), G.Stats().Load, G.Me().CarriedLogs, G.Me().CarriedPlanks, At.x, At.y);
+					for (const auto& [k, v] : G.Me().Carried) std::printf(",arms %s %d", k.c_str(), v);
+					for (const auto& [k, v] : n) std::printf(",%s %d", k.c_str(), v);
+					std::printf("\n");
+				}
+				if (!StopAt.empty() && G.HitoOpen(StopAt)) return;
 				if (ClayRound()) continue;
 				const int site = G.CurrentSiteIndex();
 				const bool stones = !G.Owns("axe") || (site >= 0 && G.MaterialNeeded(site, "stone") > G.Available("stone") && G.Count("coin") > 0.4 * NextCost());
@@ -407,6 +489,14 @@ namespace
 					Work(rock);
 					if (!G.Owns("axe") || site < 0) SellAll();
 					else if (G.CanDeliver(site)) { Walk(G.Sites[static_cast<size_t>(site)].At); G.Deliver(site); }
+					continue;
+				}
+				if (Doing == "stone" && G.GateOpen("stone_bench")) { StoneRound(); continue; }
+				// (with fellers and porters at work this player lets the axe be: cuts, sends down, buys, and looks on)
+				if (Doing == "bots" && G.BotCount("feller") >= 3 && G.BotCount("porter") >= 2 && !stones)
+				{
+					if (G.Count("log") * 4 + G.Count("plank") + G.Count("planed") > 40) SellAll();
+					Wait(6.0f);
 					continue;
 				}
 				const int pine = Nearest("wood");
@@ -424,6 +514,13 @@ namespace
 					SellAll();
 					if (lying < 0) { Wait(2.0f); continue; }
 					Walk(G.Nodes[static_cast<size_t>(lying)].At);
+				}
+				// (with porters the logs are theirs: now and then down to the bench, to cut and send what they have piled)
+				if (Doing == "bots" && G.BotCount("porter") >= 2)
+				{
+					if (G.Count("log") * 4 + G.Count("plank") > 60 + G.Stats().Load) SellAll();
+					else if (pine < 0) Wait(2.0f);
+					continue;
 				}
 				for (size_t i = 0; i < G.Nodes.size(); ++i)
 				{
@@ -447,6 +544,37 @@ namespace
 		p.Rng.seed(static_cast<unsigned>(seed));
 		p.Limit = 60.0 * minutes;
 		p.Run();
+		return 0;
+	}
+
+	// One path to hito 1, in a line: when each gate was passed, and where the coins came from.
+	Player PathGame(const Content& content, const std::string& path, int seed, bool saver, bool log, double minutes)
+	{
+		Player p;
+		p.Saver = saver;
+		p.Path = path;
+		p.StopAt = "hito1";
+		p.G.Start(content, content.Layout);
+		p.Extras = p.Trades = true;
+		p.Log = log;
+		p.Rng.seed(static_cast<unsigned>(seed));
+		p.Limit = 60.0 * minutes;
+		p.Run();
+		return p;
+	}
+	int PathLine(const Content& content, const std::string& path, int seed, bool saver, bool log)
+	{
+		const Player p = PathGame(content, path, seed, saver, log, path == "random" ? 160.0 : 85.0);
+		std::string keys;
+		for (const char* k : { "axe", "house1", "house2", "house3", "hito1" })
+		{
+			double at = -1.0;
+			for (const auto& [id, t] : p.Keys) if (id == k) at = t / 60.0;
+			char buf[32];
+			std::snprintf(buf, sizeof buf, ",%.1f", at);
+			keys += buf;
+		}
+		std::printf("PATH,%s,%d,%s%s,%.2f,%.2f,%.1f,%zu\n", path.c_str(), seed, saver ? "saver" : "fast", keys.c_str(), p.StoneCoins / static_cast<double>(p.G.CoinsEarned), static_cast<double>(p.G.BotEarned) / static_cast<double>(p.G.CoinsEarned), p.Hands / (p.T / 60.0), p.G.Bots.size());
 		return 0;
 	}
 
@@ -534,6 +662,7 @@ int GBTest_incremental_skills(int argc, char** argv)
 	if (failures) return 1;
 	if (argc > 1 && std::string(argv[1]) == "rounds") return PaceRounds(content, argc > 2 ? std::atoi(argv[2]) : 3, argc > 3 ? std::atoi(argv[3]) : 1);
 	if (argc > 1 && std::string(argv[1]) == "curve") return Curve(content, argc > 2 ? std::atof(argv[2]) : 240.0, argc > 3 ? std::atoi(argv[3]) : 1, argc > 5 && std::string(argv[5]) == "saver");
+	if (argc > 1 && std::string(argv[1]) == "path") return PathLine(content, argc > 2 ? argv[2] : "wood", argc > 3 ? std::atoi(argv[3]) : 1, argc > 5 && std::string(argv[5]) == "saver", argc > 6);
 	if (argc > 1 && std::string(argv[1]) == "pace") return Pace(content, argc > 2 ? std::atof(argv[2]) : 60.0, argc > 3 ? std::atoi(argv[3]) : 3);
 
 	// ---- the tiers

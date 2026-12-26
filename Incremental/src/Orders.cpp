@@ -85,6 +85,8 @@ namespace GB::Incremental
 				{ "flume", In(sites, [](Game& g, int i, const Order&) { g.Flume(i); }) },
 				{ "pushFloating", [](Game& g, const Order& o) { g.PushFloating(o.Float(0, 0.0f, 1.0f), o.Float(1, 0.0f, 1.0f)); } },
 				{ "payHito", In([](Game& g) { return g.Hitos.size(); }, [](Game& g, int i, const Order&) { g.PayHito(i); }) },
+				{ "pin", [](Game& g, const Order& o) { g.Pin(o.Word(0)); } },
+				{ "trade", Word([](Game& g, const std::string& w, const Order&) { g.ChooseTrade(w); }) },
 				{ "sell", [](Game& g, const Order& o)
 				{
 					const Economy::Stall* at = nullptr;

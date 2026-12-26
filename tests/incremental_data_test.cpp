@@ -130,10 +130,10 @@ int GBTest_incremental_data(int argc, char** argv)
 		for (size_t i = 1; i < curve.size(); ++i)
 		{
 			const double ratio = curve[i].Coin / curve[i - 1].Coin;
-			const bool ok = afterHito ? ratio >= 1.8 && ratio <= 3.1 : ratio >= 1.3 && ratio <= 3.05;
+			const bool ok = afterHito ? ratio >= 1.8 && ratio <= 3.1 : ratio >= 1.1 && ratio <= 3.05;
 			char buf[64];
 			std::snprintf(buf, sizeof buf, "%.2f", ratio);
-			Expect(ok, curve[i].Id + " costs x" + buf + " " + curve[i - 1].Id + (afterHito ? " (x1.8 to x3 after hito 1)" : " (about x2 up to hito 1)"));
+			Expect(ok, curve[i].Id + " costs x" + buf + " " + curve[i - 1].Id + (afterHito ? " (x1.8 to x3 after hito 1)" : " (up to x3, several works at once before hito 1)"));
 			if (curve[i].Id == "hito1") afterHito = true;
 		}
 		std::printf("key curve:");

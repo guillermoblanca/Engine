@@ -156,6 +156,12 @@ namespace GB::Incremental
 		std::vector<std::string> Gives;   // the tools it gives when built (house F4: the pick, free with the phase)
 		// what it raises for the automatons once built (house F3: battery 240 s, chargerSlots 6, botAxe 4); the largest of the goals built counts
 		std::map<std::string, float> Provides;
+		// the first stretch's open order (the director 2026-12-26): After: the goal built before this one is offered; Work: one of the works the
+		// player chooses among; Works: how many of those must stand first (a house: any of them); Trade: the trade whose path it is
+		std::string After, Trade;
+		bool Work = false;
+		int Works = 0;
+		std::string Since;      // a save from before this goal existed has it built once that goal is (it already had what this one opens now)
 		std::vector<std::string> Later;   // what it opens that is not in the game yet (English keys of lang/es.json): "comes later"
 	};
 
@@ -165,6 +171,8 @@ namespace GB::Incremental
 		std::string Id, Age;
 		std::map<std::string, int> Cost;
 		std::string After;          // the goal that must be built before it is offered ("" = not in this version yet)
+		std::vector<std::string> Takes;   // the wares it takes at their price x Pays instead of its coins (hito 1: planks, dressed stone)
+		float Pays = 1.0f;
 		float WorkSeconds = 0.0f;   // its work, once paid, before its zones open
 	};
 
@@ -201,6 +209,13 @@ namespace GB::Incremental
 			return nullptr;
 		}
 		std::vector<Goal> Goals;
+		// the player's trade (the director 2026-12-26): its branches of the tree and, with Bots, the automatons cost Discount less. One at a
+		// time, changed once a day; it closes nothing and makes nothing dearer
+		struct Trade { std::string Id; std::vector<std::string> Branches; bool Bots = false; };
+		std::vector<Trade> Trades;
+		float TradeDiscount = 0.0f;
+		std::string TradeAfter;   // the goal that opens the choice
+		const Trade* FindTrade(const std::string& id) const { for (const Trade& t : Trades) if (t.Id == id) return &t; return nullptr; }
 		const Goal* FindGoal(const std::string& id) const;
 		std::vector<Hito> Hitos;
 		// the key purchases in the order they are played and their price (economia-progresion-v3.md 2.2): the goals, tools and hitos cost what

@@ -481,6 +481,11 @@ ELEMENTS = {
                     note="T4's mouth at the mine yard: ore and ingots go down to the quarry, then by T3 to the dock (v3 5)"),
     "sawmill_stall": E("prop", [2.4, 2.0], 2.4, [part("inc_sale_stall")], obstacle=0.9, site=True,
                        note="the sawmill's own sale stall, opened with T2: the planks sold from up here (v3 5)"),
+    "stone_bench": E("station", [2.6, 1.4], 1.6, [part("inc_workbench"), part("inc_block", (-0.1, 0.9, 0.0), (0, 8, 0)), part("inc_block", (1.5, 0.0, 0.1), (0, 82, 0)),
+                     part("inc_block", (1.52, 0.5, 0.05), (0, 95, 0)), part("inc_block", (-1.45, 0.0, 0.3), (0, 20, 0))], obstacle=0.8, site=True,
+                     note="the stone path's bench by the quarry: a block on the banker, the pick against it, the dressed blocks beside (hands.json recipes)"),
+    "bot_workshop": E("station", [2.8, 2.0], 1.9, [part("inc_furn_carpenter"), part("inc_furn_tool_rack", (0.0, 0.0, -0.9))], obstacle=1.0, site=True,
+                      note="the automatons' path: the bench where they are put together, its tools behind"),
     "garden_bed": E("prop", [2.4, 1.2], 0.45, [part("inc_garden_bed")], site=True, note="a garden bed of the vega (the house's F2 opens four, decisiones 2026-12-22 3)"),
 }
 
@@ -556,7 +561,7 @@ LAYOUT_V3 = [
     ("rock_mound", "cantera", 51.0, 31.0, 30, 0.6), ("rock_mound", "cantera", 36.5, 31.2, -40, 0.55),
     ("cobbles", "cantera", 36.0, 20.0, 0, 0.9), ("work_shed", "cantera", 31.5, 25.0, 90, 0.8),
     ("rails", "cantera", 46.0, 15.6, 90, 0.7), ("mine_cart", "cantera", 48.0, 15.6, 90, 1.0), ("barrels", "cantera", 30.0, 29.6, 0, 1.0),
-    ("stone_chute", "cantera", 31.0, 15.0, facing_of(T3_LINE[0], T3_LINE[1]), 1.0),
+    ("stone_chute", "cantera", 31.0, 15.0, facing_of(T3_LINE[0], T3_LINE[1]), 1.0), ("stone_bench", "cantera", 30.5, 19.0, 0, 1.0),
     # 4 the sawmill (up west): the workbench and the saw bench under the big shed by the east edge, the planer under the small one, the log
     # pile at the end of T1, the plank pile, the mouth of T2 and the sawmill's stall by the west corner
     ("log_pile", "serreria", LOG_PILE[0], LOG_PILE[1], -90, 1.0, 0.0),
@@ -574,7 +579,7 @@ LAYOUT_V3 = [
     # 6 the water saw on the stream's fall beside the sawmill
     ("water_saw", "salto", WATER_SAW[0], WATER_SAW[1], 0, 1.0),
     # 7 the automatons' station in the middle (its terrace's north half; the south half is the queue)
-    ("bot_station", "estacion", 20.0, 63.0, -90, 1.0),
+    ("bot_station", "estacion", 20.0, 63.0, -90, 1.0),  ("bot_workshop", "estacion", 15.5, 57.0, 0, 1.0),
     ("crates", "estacion", 28.0, 64.0, 0, 1.0), ("barrels", "estacion", 12.0, 55.0, 0, 1.0),
     # the small chargers by the works (the director 2026-12-22; economy.json bots posts): stakes until bought. In the quarry among its rocks,
     # on the pinar's east flat by the pines, in the forest by hito 1's pass (flat ground, 3 m clear of every other element)

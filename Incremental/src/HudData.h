@@ -32,6 +32,9 @@ namespace GB::Incremental
 	GoalView ViewOf(const Game& g, Meta what);
 	// What the panel calls the goal: a tool to work with that can already be made and costs no more than the next goal, or else that goal
 	// (the director 2026-12-26: the hand saw went unseen under a house twice as dear).
+	// The tools to fell and to saw that can be made now (their bench built) and are not owned; `bench`: the site of each.
+	struct ToolOffer { const Tool* What = nullptr; int Bench = -1, Coins = 0; };
+	std::vector<ToolOffer> ToolsOffered(const Game& g);
 	GoalView CurrentGoal(const Game& g);
 
 	// What comes in, as the game goes: marks of its counters once a second. The coins are those of what was sold and collected (Game::Earn: the

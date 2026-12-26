@@ -149,6 +149,8 @@ int GBTest_incremental_coop(int, char**)
 			{ "buyStall", none, [&](Game& g) { for (const Economy::Stall& s : content.Econ.Stalls) if (g.StallOffered(s.Element)) { g.BuyStall(s.Element); return; } g.BuyStall("none"); } },
 			{ "buy", none, [&](Game& g) { for (const Perk& p : content.Hand.Perks) if (g.Offer(p.Id).Affordable) { g.Buy(p.Id); return; } } },
 			{ "buyBot", none, [](Game& g) { g.BuyBot("porter"); } },
+			{ "pin", [](Game& g) { g.Sites[1].Built = false; }, [](Game& g) { g.Pin(g.Sites[1].Target->Id); } },
+			{ "trade", none, [](Game& g) { g.ChooseTrade("stone"); } },
 			{ "buyPost", none, [](Game& g) { g.BuyPost(0); } },
 			{ "upgradeAuto", none, [&](Game& g) { for (const Hands::Recipe& r : content.Hand.AutoRecipes) if (g.CanUpgradeAuto(r.Goal)) { g.UpgradeAuto(r.Goal); return; } } },
 			{ "buyFurniture", none, [&](Game& g) { for (const Hands::Furniture& f : content.Hand.FurnitureList) if (g.OfferFurniture(f.Id).Affordable) { g.BuyFurniture(f.Id); return; } } },

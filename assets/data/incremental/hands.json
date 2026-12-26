@@ -18,12 +18,12 @@
   "_chutes": "the family of chutes (economia-progresion-v3.md 6): T2 (plank_chute) takes the planks at its mouth by the sawmill, the arms' and the pile's (planed first), and slides them down to the box, where they are sold on arrival; T3 (stone_chute) the stones of the arms and the pile at the quarry: to the current goal's site while its materials still need stone (feeds: the house's pile), otherwise sold at the box. resources: what its mouth takes, in order; to: box (sold on arrival, the sale branches and the luck at their expected value) or pile; seconds: the run (T1 14 m in 7 s; T2 74 m, T3 22 m). Their lines are the island's (island.json chutes)",
   "chutes": [
     { "element": "plank_chute", "seconds": 12, "resources": [ "planed", "plank" ], "to": "box" },
-    { "element": "stone_chute", "seconds": 6, "resources": [ "stone" ], "to": "box", "feeds": true }
+    { "element": "stone_chute", "seconds": 6, "resources": [ "cut_stone", "stone" ], "to": "box", "feeds": true }
   ],
   "_luck": "luck (economia-progresion-v3.md 4, branches 4 and 9): a fortune strike does fortuneMultiplier x damage; a golden tree or load of stone pays goldenMultiplier x the box value of what it gives (in coins, on top of the yield); a lucky unit sold pays saleLuckyMultiplier x, a jackpot unit saleJackpotMultiplier x",
   "luck": { "fortuneMultiplier": 5, "goldenMultiplier": 10, "saleLuckyMultiplier": 3, "saleJackpotMultiplier": 10 },
   "_helpers": "the automatons by trade (economia-progresion-v3.md 5; economy.json bots): home: the element of the station they start at and recharge at (decisiones 2026-12-22 5: only there); spots: its charger places (local metres, the station's front +Z), the first chargerSlots of them in use (the queue waits in front, queueAt); they walk the island's paths at speed m/s (the tree's Ruedas engrasadas multiply it) and stop within reach m of what they work. battery: seconds of work (walking included) before they go back to charge for recharge seconds in a free place (the house's F3 provides more: economy.json goals provides). feller: damage every interval s (the house's F3 gives it an axe: provides botAxe, its x on wood); without porters it carries its own logs, at soloCarryFactor of its pace. porter: pickSeconds to take a log (the tree's Manos de madera divide them), carry logs a trip (Cesta de mimbre adds one, or planksPerLoad planks, or stonesPerLoad stones). mason: strikes the rock with damage every interval (Manos de madera multiply it), a stone for each of the rock's health, carry stones a trip (+stonesPerLoad a level of Cesta de mimbre). sawyer: a log of the pile every sawSeconds (Manos de madera divide them) into the bench's planks. lyingWarn: logs lying felled by the fellers over which the panel says the porters do not keep up. cap: the automatons of each trade at the start (economy.json bots cap overrides it)",
-  "helpers": { "home": "bot_station", "woods": [ "pinar", "bosque" ], "speed": 2.0, "damage": 0.7, "woodDamage": 2.5, "interval": 1.2, "reach": 1.2, "carry": 1, "cap": 2,
+  "helpers": { "home": "bot_station", "woods": [ "pinar", "bosque" ], "speed": 2.0, "damage": 0.7, "woodDamage": 3.5, "interval": 1.2, "reach": 1.2, "carry": 1, "cap": 2,
     "battery": 120, "recharge": 15, "chargerSlots": 3, "soloCarryFactor": 0.25, "pickSeconds": 2, "sawSeconds": 4, "planksPerLoad": 3, "stonesPerLoad": 3, "lyingWarn": 10,
     "waitAfter": 2, "waitLook": 1.5,
     "spots": [ [-1.8, -0.5], [0, -0.5], [1.8, -0.5], [-1.8, 0.9], [0, 0.9], [1.8, 0.9] ], "queueAt": [0, 3.2],
@@ -143,7 +143,8 @@
   "recipes": [
     { "station": "workbench",        "input": "log",   "output": "plank",  "perInput": 3, "seconds": 0 },
     { "station": "better_saw_bench", "input": "log",   "output": "plank",  "perInput": 4, "seconds": 0 },
-    { "station": "planer",           "input": "plank", "output": "planed", "perInput": 1, "seconds": 0 }
+    { "station": "planer",           "input": "plank", "output": "planed", "perInput": 1, "seconds": 0 },
+    { "station": "stone_bench",      "input": "stone", "output": "cut_stone", "perInput": 1, "seconds": 0 }
   ],
   "_autoRecipes": "what a built goal works alone: every seconds it takes one input of the stock and adds perInput of output (the water saw, economia-progresion-v3.md 6: a log every 3 s, 4 planks; levels: its big wheel)",
   "autoRecipes": [
@@ -191,15 +192,15 @@
       { "id": "sale_brand",   "branch": "sale",      "cost": 5000, "growth": 1.45, "levels": 10, "requires": "sale_haggle", "requiresLevel": 5, "after": "house2", "effects": { "sale": 0.15 } },
       { "id": "sale_lucky",   "branch": "saleLuck",  "cost": 40,   "growth": 1.64, "levels": 10, "effects": { "saleLucky": 0.02 } },
       { "id": "sale_jackpot", "branch": "saleLuck",  "cost": 5000, "growth": 1.5,  "levels": 10, "requires": "sale_lucky", "requiresLevel": 10, "after": "house2", "effects": { "saleJackpot": 0.005 } },
-      { "id": "bot_gather",   "branch": "botGather", "cost": 184,  "growth": 1.69,  "levels": 8, "merged": 2, "after": "house1", "effects": { "botGather": 0.24 }, "_doc": "with the house's phase F1 (house1). The pace of the porters (picking up), the masons (striking) and the sawyers (sawing)" },
-      { "id": "cap_mason",    "branch": "botGather", "cost": 600,  "growth": 3.0,  "levels": 4,  "after": "house1", "afterLevels": { "3": "house3" }, "effects": { "capMason": 1 } },
+      { "id": "bot_gather",   "branch": "botGather", "cost": 184,  "growth": 1.69,  "levels": 8, "merged": 2, "after": "bot_workshop", "effects": { "botGather": 0.24 }, "_doc": "with the house's phase F1 (house1). The pace of the porters (picking up), the masons (striking) and the sawyers (sawing)" },
+      { "id": "cap_mason",    "branch": "botGather", "cost": 600,  "growth": 3.0,  "levels": 4,  "after": "bot_workshop", "afterLevels": { "3": "house3" }, "effects": { "capMason": 1 } },
       { "id": "saw_blade",    "branch": "botGather", "cost": 2000, "growth": 3.0,  "levels": 4,  "after": "better_saw_bench", "afterLevels": { "3": "house3" }, "effects": { "botSaw": 0.25 }, "_doc": "the director 2026-12-22: one bench, one sawyer (economy.json bots cap 1); this node, once Otro aserrador, makes it saw faster: +25 % a level (a log in 4 -> 2 s at level 4, Manos de madera on top)" },
-      { "id": "bot_fell",     "branch": "botFell",   "cost": 276,  "growth": 1.69,  "levels": 8, "merged": 2, "after": "house2", "effects": { "botDamage": 0.24 }, "_doc": "with the house's phase F2 (house2). The fellers' damage a strike (x the house's F3 axes on wood)" },
-      { "id": "cap_feller",   "branch": "botFell",   "cost": 3000, "growth": 3.0,  "levels": 4,  "after": "house2", "afterLevels": { "3": "house3" }, "effects": { "capFeller": 1 } },
-      { "id": "bot_move",     "branch": "botMove",   "cost": 184,  "growth": 1.69,  "levels": 8, "merged": 2, "after": "house1", "effects": { "botSpeed": 0.16 } },
-      { "id": "bot_charge",   "branch": "botMove",   "cost": 400,  "growth": 1.6,  "levels": 8,  "after": "house1", "effects": { "botCharge": 0.25 }, "_doc": "the director 2026-12-22: the charge faster at every charger, +25 % a level: 15 s -> 12, 10, 8.6, 7.5 ... 5 s at level 8 (400 to 10.7 K, 28.6 K in all)" },
-      { "id": "bot_load",     "branch": "botLoad",   "cost": 300,  "growth": 2.2,  "levels": 5,  "after": "house1", "effects": { "botCarry": 1 } },
-      { "id": "cap_porter",   "branch": "botLoad",   "cost": 500,  "growth": 3.0,  "levels": 4,  "after": "house1", "afterLevels": { "3": "house3" }, "effects": { "capPorter": 1 } }
+      { "id": "bot_fell",     "branch": "botFell",   "cost": 276,  "growth": 1.69,  "levels": 8, "merged": 2, "after": "house1", "effects": { "botDamage": 0.24 }, "_doc": "with the house's phase F2 (house2). The fellers' damage a strike (x the house's F3 axes on wood)" },
+      { "id": "cap_feller",   "branch": "botFell",   "cost": 3000, "growth": 3.0,  "levels": 4,  "after": "house1", "afterLevels": { "3": "house3" }, "effects": { "capFeller": 1 } },
+      { "id": "bot_move",     "branch": "botMove",   "cost": 184,  "growth": 1.69,  "levels": 8, "merged": 2, "after": "bot_workshop", "effects": { "botSpeed": 0.16 } },
+      { "id": "bot_charge",   "branch": "botMove",   "cost": 400,  "growth": 1.6,  "levels": 8,  "after": "bot_workshop", "effects": { "botCharge": 0.25 }, "_doc": "the director 2026-12-22: the charge faster at every charger, +25 % a level: 15 s -> 12, 10, 8.6, 7.5 ... 5 s at level 8 (400 to 10.7 K, 28.6 K in all)" },
+      { "id": "bot_load",     "branch": "botLoad",   "cost": 300,  "growth": 2.2,  "levels": 5,  "after": "bot_workshop", "effects": { "botCarry": 1 } },
+      { "id": "cap_porter",   "branch": "botLoad",   "cost": 500,  "growth": 3.0,  "levels": 4,  "after": "bot_workshop", "afterLevels": { "3": "house3" }, "effects": { "capPorter": 1 } }
     ]
   }
 }

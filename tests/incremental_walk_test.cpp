@@ -557,6 +557,41 @@ int GBTest_incremental_walk(int argc, char** argv)
 				2.0f * reach, approaches, worst, ok ? "held" : "JUMPED OVER");
 		}
 		std::printf("gates: %d of %d closed passes and caves not jumped over\n", held, tried);
+		// a hito is paid at its pillar while its pass is still shut: from the open side one gets within the hand's reach of it
+		for (const Placement& p : placements)
+		{
+			if (p.Element != "hito_pillar") continue;
+			const Feature* pass = nullptr;
+			for (const Feature& f : is.Passes) if (f.Id == p.Hito && !pass) pass = &f;
+			if (!pass) continue;
+			const glm::vec2 pillar(p.X, p.Z), way = glm::normalize(PlanToWorld(pass->At + glm::vec2(std::cos(glm::radians(pass->Facing)), std::sin(glm::radians(pass->Facing)))) - PlanToWorld(pass->At)), side(-way.y, way.x);
+			const glm::vec3 aim(pillar.x, ground(pillar.x, pillar.y) + 1.0f, pillar.y);
+			// (along the path to the heap, then on toward each spot round the pillar, on foot and jumping; the best the aim gets: along the look the
+			// hand's reach and the pillar's half metre)
+			float nearest = 1e9f;
+			glm::vec2 where(0.0f);
+			for (int k = 0; k < 24; ++k)
+				for (const float ring : { 0.6f, 2.0f, 3.0f })
+					for (const bool jump : { false, true })
+					{
+						const float a = 0.2617994f * static_cast<float>(k);
+						const glm::vec2 to = pillar + ring * glm::vec2(std::cos(a), std::sin(a));
+						pc.SetPosition(shut, PlanToWorld(pass->At).x - 5.0f * way.x, PlanToWorld(pass->At).y - 5.0f * way.y, 0.0f);
+						for (float t = 0.0f; t < 4.0f; t += kDt)
+						{
+							const glm::vec2 at(pc.GetPosition().x, pc.GetPosition().z);
+							if (glm::distance(at, to) < 0.2f) break;
+							StepToward(pc, shut, to - at, false, jump);
+							const float d = glm::length(aim - (pc.GetPosition() + glm::vec3(0.0f, 1.65f, 0.0f)));
+							if (d < nearest) { nearest = d; where = { pc.GetPosition().x, pc.GetPosition().z }; }
+						}
+					}
+			const glm::vec2 stood = WorldToPlan(where.x, where.y);
+			std::printf("    from plan (%.1f, %.1f), ground %.2f against %.2f\n", stood.x, stood.y, ground(where.x, where.y), ground(pillar.x, pillar.y));
+			const glm::vec2 q = WorldToPlan(p.X, p.Z);
+			std::printf("  %s: its pillar at plan (%.1f, %.1f), %.1f m past the pass; from the open side the eye gets to %.2f m of it\n", p.Hito.c_str(), q.x, q.y, glm::dot(pillar - PlanToWorld(pass->At), way), nearest);
+			Expect(nearest < content.Hand.Reach + 0.4f, p.Hito + "'s pillar is within the hand's reach while its pass is shut");
+		}
 		Expect(tried > 0 && held == tried, "the closed passes' rubble and the closed caves' mouths are not jumped over");
 	}
 

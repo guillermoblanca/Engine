@@ -69,6 +69,7 @@ namespace
 
 int GBTest_incremental_loop(int argc, char** argv)
 {
+	std::setvbuf(stdout, nullptr, _IONBF, 0);   // (what failed is seen even if it stops halfway)
 	const bool look = argc > 1 && std::string(argv[1]) == "real";   // (on the ground of the game's look)
 	const std::string dir = !look && argc > 1 ? argv[1] : DefaultContentDir();
 	Content content;
@@ -156,9 +157,9 @@ int GBTest_incremental_loop(int argc, char** argv)
 	(void)stall;
 	std::vector<int> house;
 	for (int k = 1; k <= 5; ++k) house.push_back(FindSite(g, "house_f" + std::to_string(k)));
-	Expect(workbench == 0 && chute == 1 && plankChute == 2 && house[0] == 3 && better == 4 && house[1] == 5 && planer == 6 && stoneChute == 7 && waterSaw == 8 &&
-		house[2] == 9 && flume == 10 && house[3] == 11 && house[4] == 12 && g.Sites.size() == 13,
-		"the sites in v3's order (economia-progresion-v3.md 1): workbench, T1, T2, house F1, improved bench, F2, planer, T3, water saw, F3, the flume after hito 1, F4, F5");
+	Expect(workbench == 0 && chute == 1 && FindSite(g, "stone_bench") == 2 && FindSite(g, "bot_workshop") == 3 && plankChute == 4 && house[0] == 5 && better == 6 && stoneChute == 7 && house[1] == 8 &&
+		planer == 9 && waterSaw == 10 && house[2] == 11 && flume == 12 && house[3] == 13 && house[4] == 14 && g.Sites.size() == 15,
+		"the sites by chapter: workbench; T1, stone bench, workshop, T2, house F1; improved bench, T3, F2; planer, water saw, F3; the flume after hito 1, F4, F5");
 	if (workbench < 0 || better < 0 || chute < 0 || planer < 0 || waterSaw < 0 || flume < 0 || plankChute < 0 || stoneChute < 0) { std::printf("FAILED (%d failures)\n", g_Failures); return 1; }
 	for (int h : house) if (h < 0) { std::printf("FAILED: a house phase has no site\n"); return 1; }
 	for (const SiteInstance& s : g.Sites) Expect(s.Target->Resource == "coin", s.Target->Id + " is paid in coins (one coin for everything)");
@@ -222,12 +223,13 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(!p.Buy("dmg_edge"), "hito 1 does not open it");
 		BuildGoal(p, "house2");
 		Expect(p.Buy("dmg_edge"), "with the house's F2 built it can be bought");
-		Expect(p.Offer("bot_fell").Gate.empty() && p.Offer("saw_blade").Gate == "better_saw_bench", "F2 opens the feller's nodes; the sawyer's blade waits for the improved bench");
-		Expect(p.Offer("bot_move").Locked && p.Offer("bot_move").Gate == "house1" && p.Offer("cap_mason").Locked, "the automatons' nodes wait for the house's F1");
+		Expect(p.Offer("bot_fell").Gate == "house1" && p.Offer("saw_blade").Gate == "better_saw_bench", "the feller's nodes wait for F1, the sawyer's blade for the improved bench");
+		Expect(p.Offer("bot_move").Locked && p.Offer("bot_move").Gate == "bot_workshop" && p.Offer("cap_mason").Locked, "the automatons' nodes wait for their workshop");
 		Game q;
 		q.Start(content, content.Layout);
 		q.Stock["coin"] = 10000000;
 		BuildGoal(q, "house1");
+		BuildGoal(q, "bot_workshop");
 		Expect(q.Buy("cap_mason") && q.Buy("cap_mason") && !q.Buy("cap_mason") && q.Offer("cap_mason").Gate == "house3", "Otro cantero: levels 1 and 2, then 3 waits for the house's F3 (afterLevels)");
 		BuildGoal(q, "house3");
 		Expect(q.Buy("cap_mason"), "with F3 built, level 3");
@@ -365,14 +367,14 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Game hs;
 		hs.Start(content, content.Layout);
 		for (const std::string& id : { "workbench", "log_chute", "plank_chute" }) BuildGoal(hs, id);
-		Expect(hs.CurrentSiteIndex() == house[0] && hs.Sites[static_cast<size_t>(house[0])].Target->Replaces == "house_f0", "the house's F1 is the goal after T2; it replaces the ruin");
+		Expect(hs.SiteOpen(house[0]) && hs.Sites[static_cast<size_t>(house[0])].Target->Replaces == "house_f0", "the house's F1 is open with two works; it replaces the ruin");
 		hs.Stock["coin"] = 1499;
 		Expect(!hs.CanDeliver(house[0]), "F1: 1,499 coins are not enough (1.5 K, paid whole)");
 		hs.Stock["coin"] = 1500;
 		Expect(hs.Deliver(house[0]) == 1500 && hs.Built("house1") && hs.Count("coin") == 0, "F1 paid whole");
-		BuildGoal(hs, "better_saw_bench");
+		for (const std::string& id : { "bot_workshop", "better_saw_bench" }) BuildGoal(hs, id);
 		const int f2 = house[1];
-		Expect(hs.CurrentSiteIndex() == f2 && hs.MaterialNeeded(f2, "stone") == 60, "F2 asks 9 K coins and 60 stones");
+		Expect(hs.SiteOpen(f2) && hs.MaterialNeeded(f2, "stone") == 60, "F2 asks 9 K coins and 60 stones");
 		Expect(!hs.ZoneOpen("vega"), "the vega is closed before F2");
 		hs.Stock["stone"] = 25;
 		Expect(hs.SaleLot().first != "stone", "the box keeps the stone F2 still needs");
@@ -388,7 +390,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(hs.HitoOffered(h1Index(hs)), "hito 1 is offered after the house's F3");
 		OpenHito(hs, "hito1");
 		BuildGoal(hs, "log_flume");
-		Expect(hs.CurrentSiteIndex() == house[3], "after the flume, the goal is the house's F4");
+		Expect(hs.SiteOpen(house[3]), "after the flume, open: the house's F4");
 		hs.Stock["coin"] = 1200000;
 		hs.Stock["stone"] = 700;
 		Expect(hs.Deliver(house[3]) == 1200700 && hs.Owns("pick") && hs.ZoneOpen("mina"), "F4 gives the pick (free) and opens the mine");
@@ -420,7 +422,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		// T3 feeds the house's F2, then sells
 		for (const std::string& id : { "workbench", "log_chute", "house1", "better_saw_bench", "stone_chute" }) BuildGoal(c, id);
 		c.Me().Carried["stone"] = 70;
-		Expect(c.CurrentSiteIndex() == house[1] && c.Chute(stoneChute) == 70, "70 stones down T3 while F2 is the goal");
+		Expect(c.SiteOpen(house[1]) && c.CurrentSiteIndex() != house[1] && c.Chute(stoneChute) == 70, "70 stones down T3 while F2 is open, though it is not the goal");
 		const int before = c.Count("coin");
 		c.Tick(content.Hand.FindChute("stone_chute")->Seconds + 6.0f);
 		Expect(c.MaterialNeeded(house[1], "stone") == 0 && c.SlideFed == 60 && c.Count("coin") == before + 10 * 3, "60 to the house's pile, the 10 over sold (30 coins)");
@@ -445,6 +447,8 @@ int GBTest_incremental_loop(int argc, char** argv)
 			k.Stock["coin"] = static_cast<int>(std::min(e.Coin * 2.0 + 1000.0, 2.0e9));
 			if (const Goal* goal = content.Econ.FindGoal(e.Id))
 			{
+				Expect(k.CanPin(e.Id), "key curve: " + e.Id + " is offered when its turn comes");
+				if (k.CurrentSiteIndex() < 0 || k.Sites[static_cast<size_t>(k.CurrentSiteIndex())].Target != goal) k.Pin(e.Id);
 				const int cur = k.CurrentSiteIndex();
 				const bool here = cur >= 0 && k.Sites[static_cast<size_t>(cur)].Target == goal;
 				Expect(here, "key curve: " + e.Id + " is the current goal when its turn comes (current: " + (cur >= 0 ? k.Sites[static_cast<size_t>(cur)].Target->Id : std::string("none")) + ")");
@@ -494,15 +498,16 @@ int GBTest_incremental_loop(int argc, char** argv)
 		r.Stock["coin"] = 10000000;
 		Expect(!r.BotOpen("porter") && !r.BuyBot("porter") && r.Bots.empty(), "no automatons before the house's F1");
 		BuildGoal(r, "house1");
+		BuildGoal(r, "bot_workshop");
 		Expect(r.BotCost("porter") == 120 && r.BuyBot("porter") && r.BotCost("porter") == 228 && r.BuyBot("porter") && !r.CanBuyBot("porter") && r.BotCap("porter") == 2,
 			"porters: 120, 228, then the cap of 2");
 		r.PerkLevel["cap_porter"] = 1;
 		Expect(r.BotCap("porter") == 3 && r.BotCost("porter") == 433 && r.BuyBot("porter"), "Otro porteador: the cap 3, the third for 433");
-		Expect(r.BotOpen("mason") && r.BotCost("mason") == 150 && !r.BotOpen("sawyer") && !r.BotOpen("feller"), "F1 opens the porters and the masons (150)");
+		Expect(r.BotOpen("mason") && r.BotCost("mason") == 150 && !r.BotOpen("sawyer") && r.BotOpen("feller"), "the workshop opens the porters and the masons (150); F1 the fellers");
 		BuildGoal(r, "better_saw_bench");
-		Expect(r.BotOpen("sawyer") && r.BotCost("sawyer") == 800 && !r.BotOpen("feller"), "the improved bench opens the sawyers (800)");
+		Expect(r.BotOpen("sawyer") && r.BotCost("sawyer") == 800, "the improved bench opens the sawyers (800)");
 		BuildGoal(r, "house2");
-		Expect(r.BotOpen("feller") && r.BotCost("feller") == 2500, "the house's F2 opens the fellers (2,500)");
+		Expect(r.BotOpen("feller") && r.BotCost("feller") == 1500, "the fellers (1,500)");
 		r.PerkLevel["cap_feller"] = 4;
 		Expect(r.BotCap("feller") == 6, "the cap at most 6");
 		const HandStats s0 = r.Stats();
@@ -520,7 +525,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Game c;
 		c.Start(content, content.Layout);
 		c.LogRoutes = true;
-		for (const std::string& id : { "workbench", "log_chute", "plank_chute", "house1", "better_saw_bench" }) BuildGoal(c, id);
+		for (const std::string& id : { "workbench", "log_chute", "plank_chute", "bot_workshop", "house1", "better_saw_bench" }) BuildGoal(c, id);
 		c.Stock["coin"] = 100000;
 		c.Stock["log"] = 400;
 		c.PerkLevel["cap_mason"] = 2;   // four masons at the quarry: they run out together (one bench, one sawyer)
@@ -566,6 +571,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(z.NightBase == baseAtCap && z.SoldByYou > sold, "past its cap the pot stops filling (it never empties)");
 		// sleeping pays it and does not recharge: a porter at work keeps its battery
 		BuildGoal(z, "house1");
+		BuildGoal(z, "bot_workshop");
 		z.Stock["coin"] += 1000;
 		z.BuyBot("porter");
 		for (int k = 0; k < 30; ++k) z.Tick(1.0f);
@@ -576,7 +582,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		const DaySummary d = z.Sleep();
 		Expect(night > 0 && d.Night == night && z.Count("coin") == coinsBefore + static_cast<int>(night), "sleeping pays the night (+" + std::to_string(night) + ")");
 		Expect(d.Recharged == 0 && Near(z.Bots[0].Battery, battery) && z.Bots[0].Task == task, "sleeping recharges no automaton (decisiones 2026-12-22 23)");
-		Expect(d.Coins == d.SoldByYou + d.SoldAlone && d.SoldByYou > 0 && d.Built.size() == 1 && d.Built[0] == "house1", "the day's summary: who sold what, house F1 built");
+		Expect(d.Coins == d.SoldByYou + d.SoldAlone && d.SoldByYou > 0 && d.Built.size() == 2 && d.Built[0] == "bot_workshop" && d.Built[1] == "house1", "the day's summary: who sold what, house F1 built");
 		Expect(z.NightValue() == 0 && z.NightBase == 0.0 && z.Today().Coins == 0 && z.Sleep().Night == 0, "the pot is empty after the night: twice in a row pays nothing");
 
 		// the house's furniture (propuesta-casa-y-dormir.md 4.1): bought with coins at its room's phase, its bonus, the room complete
@@ -587,6 +593,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 			"no piece of a phase not built (the chest waits for F1)");
 		Expect(fu.OfferFurniture("furn_chest").Gate == "house1", "the chest says it comes with F1");
 		BuildGoal(fu, "house1");
+		BuildGoal(fu, "bot_workshop");
 		Expect(fu.HasFurniture("furn_bed_straw") && fu.FurnitureShown("furn_bed_straw") && !fu.FurnitureShown("furn_pallet"), "the straw bed comes free with F1, over the pallet");
 		const HandStats f0 = fu.Stats();
 		Expect(Near(f0.NightCap, hh.NightCap + 300.0f) && f0.Comfort == 2, "the straw bed: the night's cap 10 -> 15 min, comfort 2");
@@ -635,7 +642,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Game w;
 		w.Start(content, content.Layout);
 		w.LogRoutes = true;
-		for (const std::string& id : { "workbench", "log_chute", "plank_chute", "house1", "better_saw_bench" }) BuildGoal(w, id);
+		for (const std::string& id : { "workbench", "log_chute", "plank_chute", "bot_workshop", "house1", "better_saw_bench" }) BuildGoal(w, id);
 		int mine = -1, bots = -1;
 		for (size_t i = 0; i < w.Nodes.size() && (mine < 0 || bots < 0); ++i)
 		{
@@ -663,7 +670,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Game f;
 		f.Start(content, content.Layout);
 		f.LogRoutes = true;
-		for (const std::string& id : { "workbench", "log_chute", "plank_chute", "house1", "better_saw_bench", "house2" }) BuildGoal(f, id);
+		for (const std::string& id : { "workbench", "log_chute", "plank_chute", "bot_workshop", "house1", "better_saw_bench", "house2" }) BuildGoal(f, id);
 		f.Stock["coin"] = 10000;
 		f.BuyBot("feller");
 		for (int k = 0; k < 600; ++k) f.Tick(0.5f);
@@ -673,11 +680,11 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Game m;
 		m.Start(content, content.Layout);
 		m.LogRoutes = true;
-		for (const std::string& id : { "workbench", "log_chute", "plank_chute", "house1", "better_saw_bench" }) BuildGoal(m, id);
+		for (const std::string& id : { "workbench", "log_chute", "plank_chute", "bot_workshop", "house1", "better_saw_bench" }) BuildGoal(m, id);
 		m.Stock["coin"] = 1000;
 		m.BuyBot("mason");
 		m.BuyBot("mason");
-		const int f2 = m.CurrentSiteIndex();
+		const int f2 = house[1];
 		for (int k = 0; k < 600; ++k) m.Tick(0.5f);
 		Expect(f2 >= 0 && m.Sites[static_cast<size_t>(f2)].Target->Id == "house2" && m.MaterialNeeded(f2, "stone") < 60 && m.BotStonesFed > 0,
 			"two masons bring the house's F2 its stone (" + std::to_string(f2 >= 0 ? 60 - m.MaterialNeeded(f2, "stone") : 0) + " of 60 in 5 minutes)");
@@ -806,7 +813,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 	{
 		Game a;
 		a.Start(content, content.Layout);
-		for (const std::string& id : { "workbench", "log_chute", "plank_chute", "house1", "better_saw_bench", "house2" }) BuildGoal(a, id);
+		for (const std::string& id : { "workbench", "log_chute", "plank_chute", "bot_workshop", "house1", "better_saw_bench", "house2" }) BuildGoal(a, id);
 		a.Stock["coin"] = 100000;
 		for (const char* k : { "porter", "porter", "feller", "feller" }) a.BuyBot(k);
 		a.Stock["coin"] = 0;
@@ -837,7 +844,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		};
 		Game z;
 		z.Start(content, content.Layout);
-		for (const std::string& id : { "workbench", "log_chute", "plank_chute", "house1", "better_saw_bench" }) BuildGoal(z, id);
+		for (const std::string& id : { "workbench", "log_chute", "plank_chute", "bot_workshop", "house1", "better_saw_bench" }) BuildGoal(z, id);
 		z.Stock["coin"] = 1000;
 		z.BuyBot("porter");
 		z.Stock["coin"] = 0;
@@ -861,7 +868,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		// a feller with every pine down, a sawyer with no logs: they wait too, and work again when there is something
 		Game f;
 		f.Start(content, content.Layout);
-		for (const std::string& id : { "workbench", "log_chute", "plank_chute", "house1", "better_saw_bench", "house2" }) BuildGoal(f, id);
+		for (const std::string& id : { "workbench", "log_chute", "plank_chute", "bot_workshop", "house1", "better_saw_bench", "house2" }) BuildGoal(f, id);
 		for (NodeInstance& n : f.Nodes) if (n.Rule->Plant) { n.State = NodeState::Stump; n.Timer = -1e6f; }
 		f.Stock["coin"] = 10000;
 		f.BuyBot("feller");
@@ -884,7 +891,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 	{
 		Game q;
 		q.Start(content, content.Layout);
-		for (const std::string& id : { "workbench", "log_chute", "plank_chute", "house1", "better_saw_bench", "house3" }) BuildGoal(q, id);
+		for (const std::string& id : { "workbench", "log_chute", "plank_chute", "bot_workshop", "house1", "better_saw_bench", "house3" }) BuildGoal(q, id);
 		q.Stock["coin"] = 1000000;
 		q.PerkLevel["saw_blade"] = 4;
 		Expect(q.BotCap("sawyer") == 1 && q.BuyBot("sawyer") && !q.CanBuyBot("sawyer") && !q.BuyBot("sawyer"), "the sawyer: a cap of 1, whatever the tree");
@@ -900,6 +907,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 			Game c;
 			c.Start(content, content.Layout);
 			BuildGoal(c, "house1");
+			BuildGoal(c, "bot_workshop");
 			c.Stock["coin"] = 1000;
 			if (level > 0) c.PerkLevel["bot_charge"] = level;
 			c.BuyBot("porter");
@@ -926,7 +934,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(pinar >= 0 && quarry >= 0 && forest >= 0, "three posts: the quarry, the pinar, the forest");
 		p.Stock["coin"] = 1000000;
 		Expect(!p.PostOpen(pinar) && !p.BuyPost(pinar), "no post before the house's F1");
-		for (const std::string& id : { "workbench", "log_chute", "plank_chute", "house1", "better_saw_bench", "house2" }) BuildGoal(p, id);
+		for (const std::string& id : { "workbench", "log_chute", "plank_chute", "bot_workshop", "house1", "better_saw_bench", "house2" }) BuildGoal(p, id);
 		Expect(p.PostOpen(pinar) && p.PostOpen(quarry) && !p.PostOpen(forest), "F1 opens the pinar's and the quarry's; the forest's waits for hito 1");
 		const int coins = p.Count("coin");
 		Expect(p.BuyPost(pinar) && p.Count("coin") == coins - 4000 && !p.BuyPost(pinar), "the pinar's post: 4,000 coins, bought once");
@@ -957,7 +965,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(atPost == 3 && atStation == 1, "four fellers out of battery in the pinar: 3 charge at its post, the 4th at the station (" + std::to_string(atPost) + ", " + std::to_string(atStation) + ")");
 		Game m;
 		m.Start(content, content.Layout);
-		for (const std::string& id : { "workbench", "log_chute", "plank_chute", "house1" }) BuildGoal(m, id);
+		for (const std::string& id : { "workbench", "log_chute", "plank_chute", "bot_workshop", "house1" }) BuildGoal(m, id);
 		m.Stock["coin"] = 100000;
 		m.BuyPost(m.PostIndex("post_pinar"));
 		m.BuyBot("mason");
@@ -975,7 +983,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		{
 			Game a;
 			a.Start(content, content.Layout);
-			for (const std::string& id : { "workbench", "log_chute", "plank_chute", "house1", "better_saw_bench", "house2" }) BuildGoal(a, id);
+			for (const std::string& id : { "workbench", "log_chute", "plank_chute", "bot_workshop", "house1", "better_saw_bench", "house2" }) BuildGoal(a, id);
 			a.Stock["coin"] = 100000;
 			if (post) a.BuyPost(a.PostIndex("post_pinar"));
 			for (const char* k : { "porter", "porter", "feller", "feller" }) a.BuyBot(k);
@@ -1018,6 +1026,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		g.Stock["coin"] = 100000;
 		Expect(g.Beds.size() == 4 && !g.GardenOpen() && !g.UseBed(0) && !g.RoomOpen("kitchen") && g.BedsOwned() == 0, "four beds in the vega, closed before F2 (and the kitchen too)");
 		BuildGoal(g, "house1");
+		BuildGoal(g, "bot_workshop");
 		BuildGoal(g, "house2");
 		Expect(g.GardenOpen() && g.BedUsable(0) && g.RoomOpen("kitchen") && g.HasFurniture("furn_hearth"), "the house's F2 opens the garden and the kitchen with its hearth");
 		// the first bed free: taken and sown at one press, with its crop (tomato, potato, bean in turn)
@@ -1080,6 +1089,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Game k;
 		k.Start(content, content.Layout);
 		BuildGoal(k, "house1");
+		BuildGoal(k, "bot_workshop");
 		BuildGoal(k, "house2");
 		k.Me().Carried["veg_tomato"] = 2;
 		Expect(!k.CanCook() && !k.Cook(), "one kind of crop: no dish");

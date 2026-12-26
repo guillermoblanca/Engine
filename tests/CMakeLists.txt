@@ -424,6 +424,8 @@ gb_test(incremental_story incremental_story_test.cpp POOL GBRenderTests LINK GB:
 gb_test(incremental_arrival incremental_arrival_test.cpp POOL GBRenderTests LINK GB::Render IncrementalCore LABELS rapido)
 # the day: its clock, the sun, the moon, the skies and the light by the hour
 gb_test(incremental_day incremental_day_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido)
+# the open order of the first stretch: works in any order, the pinned goal, the trade, the hito paid in wares, old saves
+gb_test(incremental_paths incremental_paths_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido)
 gb_test(incremental_hud incremental_hud_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido)
 gb_test(incremental_telemetry incremental_telemetry_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido)
 gb_test(incremental_hours incremental_hours_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido)
