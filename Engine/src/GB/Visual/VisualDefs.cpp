@@ -370,6 +370,7 @@ namespace GB
 					m.SeasonTint = j.value("seasonTint", 0.0f);
 					if (!(m.SeasonTint >= 0.0f && m.SeasonTint <= 1.0f)) return "material '" + id + "': seasonTint is 0..1";
 					m.DoubleSided = j.value("doubleSided", false);
+					m.CrownNormals = j.value("crownNormals", false);
 					m.Push = j.value("push", false);
 					if (m.Push && m.Wind <= 0.0f) return "material '" + id + "': push needs wind (the lean is part of the sway)";
 					m.Surface = j.value("surface", m.Surface);
@@ -769,6 +770,7 @@ namespace GB
 			}
 			if (m.SeasonTint != 0.0f) j["seasonTint"] = m.SeasonTint;
 			if (m.DoubleSided) j["doubleSided"] = true;
+			if (m.CrownNormals) j["crownNormals"] = true;
 			if (m.Push) j["push"] = true;
 			if (m.Surface != "opaque") j["surface"] = m.Surface;
 			if (!m.Layers.empty()) j["layers"] = LayersToJson(m.Layers);

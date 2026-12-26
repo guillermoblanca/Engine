@@ -78,6 +78,7 @@ namespace GB
 		m.WindFlutter = v.Wind * 0.5f;
 		if (v.SeasonTint > 0.0f) m.Albedo *= SeasonTint(Foliage, v.SeasonTint);
 		m.DoubleSided = v.DoubleSided;
+		m.FoliageNormals = v.CrownNormals;
 		m.Pushable = v.Push;
 		ApplyMaps(v, m);
 		m.Alpha = v.Surface == "translucent" ? AlphaMode::Blend : v.Surface == "cutout" ? AlphaMode::Mask : AlphaMode::Opaque;

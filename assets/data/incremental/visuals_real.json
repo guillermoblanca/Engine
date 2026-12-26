@@ -98,6 +98,9 @@
      }
     }
    },
+   "flora_bush": {"color": [1, 1, 1], "roughness": 0.8, "wind": 0.1, "surface": "cutout", "doubleSided": true, "crownNormals": true, "layers": {"foliage": {"translucency": 0.45, "transmissionTint": [1.0, 0.9, 0.45], "colorVariation": 0.3, "macroVariation": 0.2, "alphaMipScale": 0.1, "normalBlend": 0.0, "baseOcclusion": 0.5, "occlusionHeight": 0.6, "interiorOcclusion": 0.35, "backlightSpread": 0.5}}},
+   "flora_grass": {"color": [1, 1, 1], "roughness": 0.85, "wind": 0.35, "surface": "cutout", "doubleSided": true, "crownNormals": true, "layers": {"foliage": {"translucency": 0.5, "transmissionTint": [0.95, 0.92, 0.72], "colorVariation": 0.3, "macroVariation": 0.15, "alphaMipScale": 0.16, "normalBlend": 0.0, "baseOcclusion": 0.6, "occlusionHeight": 0.3, "interiorOcclusion": 0.3, "backlightSpread": 0.5}}},
+   "flora_fern": {"color": [1, 1, 1], "roughness": 0.8, "wind": 0.12, "surface": "cutout", "doubleSided": true, "crownNormals": true, "layers": {"foliage": {"translucency": 0.5, "transmissionTint": [1.0, 0.95, 0.4], "colorVariation": 0.3, "macroVariation": 0.2, "alphaMipScale": 0.08, "normalBlend": 0.0, "baseOcclusion": 0.45, "occlusionHeight": 0.35, "interiorOcclusion": 0.3, "backlightSpread": 0.5}}},
    "real_bush": {
     "color": [1, 1, 1],
     "roughness": 0.75,
@@ -293,8 +296,8 @@
       "name": "Bush",
       "shape": "model",
       "size": [1, 1, 1],
-      "material": "real_bush",
-      "models": ["realistic/models/mastic.gltf", "realistic/models/broom.gltf", "realistic/models/mastic.gltf"]
+      "material": "flora_bush",
+      "models": ["realistic/models/flora_mastic_0.gltf", "realistic/models/flora_broom_1.gltf", "realistic/models/flora_mastic_0.gltf"]
      }
     ]
    },
@@ -340,11 +343,16 @@
      }
     ]
    },
-   "real_mastic": {"parts": [{"name": "mastic", "shape": "model", "size": [1, 1, 1], "material": "real_bush", "model": "realistic/models/mastic.gltf"}]},
-   "real_mastic_big": {"parts": [{"name": "mastic_big", "shape": "model", "size": [1, 1, 1], "material": "real_bush", "model": "realistic/models/mastic_big.gltf"}]},
-   "real_broom": {"parts": [{"name": "broom", "shape": "model", "size": [1, 1, 1], "material": "real_bush", "model": "realistic/models/broom.gltf"}]},
-   "real_lavender": {"parts": [{"name": "lavender", "shape": "model", "size": [1, 1, 1], "material": "real_flowers", "model": "realistic/models/lavender.gltf"}]},
-   "real_drygrass": {"parts": [{"name": "drygrass", "shape": "model", "size": [1, 1, 1], "material": "real_flowers", "model": "realistic/models/drygrass.gltf"}]},
+   "real_mastic": {"parts": [{"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "flora_bush", "models": ["realistic/models/flora_mastic_0.gltf", "realistic/models/flora_mastic_1.gltf", "realistic/models/flora_mastic_2.gltf"]}]},
+   "real_mastic_far": {"parts": [{"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "flora_bush", "models": ["realistic/models/flora_mastic_0_far.gltf", "realistic/models/flora_mastic_1_far.gltf", "realistic/models/flora_mastic_2_far.gltf"]}]},
+   "real_mastic_big": {"parts": [{"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "flora_bush", "models": ["realistic/models/flora_mastic_big_0.gltf", "realistic/models/flora_mastic_big_1.gltf", "realistic/models/flora_mastic_big_2.gltf"]}]},
+   "real_mastic_big_far": {"parts": [{"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "flora_bush", "models": ["realistic/models/flora_mastic_big_0_far.gltf", "realistic/models/flora_mastic_big_1_far.gltf", "realistic/models/flora_mastic_big_2_far.gltf"]}]},
+   "real_broom": {"parts": [{"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "flora_bush", "models": ["realistic/models/flora_broom_0.gltf", "realistic/models/flora_broom_1.gltf", "realistic/models/flora_broom_2.gltf"]}]},
+   "real_broom_far": {"parts": [{"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "flora_bush", "models": ["realistic/models/flora_broom_0_far.gltf", "realistic/models/flora_broom_1_far.gltf", "realistic/models/flora_broom_2_far.gltf"]}]},
+   "real_lavender": {"parts": [{"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "flora_grass", "models": ["realistic/models/flora_lavender_0.gltf", "realistic/models/flora_lavender_1.gltf", "realistic/models/flora_lavender_2.gltf"]}]},
+   "real_lavender_far": {"parts": [{"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "flora_grass", "models": ["realistic/models/flora_lavender_0_far.gltf", "realistic/models/flora_lavender_1_far.gltf", "realistic/models/flora_lavender_2_far.gltf"]}]},
+   "real_drygrass": {"parts": [{"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "flora_grass", "models": ["realistic/models/flora_drygrass_0.gltf", "realistic/models/flora_drygrass_1.gltf", "realistic/models/flora_drygrass_2.gltf"]}]},
+   "real_drygrass_far": {"parts": [{"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "flora_grass", "models": ["realistic/models/flora_drygrass_0_far.gltf", "realistic/models/flora_drygrass_1_far.gltf", "realistic/models/flora_drygrass_2_far.gltf"]}]},
    "real_crop": {"parts": [{"name": "crop", "shape": "model", "size": [1, 1, 1], "material": "real_flowers", "model": "realistic/models/crop.gltf"}]},
    "real_ivy": {"parts": [{"name": "ivy", "shape": "model", "size": [1, 1, 1], "material": "real_ivy", "model": "realistic/models/ivy.gltf"}]},
    "real_boulder": {
@@ -900,7 +908,8 @@
    "real_oranges": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/oranges_fallen.gltf"}]},
    "real_bridge": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bridge.gltf"}]},
    "real_reeds": {"parts": [{"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "real_flowers", "model": "realistic/models/reeds.gltf"}]},
-   "real_ferns": {"parts": [{"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "real_bush", "model": "realistic/models/ferns.gltf"}]},
+   "real_ferns": {"parts": [{"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "flora_fern", "models": ["realistic/models/flora_ferns_0.gltf", "realistic/models/flora_ferns_1.gltf", "realistic/models/flora_ferns_2.gltf"]}]},
+   "real_ferns_far": {"parts": [{"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "flora_fern", "models": ["realistic/models/flora_ferns_0_far.gltf", "realistic/models/flora_ferns_1_far.gltf", "realistic/models/flora_ferns_2_far.gltf"]}]},
    "inc_flume_mouth": {"parts": [{"name": "Mouth", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/flume_mouth.gltf"}, {"name": "Water", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/flume_mouth_water.gltf"}]},
    "inc_flume_run": {"parts": [{"name": "Run", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/flume_run.gltf"}, {"name": "Water", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/flume_run_water.gltf"}]},
    "inc_trestle": {"parts": [{"name": "Trestle", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/trestle.gltf"}]},
@@ -914,7 +923,8 @@
    "real_moss_rock": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "models": ["realistic/models/moss_rock_0.gltf", "realistic/models/moss_rock_1.gltf"]}]},
    "real_mushrooms": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "models": ["realistic/models/mushrooms_0.gltf", "realistic/models/mushrooms_1.gltf"]}]},
    "real_windfall": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "models": ["realistic/models/windfall_0.gltf", "realistic/models/windfall_1.gltf"]}]},
-   "real_wood_fern": {"parts": [{"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "real_bush", "model": "realistic/models/wood_fern.gltf"}]},
+   "real_wood_fern": {"parts": [{"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "flora_fern", "models": ["realistic/models/flora_wood_fern_0.gltf", "realistic/models/flora_wood_fern_1.gltf", "realistic/models/flora_wood_fern_2.gltf"]}]},
+   "real_wood_fern_far": {"parts": [{"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "flora_fern", "models": ["realistic/models/flora_wood_fern_0_far.gltf", "realistic/models/flora_wood_fern_1_far.gltf", "realistic/models/flora_wood_fern_2_far.gltf"]}]},
    "real_great_saw": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/great_saw.gltf"}]},
    "real_timber_cart": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/timber_cart.gltf"}]},
    "real_log_deck": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/log_deck.gltf"}]},

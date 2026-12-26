@@ -492,7 +492,8 @@ una terraza. Al cargar una partida la casa se queda donde la pone el aspecto con
   dibuja encima lo que se mueve. Un mapa se rehace (uno por fotograma) si el centro se aleja un 15 % de su radio, gira el sol o se va algo que tenía.
   Las hojas solo mueven su sombra en la cascada cercana. En la mina sigue el mapa único. Con `none`, las tres cascadas se dibujan enteras.
 - **Versiones ligeras** (`far`): una roca escaneada se dibuja entera hasta `from` metros y después con su `_far` (9 % de los triángulos), que es
-  también la que da sombra (`RenderObject::MinDistance`, `CastsShadow`).
+  también la que da sombra (`RenderObject::MinDistance`, `CastsShadow`). Las matas escaneadas (`flora.py`) hacen lo mismo de 12 a 22 m, y su material lleva
+  `crownNormals` (`Material::FoliageNormals`): las dos caras de una hoja guardan la normal de la copa, y la mata se sombrea como un volumen.
 - **Olas** (`sea.surf`: metros de la cresta mayor; `GB/World/Water/Surf.h`): crecen donde el mar pierde fondo, rompen en espuma, suben por la arena y vuelven.
   `ShoreField` dice de cada punto a qué distancia está la orilla y si es playa (rompen) o cortado (solo suben y bajan); el sombreador lleva una copia de
   `SurfAt` (`lib/water_waves`): se cambian las dos. Las barcas y las boyas flotan sobre ellas (`Afloat`) y cada tramo de playa suena (`Sfx::Surf`).

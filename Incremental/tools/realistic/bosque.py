@@ -305,13 +305,6 @@ def windfall(seed):
     return mesh
 
 
-def heather(seed=91):
-    """Undergrowth of the pinewood: a low cushion of ferns and shoots, for the scatter."""
-    leaves, rng = Mesh(), np.random.default_rng(seed)
-    fern(leaves, (0, 0, 0), 0.85, rng, 9, 0.8)
-    return leaves
-
-
 # ------------------------------------------------------------------------------------------------ the loggers' camp
 def rope(mesh, pts, r=0.016): tube(mesh, "rope", pts, [r] * len(pts), 6, 0.25, 1)
 
@@ -717,7 +710,6 @@ def build(out, tex):
         save(f"windfall_{i}", windfall(97 + i))
     mesh, leaves = snag()
     save("snag", mesh); save("snag_leaves", leaves, mats, "fern")
-    save("wood_fern", heather(), mats, "fern")
     for name, made in (("great_saw", great_saw()), ("timber_cart", timber_cart()), ("log_deck", log_deck()), ("log_shelter", shelter()), ("cordwood", cordwood()), ("charcoal", charcoal()), ("log_bench", bench()), ("pass_step", pass_step())): save(name, made)
     mesh, ember = fire()
     save("camp_fire", mesh); save("camp_fire_ember", ember, plain)

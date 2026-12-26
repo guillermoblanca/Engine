@@ -139,6 +139,13 @@
   ]
  },
  "far": {
+  "real_mastic": {"model": "real_mastic_far", "from": 16},
+  "real_mastic_big": {"model": "real_mastic_big_far", "from": 22},
+  "real_broom": {"model": "real_broom_far", "from": 15},
+  "real_lavender": {"model": "real_lavender_far", "from": 14},
+  "real_drygrass": {"model": "real_drygrass_far", "from": 13},
+  "real_ferns": {"model": "real_ferns_far", "from": 12},
+  "real_wood_fern": {"model": "real_wood_fern_far", "from": 14},
   "real_outcrop": {"model": "real_outcrop_far", "from": 26},
   "real_coast_rock": {"model": "real_coast_rock_far", "from": 26},
   "real_boulder": {"model": "real_boulder_far", "from": 14},

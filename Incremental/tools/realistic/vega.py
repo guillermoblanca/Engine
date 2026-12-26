@@ -583,5 +583,4 @@ def build(out, tex):
     mesh, water = flume_trough()
     save("flume_trough", mesh); save("flume_trough_water", water)
     save("reeds", standing(471, 7, 1.15, 0.3, 0.3), "reed")
-    save("ferns", standing(472, 9, 0.62, 0.12, 1.1), "fern")
     return count

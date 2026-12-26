@@ -212,16 +212,6 @@ def lavender_card(path):
     c.save(path)
 
 
-def grass_card(path):
-    c = Card(7)
-    for layer in range(3):
-        for _ in range(90):
-            x = c.r.normal(0, 1)
-            col = mix((104, 92, 44), (206, 180, 112), 0.25 * layer + 0.45 * c.r.uniform()) if c.r.uniform() < 0.65 else mix((66, 78, 34), (136, 142, 72), c.r.uniform())
-            c.leaf((0.5 + 0.12 * x, 0), math.pi / 2 - 0.25 * x + c.r.normal(0, 0.1), c.r.uniform(0.35, 0.92), 0.0085, col, -0.35 * x + c.r.normal(0, 0.2), 0.2)
-    c.save(path)
-
-
 def ivy_card(path):
     c = Card(8)
     for layer in range(4):
@@ -240,11 +230,9 @@ def cards(out):
     sapling_card(out / "card_sapling.png")
     leafy_card(out / "card_olive.png", 2, (74, 84, 54), (156, 164, 118), 0.115, 0.019, 11, 24, back=(176, 182, 160))
     leafy_card(out / "card_mastic.png", 3, (40, 54, 24), (122, 134, 62), 0.075, 0.026, 13, 26)
-    leafy_card(out / "card_broom.png", 4, (66, 78, 34), (130, 138, 62), 0.05, 0.010, 15, 22, flowers=((236, 184, 40), 13, 0.024), spread=0.7)
     leafy_card(out / "card_crop.png", 9, (46, 76, 26), (120, 156, 62), 0.2, 0.09, 8, 9, spread=1.1, height=0.75)
     cypress_card(out / "card_cypress.png")
     lavender_card(out / "card_lavender.png")
-    grass_card(out / "card_grass.png")
     ivy_card(out / "card_ivy.png")
 
 
@@ -431,21 +419,6 @@ def cypress_tree(height, seed):
     return wood, leaves
 
 
-def bush(radius, height, seed, count, size):
-    """A low plant without a trunk: clumps on the ground."""
-    rng, leaves = np.random.default_rng(seed), Mesh()
-    for i in range(count):
-        y = (i + 0.3) / count
-        a = 2.39996 * i + rng.normal(0, 0.3)
-        r = math.sqrt(max(1 - y * y, 0))
-        d = unit(np.array([r * math.cos(a), y * 0.9 + 0.12, r * math.sin(a)]))
-        at = np.array([d[0] * radius * 0.45 * rng.uniform(0.3, 1), max(y * height * 0.42 - 0.05, -0.05), d[2] * radius * 0.45 * rng.uniform(0.3, 1)])
-        up = unit(d + np.array([0, 0.7, 0]))
-        s = size * rng.uniform(0.85, 1.15)
-        quad(leaves, "leaves", at, up, unit(np.cross(up, rng.normal(0, 1, 3))), s, s, lambda q: unit(q * np.array([1, 0.8, 1]) + np.array([0, 0.45 * height, 0])))
-    return leaves
-
-
 def tuft(seed, count, w, h, reach):
     """Upright cards round a foot: lavender, grass, crops."""
     rng, leaves = np.random.default_rng(seed), Mesh()
@@ -489,9 +462,8 @@ def models(out, tex):
         tree(f"pine_big_{v}_far", great_pine(11.0, 21 + v, light=True), "needles", "pine")
         tree(f"olive_{v}", olive_tree(3.6, 41 + v), "leaves", "olive")
     tree("cypress_0", cypress_tree(6.1, 51), "leaves", "cypress")
-    small = {"mastic": bush(1.0, 1.1, 61, 46, 0.8), "mastic_big": bush(1.7, 1.9, 62, 90, 1.05), "broom": bush(0.8, 1.0, 63, 34, 0.75), "lavender": tuft(64, 12, 0.7, 0.72, 0.22),
-        "drygrass": tuft(65, 8, 0.62, 0.55, 0.18), "crop": tuft(66, 9, 0.5, 0.45, 0.14), "ivy": ivy(67)}
+    small = {"crop": tuft(66, 9, 0.5, 0.45, 0.14), "ivy": ivy(67)}
     for name, m in small.items():
-        m.save(out / f"{name}.gltf", {"leaves": card({"mastic_big": "mastic", "drygrass": "grass"}.get(name, name))})
+        m.save(out / f"{name}.gltf", {"leaves": card(name)})
         done[name] = m.triangles()
     return done

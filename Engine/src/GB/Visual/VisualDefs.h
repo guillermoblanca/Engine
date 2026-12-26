@@ -56,6 +56,7 @@ namespace GB
 		// colour (or a kit piece's painted texture) times mix(1, foliage / luminance(foliage), SeasonTint). 0: none. See SeasonTint().
 		float SeasonTint = 0.0f;
 		bool DoubleSided = false;         // blades of grass and straw
+		bool CrownNormals = false;        // leaves whose normals are the plant's: both faces keep them (Material::FoliageNormals)
 		bool Push = false;                // A45: leans away from the people walking through it ("workFx.push"; needs Wind)
 		std::string Surface = "opaque";   // "opaque", "cutout" (alpha-tested) or "translucent" (blended); see MATERIALES.md
 		MaterialLayers Layers;            // procedural layers ("moss", "grain"...) and their parameters (GB/Renderer/MaterialLayers.h)

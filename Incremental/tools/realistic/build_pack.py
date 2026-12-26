@@ -22,7 +22,7 @@ def main():
     tex, models = args.out / "tex", args.out / "models"
     cache = args.cache or args.out / ".cache"
     for d in (tex, models, cache): d.mkdir(parents=True, exist_ok=True)
-    import alfar, bosque, campo, dock, elders, faro, faroles, fauna, forest, fuster, hands, house, mine, mountains, people, plants, props, pueblo, quarry, regreso, scans, station, textures, tirolina, tools, vega
+    import alfar, bosque, campo, dock, elders, faro, faroles, fauna, flora, forest, fuster, hands, house, mine, mountains, people, plants, props, pueblo, quarry, regreso, scans, station, textures, tirolina, tools, vega
     start = time.time()
 
     def say(what): print(f"[{time.time() - start:5.1f} s] {what}", flush=True)
@@ -39,6 +39,7 @@ def main():
         bosque.cards(tex)
         pueblo.cards(tex)
         say(f"plants (triangles): {plants.models(models, '../tex')}")
+    if "plants" in steps: say(f"the scanned plants (triangles): {flora.build(cache, models, tex, '../tex')}")
     if "props" in steps: say(f"props (triangles): {props.build(ROOT / 'assets' / 'models' / 'incremental', models, '../tex')}")
     if "props" in steps: say(f"the house's (triangles): {house.build(models, '../tex')}")
     if "props" in steps: say(f"the forest's (triangles): {forest.build(models, '../tex')}")
