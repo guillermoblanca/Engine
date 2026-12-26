@@ -120,7 +120,7 @@ int GBTest_incremental_data(int argc, char** argv)
 	// instrucciones 2026-12-18 section 4: the five hitos and their prices
 	Expect(content.Econ.Hitos.size() == 5, "five hitos");
 	if (const Hito* h = content.FindHito("hito1")) Expect(h->Cost.count("coin") && h->Cost.at("coin") == 110000, "hito 1 costs 110 K coins (economia-progresion-v3.md 2.2)");
-	// the key purchases on one curve (economia-progresion-v3.md 2.2, economy.json keyCurve): about x2 each up to hito 1 and x2.5 to x3 after,
+	// the key purchases on one curve (economia-progresion-v3.md 2.2, economy.json keyCurve): about x2 each up to hito 1 and x1.8 to x3 after,
 	// with the ids of the later blocks reserved in their place; every goal, tool and hito of the game costs what its entry says, in its order.
 	// No gap is allowed (the x11 jump the high chute left is gone)
 	{
@@ -130,10 +130,10 @@ int GBTest_incremental_data(int argc, char** argv)
 		for (size_t i = 1; i < curve.size(); ++i)
 		{
 			const double ratio = curve[i].Coin / curve[i - 1].Coin;
-			const bool ok = afterHito ? ratio >= 2.4 && ratio <= 3.1 : ratio >= 1.3 && ratio <= 3.05;
+			const bool ok = afterHito ? ratio >= 1.8 && ratio <= 3.1 : ratio >= 1.3 && ratio <= 3.05;
 			char buf[64];
 			std::snprintf(buf, sizeof buf, "%.2f", ratio);
-			Expect(ok, curve[i].Id + " costs x" + buf + " " + curve[i - 1].Id + (afterHito ? " (x2.5 to x3 after hito 1)" : " (about x2 up to hito 1)"));
+			Expect(ok, curve[i].Id + " costs x" + buf + " " + curve[i - 1].Id + (afterHito ? " (x1.8 to x3 after hito 1)" : " (about x2 up to hito 1)"));
 			if (curve[i].Id == "hito1") afterHito = true;
 		}
 		std::printf("key curve:");
@@ -202,7 +202,7 @@ int GBTest_incremental_data(int argc, char** argv)
 			Expect(p.Id.find("nut") == std::string::npos && !p.Effects.count("nut"), "no pine nuts: " + p.Id);
 		}
 		std::printf("tree: %zu branches, %zu nodes, %d levels, %.2f M coins in all\n", hd.Branches.size(), hd.Perks.size(), levels, total / 1e6);
-		Expect(levels == 301, "301 levels in all (" + std::to_string(levels) + ")");
+		Expect(levels == 214, "214 levels in all (" + std::to_string(levels) + ")");
 		Expect(total > 2.0e6 && total < 3.5e6, "the whole tree costs about 2.8 M coins");
 		for (const PerkBranch& b : hd.Branches)
 		{

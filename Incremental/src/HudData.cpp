@@ -5,6 +5,20 @@
 
 namespace GB::Incremental
 {
+	namespace
+	{
+		// how much of its rows one has
+		void Sum(GoalView& v)
+		{
+			v.Ready = !v.Rows.empty();
+			for (const GoalView::Row& r : v.Rows)
+			{
+				v.Share += static_cast<float>(r.Have) / static_cast<float>(std::max(r.Need, 1)) / static_cast<float>(v.Rows.size());
+				v.Ready = v.Ready && r.Missing() <= 0;
+			}
+		}
+	}
+
 	GoalView ViewOf(const Game& g, Meta what)
 	{
 		GoalView v;
@@ -38,12 +52,40 @@ namespace GB::Incremental
 			}
 			if (h.Paid && !h.Open) v.Work = std::max(0.0f, (1.0f - g.HitoProgress(what.Index)) * h.Def->WorkSeconds);
 		}
-		v.Ready = !v.Rows.empty();
-		for (const GoalView::Row& r : v.Rows)
+		Sum(v);
+		return v;
+	}
+
+	GoalView CurrentGoal(const Game& g)
+	{
+		const Meta meta = g.CurrentMeta();
+		GoalView next = ViewOf(g, meta);
+		int most = -1;   // the coins of the next goal (-1: none left)
+		for (const GoalView::Row& r : next.Rows) if (r.Resource == "coin") most = r.Need;
+		if (meta.What == Meta::Kind::End || next.Work >= 0.0f) return next;
+		const Tool* tool = nullptr;
+		int bench = -1, cost = 0;
+		for (const Tool& t : g.Data->Hand.Tools)
 		{
-			v.Share += static_cast<float>(r.Have) / static_cast<float>(std::max(r.Need, 1)) / static_cast<float>(v.Rows.size());
-			v.Ready = v.Ready && r.Missing() <= 0;
+			const auto coins = t.CraftCost.find("coin");
+			if ((t.Role != "fell" && t.Role != "saw") || t.CraftAt.empty() || g.Owns(t.Id) || coins == t.CraftCost.end() || coins->second > most || (tool && coins->second >= cost)) continue;
+			if (!t.After.empty() && !g.Built(t.After)) continue;
+			for (size_t i = 0; i < g.Sites.size(); ++i)
+				if (g.Sites[i].Built && g.Sites[i].Def->Id == t.CraftAt) { tool = &t; bench = static_cast<int>(i); cost = coins->second; }
 		}
+		if (!tool) return next;
+		GoalView v;
+		v.What = { Meta::Kind::Site, bench };
+		v.Tool = tool->Id;
+		for (const auto& [res, n] : tool->CraftCost)
+		{
+			GoalView::Row r;
+			r.Resource = res;
+			r.Need = n;
+			r.Have = std::min(n, res == "coin" ? g.Count(res) : g.Available(res));
+			v.Rows.push_back(r);
+		}
+		Sum(v);
 		return v;
 	}
 

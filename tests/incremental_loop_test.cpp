@@ -168,43 +168,43 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Game p;
 		p.Start(content, content.Layout);
 		const HandStats s0 = p.Stats();
-		Expect(p.StrikesToFell("pine", s0) == 20 && p.StrikesToFell("pine_big", s0) == 30 && p.StrikesToFell("stone_rock", s0) == 6, "by hand: 20 strikes a pine, 30 a big one, 6 a stone");
+		Expect(p.StrikesToFell("pine", s0) == 30 && p.StrikesToFell("pine_big", s0) == 45 && p.StrikesToFell("stone_rock", s0) == 6, "by hand: 30 strikes a pine, 45 a big one, 6 a stone");
 		Expect(Near(s0.Interval, 0.45f) && s0.Load == 6 && s0.CarryLog == 2 && Near(s0.Walk, 4.6f) && Near(s0.Run, 7.6f) && Near(s0.Carry, 4.2f),
 			"a strike every 0.45 s, a load of 6 (two logs), 3.4 m/s walking, 6.2 running, 3.2 carrying");
 		const HandStats axe = p.StatsFor("axe"), saw = p.StatsFor("hand_saw"), cross = p.StatsFor("crosscut_saw");
-		Expect(p.StrikesToFell("pine", axe) == 5 && p.StrikesToFell("stone_rock", axe) == 4, "the axe: x4 on wood (a pine in 5), x1.5 on stone (a stone in 4)");
-		Expect(p.StrikesToFell("pine", saw) == 10 && p.StrikesToFell("pine", cross) == 2 && Near(cross.Interval, 0.25f), "the hand saw x2 on wood; the crosscut saw x10, a strike every 0.25 s");
+		Expect(p.StrikesToFell("pine", axe) == 8 && p.StrikesToFell("stone_rock", axe) == 4, "the axe: x4 on wood (a pine in 8), x1.5 on stone (a stone in 4)");
+		Expect(p.StrikesToFell("pine", saw) == 15 && p.StrikesToFell("pine", cross) == 3 && Near(cross.Interval, 0.25f), "the hand saw x2 on wood; the crosscut saw x10, a strike every 0.25 s");
 		Expect(p.BestTool("wood") == "hands", "with only the hand, the hand is the best tool");
 		// the tree: every node counts whatever the tool; damage, speed and walking multiply between nodes
-		Expect(p.Offer("dmg_arm").Cost == 10 && p.Offer("spd_swing").Cost == 15 && p.Offer("crit_eye").Cost == 20 && p.Offer("sale_haggle").Cost == 20, "level I costs as listed");
+		Expect(p.Offer("dmg_arm").Cost == 18 && p.Offer("spd_swing").Cost == 27 && p.Offer("crit_eye").Cost == 36 && p.Offer("sale_haggle").Cost == 38, "level I costs as listed");
 		Expect(!p.Offer("dmg_arm").Affordable && !p.Offer("dmg_arm").Locked, "no coins at the start; the base nodes are open");
-		Expect(Near(p.StatsWith("dmg_arm", 10).Damage, 2.0f) && p.StrikesToFell("pine", p.StatsWith("dmg_arm", 10)) == 10, "Brazo fuerte X: x2 damage, a pine in 10 by hand");
-		p.PerkLevel["dmg_arm"] = 25;
+		Expect(Near(p.StatsWith("dmg_arm", 5).Damage, 2.0f) && p.StrikesToFell("pine", p.StatsWith("dmg_arm", 5)) == 15, "Brazo fuerte V: x2 damage, a pine in 15 by hand");
+		p.PerkLevel["dmg_arm"] = 13;
 		p.PerkLevel["dmg_edge"] = 10;
-		Expect(Near(p.Stats().Damage, 12.25f), "Brazo fuerte 25 and Filo de la casa 10 multiply: x3.5 x3.5 = 12.25");
-		p.PerkLevel["spd_swing"] = 20;
+		Expect(Near(p.Stats().Damage, 12.6f), "Brazo fuerte 13 and Filo de la casa 10 multiply: x3.6 x3.5 = 12.6");
+		p.PerkLevel["spd_swing"] = 10;
 		p.PerkLevel["spd_rhythm"] = 10;
 		Expect(Near(p.Stats().Interval, 0.45f / 3.2f), "the two speed nodes: 0.45 -> 0.14 s a strike");
-		p.PerkLevel["move_step"] = 20;
+		p.PerkLevel["move_step"] = 10;
 		p.PerkLevel["move_stride"] = 10;
 		Expect(Near(p.Stats().Run, 7.6f * 1.6f * 1.4f, 0.01f), "the two walking nodes: running 7.6 -> 17.0 m/s");
 		p.PerkLevel["inv_strap"] = 10;
 		p.PerkLevel["inv_basket"] = 5;
-		p.PerkLevel["carry_back"] = 15;
-		Expect(p.Stats().Load == 51 && p.Stats().CarryLog == 17 && Near(p.Stats().Carry, 4.2f * 1.9f, 0.01f), "the load 6 -> 51 (17 logs); with a load 4.2 -> 8.0 m/s");
+		p.PerkLevel["carry_back"] = 8;
+		Expect(p.Stats().Load == 51 && p.Stats().CarryLog == 17 && Near(p.Stats().Carry, 4.2f * 1.96f, 0.01f), "the load 6 -> 51 (17 logs); with a load 4.2 -> 8.2 m/s");
 		p.PerkLevel["carry_free"] = 1;
 		Expect(p.Stats().Carry >= p.Stats().Walk, "Manos rapidas: a load does not slow");
 		std::printf("the tree bought: damage %.2f, a strike every %.3f s, running %.1f m/s, load %d\n", p.Stats().Damage, p.Stats().Interval, p.Stats().Run, p.Stats().Load);
 		// the damage left over: two stones from one strike on the boulder, two more logs from a pine felled with lots to spare
 		const int rock = FindNode(p, "stone_rock");
 		const StrikeResult rs = p.Strike(rock, 0.99f);
-		Expect(rs.Finished && p.Me().Carried["stone"] == 2 && rs.Overflow == 1, "a strike of 12.25 on a stone of 6: two stones (continuous overflow)");
+		Expect(rs.Finished && p.Me().Carried["stone"] == 2 && rs.Overflow == 1, "a strike of 12.6 on a stone of 6: two stones (continuous overflow)");
 		p.Me().Carried.clear();
 		p.Owned.insert("axe");
 		p.Me().ToolId = "axe";
 		const int pine = FindNode(p, "pine");
-		const StrikeResult ps = p.Strike(pine, 0.99f);
-		Expect(ps.Finished && ps.Overflow == 1 && p.Nodes[static_cast<size_t>(pine)].Lying == 3, "an axe strike of 49 on a pine of 20: +1 log, 3 lying");
+		const StrikeResult ps = p.Strike(pine, 0.99f, 1.5f);
+		Expect(ps.Finished && ps.Overflow == 1 && p.Nodes[static_cast<size_t>(pine)].Lying == 3, "an axe strike of 75 on a pine of 30: +1 log, 3 lying");
 	}
 
 	// the tree's gates (economia-progresion-v3.md 4): level II behind its base node and the house's F2, the automatons' nodes behind F1 (the
@@ -214,8 +214,8 @@ int GBTest_incremental_loop(int argc, char** argv)
 		p.Start(content, content.Layout);
 		p.Stock["coin"] = 10000000;
 		const PerkOffer edge0 = p.Offer("dmg_edge");
-		Expect(edge0.Locked && edge0.NeedsParent, "Filo de la casa waits for Brazo fuerte X");
-		p.PerkLevel["dmg_arm"] = 10;
+		Expect(edge0.Locked && edge0.NeedsParent, "Filo de la casa waits for Brazo fuerte V");
+		p.PerkLevel["dmg_arm"] = 5;
 		const PerkOffer edge1 = p.Offer("dmg_edge");
 		Expect(edge1.Locked && !edge1.NeedsParent && edge1.Gate == "house2", "then for the house's F2");
 		OpenHito(p, "hito1");
@@ -233,7 +233,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(q.Buy("cap_mason"), "with F3 built, level 3");
 		Expect(q.Stats().CapMason == 5 && q.Stats().CapPorter == 2, "the caps: 2 and the tree's levels");
 		const int c0 = q.Offer("dmg_arm").Cost;
-		Expect(q.Buy("dmg_arm") && q.Offer("dmg_arm").Cost == static_cast<int>(std::lround(10 * 1.22)) && c0 == 10, "each level costs its growth times the last (10, 12)");
+		Expect(q.Buy("dmg_arm") && q.Offer("dmg_arm").Cost == static_cast<int>(std::lround(18 * 1.49)) && c0 == 18, "each level costs its growth times the last (18, 27)");
 	}
 
 	// luck: fortune, the golden pine, the lucky sale; the sale branch
@@ -266,10 +266,10 @@ int GBTest_incremental_loop(int argc, char** argv)
 		s.Stock["plank"] = 10;
 		s.Sell();
 		Expect(s.Me().LastSale.Lucky == 0 && s.Me().LastSale.Jackpot == 0 && s.Me().LastSale.Coins == 150, "without the rolls, no luck");
-		s.PerkLevel["sale_haggle"] = 20;
+		s.PerkLevel["sale_haggle"] = 10;
 		s.PerkLevel["sale_brand"] = 10;
 		s.Stock["plank"] = 1;
-		Expect(s.SaleCoins() == static_cast<int>(std::lround(15 * 2.6 * 2.5)), "Regateo 20 and Marca 10 multiply: a plank 15 -> 98");
+		Expect(s.SaleCoins() == static_cast<int>(std::lround(15 * 2.6 * 2.5)), "Regateo 10 and Marca 10 multiply: a plank 15 -> 98");
 	}
 
 	// the pine grows back alone in 60 s (decision 10); the chain felling and the beat stay as base mechanics
@@ -285,7 +285,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		for (int k = 0; k < 59; ++k) a.Tick(1.0f);
 		Expect(a.Nodes[static_cast<size_t>(pine)].State != NodeState::Standing, "not yet at 59 s");
 		a.Tick(1.5f);
-		Expect(a.Nodes[static_cast<size_t>(pine)].State == NodeState::Standing && Near(a.Nodes[static_cast<size_t>(pine)].Health, 20.0f), "it stands again 60 s after the stump");
+		Expect(a.Nodes[static_cast<size_t>(pine)].State == NodeState::Standing && Near(a.Nodes[static_cast<size_t>(pine)].Health, 30.0f), "it stands again 60 s after the stump");
 		// the chain: a certain roll fells the nearest standing neighbour
 		int target = -1;
 		for (size_t i = 0; i < a.Nodes.size() && target < 0; ++i)
@@ -389,9 +389,9 @@ int GBTest_incremental_loop(int argc, char** argv)
 		OpenHito(hs, "hito1");
 		BuildGoal(hs, "log_flume");
 		Expect(hs.CurrentSiteIndex() == house[3], "after the flume, the goal is the house's F4");
-		hs.Stock["coin"] = 2000000;
-		hs.Stock["stone"] = 1000;
-		Expect(hs.Deliver(house[3]) == 2001000 && hs.Owns("pick") && hs.ZoneOpen("mina"), "F4 gives the pick (free) and opens the mine");
+		hs.Stock["coin"] = 1200000;
+		hs.Stock["stone"] = 700;
+		Expect(hs.Deliver(house[3]) == 1200700 && hs.Owns("pick") && hs.ZoneOpen("mina"), "F4 gives the pick (free) and opens the mine");
 		Expect(hs.Slots() == std::vector<std::string>{ "hands", "pick" }, "the pick in the slots, in hands.json's order");
 	}
 
@@ -512,7 +512,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(Near(s3.BotBattery, 240.0f) && s3.ChargerSlots == 6 && Near(s3.BotAxe, 4.0f), "the house's F3: 240 s, 6 places, axes x4 for the fellers");
 		const float sp = r.Stats().BotSpeed;
 		r.PerkLevel["bot_move"] = 5;
-		Expect(Near(r.Stats().BotSpeed, sp * 1.4f), "Ruedas engrasadas: +8 % a level to their speed");
+		Expect(Near(r.Stats().BotSpeed, sp * 1.8f), "Ruedas engrasadas: +16 % a level to their speed");
 	}
 
 	// the battery: 120 s of work, then the station's charger (15 s, 3 places; a fourth waits in the queue)

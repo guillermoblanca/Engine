@@ -22,14 +22,17 @@ namespace GB::Incremental
 			int Have = 0;        // delivered, and what one has to deliver (the coins; the arms' and the stock's), up to Need
 			int Missing() const { return Need - Have; }
 		};
-		Meta What;
+		Meta What;               // (a tool's: the site of its bench)
+		std::string Tool;        // the goal is to make this tool
 		std::vector<Row> Rows;
 		float Share = 0.0f;      // of all of it that one has, each row the same
 		bool Ready = false;      // one has it all: it is only to be taken there
 		float Work = -1.0f;      // a hito paid: seconds of its work left
 	};
 	GoalView ViewOf(const Game& g, Meta what);
-	inline GoalView CurrentGoal(const Game& g) { return ViewOf(g, g.CurrentMeta()); }
+	// What the panel calls the goal: a tool to work with that can already be made and costs no more than the next goal, or else that goal
+	// (the director 2026-12-26: the hand saw went unseen under a house twice as dear).
+	GoalView CurrentGoal(const Game& g);
 
 	// What comes in, as the game goes: marks of its counters once a second. The coins are those of what was sold and collected (Game::Earn: the
 	// box, the stalls, the chutes, the automatons, the boat's order), never less what was bought, nor the night's payment, which is one lump.

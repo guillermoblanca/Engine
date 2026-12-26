@@ -437,6 +437,29 @@ int GBTest_incremental_save(int argc, char** argv)
 		for (int t = 0; t < 40; ++t) { c.Tick(0.25f); v.Tick(0.25f); e.Tick(0.25f); }
 	}
 
+	// 3b. a save of version 1 (the tree's long nodes had twice the levels, each worth half): nothing bought is lost
+	{
+		Game was;
+		was.Start(content, content.Layout);
+		nlohmann::json j = nlohmann::json::parse(SaveToText(was, {}));
+		j["version"] = 1;
+		j["tree"]["levels"] = { { "dmg_arm", 25 }, { "sale_haggle", 5 }, { "move_step", 1 }, { "inv_strap", 10 } };
+		for (nlohmann::json& s : j["sites"]["list"]) if (s["goal"] == "house4") s["given"] = { { "stone", 900 } };
+		Game now;
+		now.Start(content, content.Layout);
+		const int stone = now.Count("stone");
+		Expect(LoadFromText(now, j.dump()).What == LoadResult::Status::Loaded, "a save of version 1 loads");
+		Expect(now.PerkLevel["dmg_arm"] == 13 && now.PerkLevel["sale_haggle"] == 3 && now.PerkLevel["move_step"] == 1 && now.PerkLevel["inv_strap"] == 10, "its levels, two in one, rounded up; the others as they were");
+		for (const Perk& p : content.Hand.Perks) Expect(p.Merged == 1 || (p.Merged == 2 && p.Levels <= 13), p.Id + ": merged by two or not at all");
+		int given = -1;
+		for (const SiteInstance& s : now.Sites) if (s.Target->Id == "house4") given = s.Given.count("stone") ? s.Given.at("stone") : 0;
+		Expect(given == 700 && now.Count("stone") == stone + 200, "the stone over what the house asks now comes back");
+		Game again;
+		again.Start(content, content.Layout);
+		LoadFromText(again, SaveToText(now, {}));
+		Expect(again.PerkLevel == now.PerkLevel, "saved and loaded again: not halved twice");
+	}
+
 	// 4. ids the content no longer has: skipped and named, nothing else lost
 	{
 		nlohmann::json j = nlohmann::json::parse(text);

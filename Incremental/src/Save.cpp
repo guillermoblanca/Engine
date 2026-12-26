@@ -150,14 +150,15 @@ namespace GB::Incremental
 
 		// ---- tree: the upgrade nodes bought, with their levels
 		void WriteTree(const Game& g, const SaveFile&, json& b) { b["levels"] = g.PerkLevel; }
-		void ReadTree(Game& g, SaveFile&, const json& b, Ctx& c)
+		void ReadTree(Game& g, SaveFile& f, const json& b, Ctx& c)
 		{
 			std::map<std::string, int> levels;
 			if (!Get(b, "levels", levels, c)) return;
-			for (const auto& [id, level] : levels)
+			for (const auto& [id, saved] : levels)
 			{
 				const Perk* p = g.Data->Hand.FindPerk(id);
 				if (!p) { c.Warn("the node '" + id + "' is no longer in the tree: skipped"); continue; }
+				const int level = f.Version < 2 ? (saved + p->Merged - 1) / p->Merged : saved;   // (rounded up: nothing bought is lost)
 				if (level > p->Levels) c.Warn("the node '" + id + "' has " + std::to_string(p->Levels) + " levels now: " + std::to_string(level) + " cut to them");
 				if (level > 0) g.PerkLevel[id] = std::min(level, p->Levels);
 			}
@@ -350,6 +351,10 @@ namespace GB::Incremental
 				Get(s, "given", st.Given, c);
 				Get(s, "loaded", st.Loaded, c);
 				Get(s, "built", st.Built, c);
+				// it asks for less than when this was saved: what was left over goes back to the stock
+				if (!st.Built)
+					for (const auto& [mat, n] : st.Target->Materials)
+						if (const auto given = st.Given.find(mat); given != st.Given.end() && given->second > n) { g.Stock[mat] += given->second - n; given->second = n; }
 			}
 		}
 

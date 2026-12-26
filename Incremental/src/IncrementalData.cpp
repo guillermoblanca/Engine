@@ -710,6 +710,7 @@ namespace GB::Incremental
 						perk.Levels = pj.value("levels", h.PerkLevels);
 						perk.Requires = pj.value("requires", "");
 						perk.RequiresLevel = pj.value("requiresLevel", 1);
+						perk.Merged = std::max(1, pj.value("merged", 1));
 						perk.After = pj.value("after", "");
 						if (const auto al = pj.find("afterLevels"); al != pj.end() && al->is_object())
 							for (const auto& [k, v] : al->items())

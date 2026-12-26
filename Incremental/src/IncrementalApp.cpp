@@ -6863,9 +6863,10 @@ private:
 		{
 			const Economy::Step& st = steps[static_cast<size_t>(i)];
 			if (i > done && goal.What.What == Meta::Kind::Site && st.Kind == "goal" && m_Game.Sites[static_cast<size_t>(goal.What.Index)].Target->Id == st.Target) continue;   // (it is the goal, just above)
+			if (i > done && !goal.Tool.empty() && st.Kind == "tool" && st.Target == goal.Tool) continue;
 			++shown;
 			// (the goal's own step says how to come by what is missing: the goal and its count are just above)
-			const bool own = i == done && !goal.Ready && goal.What.What != Meta::Kind::End && (goal.What.What == Meta::Kind::Site ? st.Kind == "goal" && m_Game.Sites[static_cast<size_t>(goal.What.Index)].Target->Id == st.Target
+			const bool own = i == done && !goal.Ready && goal.What.What != Meta::Kind::End && (!goal.Tool.empty() ? st.Kind == "tool" && st.Target == goal.Tool : goal.What.What == Meta::Kind::Site ? st.Kind == "goal" && m_Game.Sites[static_cast<size_t>(goal.What.Index)].Target->Id == st.Target
 				: st.Kind == "hito");
 			rows.push_back({ own ? EarnText(goal) : StepText(st, i == done && st.Kind != "goal"), i == done ? Holo::Text : Holo::Dim, i == done ? 1 : 2 });
 			if (i == done && !own && !st.Opens.empty()) rows.push_back({ m_Lang.Text("Opens: {0}", m_Lang.Text(st.Opens.c_str())), Holo::Amber, 3 });
@@ -7426,6 +7427,7 @@ private:
 	}
 	std::string GoalName(const GoalView& goal) const
 	{
+		if (!goal.Tool.empty()) return m_Lang.Text("Make: {0}", m_Lang.Name("tool", goal.Tool, goal.Tool));
 		if (goal.What.What == Meta::Kind::Hito) return HitoName(m_Game.Hitos[static_cast<size_t>(goal.What.Index)]);
 		if (goal.What.What == Meta::Kind::Site) { const std::string& id = m_Game.Sites[static_cast<size_t>(goal.What.Index)].Target->Id; return m_Lang.Name("goal", id, id); }
 		if (m_HasLook && m_Arrival.LeaveSeconds > 0.0f && m_Game.CanLeave())
@@ -7462,12 +7464,17 @@ private:
 		std::string how, gain;
 		if (goal.Work >= 0.0f) how = m_Lang.Text("the work, {0} s left", static_cast<int>(std::ceil(goal.Work)));
 		else if (goal.Ready)
-			how = goal.What.What == Meta::Kind::Hito ? m_Lang.Text("Ready: press {0} at the pillar", KeyOf("use")) : g.Sites[static_cast<size_t>(goal.What.Index)].Target->Placed ? m_Lang.Text("[B] buy and place it") : m_Lang.Text("Ready: press {0} to deliver", KeyOf("use"));
+			how = !goal.Tool.empty() ? m_Lang.Text("Ready: make it at the {0}", LowerFirst(ElementName(g.Sites[static_cast<size_t>(goal.What.Index)].Def->Id))) : goal.What.What == Meta::Kind::Hito ? m_Lang.Text("Ready: press {0} at the pillar", KeyOf("use")) : g.Sites[static_cast<size_t>(goal.What.Index)].Target->Placed ? m_Lang.Text("[B] buy and place it") : m_Lang.Text("Ready: press {0} to deliver", KeyOf("use"));
 		else
 			for (const GoalView::Row& r : goal.Rows)
 				if (const long long pace = m_Pace.CoinsPerMinute(); r.Resource == "coin" && r.Missing() > 0 && pace > 0)
 					how = m_Lang.Text("Estimated time: {0}", MinutesText(static_cast<double>(r.Missing()) / static_cast<double>(pace)));
-		if (goal.What.What == Meta::Kind::Site) gain = GoalGain(*g.Sites[static_cast<size_t>(goal.What.Index)].Target);
+		if (const Tool* tool = goal.Tool.empty() ? nullptr : m_Content.Hand.FindTool(goal.Tool))
+		{
+			for (const Economy::Step& st : m_Content.Econ.Steps) if (st.Kind == "tool" && st.Target == goal.Tool && !st.Opens.empty()) gain = m_Lang.Text(st.Opens.c_str());
+			if (gain.empty()) gain = ToolGain(*tool);
+		}
+		else if (goal.What.What == Meta::Kind::Site) gain = GoalGain(*g.Sites[static_cast<size_t>(goal.What.Index)].Target);
 		const std::vector<std::string> name = Wrapped(GoalName(goal), wide - side - 10.0f * s, title), gains = Wrapped(gain, wide, small);
 		const float head = std::max(side, line + 2.0f * s + title * static_cast<float>(name.size()));
 		const float tall = 9.0f * s + head + (end || over ? 0.0f : 16.0f * s) + (line + 5.0f * s) * static_cast<float>((over ? 0 : goal.Rows.size()) + !how.empty()) + (gains.empty() ? 0.0f : 4.0f * s + (small + 2.0f * s) * static_cast<float>(gains.size())) + 8.0f * s;
@@ -7658,7 +7665,7 @@ private:
 	// Over the goal's place, when one looks its way: what it still takes, a line for each thing. False: not shown.
 	bool GoalAimed(const GoalView& goal) const
 	{
-		if (InMine() || goal.Work >= 0.0f) return false;
+		if (InMine() || goal.Work >= 0.0f || !goal.Tool.empty()) return false;
 		return goal.What.What == Meta::Kind::Site ? m_Game.SiteShown(goal.What.Index) && m_Target.What == Target::Kind::Site && m_Target.Index == goal.What.Index
 			: goal.What.What == Meta::Kind::Hito && m_Pillars.count(goal.What.Index) > 0 && m_Target.What == Target::Kind::Hito && m_Target.Index == goal.What.Index;
 	}
@@ -7840,12 +7847,13 @@ private:
 
 		// the current goal's site, marked over the world while it is far (a first player finds where the logs go)
 		const Meta meta = g.CurrentMeta();
-		const SiteInstance* site = meta.What == Meta::Kind::Site ? &g.Sites[static_cast<size_t>(meta.Index)] : nullptr;
-		const auto pillar = meta.What == Meta::Kind::Hito ? m_Pillars.find(meta.Index) : m_Pillars.end();
+		const bool making = !goal.Tool.empty();   // (then its bench)
+		const SiteInstance* site = making || meta.What == Meta::Kind::Site ? &g.Sites[static_cast<size_t>(making ? goal.What.Index : meta.Index)] : nullptr;
+		const auto pillar = !making && meta.What == Meta::Kind::Hito ? m_Pillars.find(meta.Index) : m_Pillars.end();
 		glm::vec3 stepAt;
 		std::string stepName;
-		const bool stepMark = StepMark(stepAt, stepName), costShown = !asleep && !InMine() && DrawGoalCost(dl, goal, h);
-		if ((stepMark || (site && !site->Target->Placed) || pillar != m_Pillars.end()) && !m_Panel && !asleep && !InMine())
+		const bool stepMark = StepMark(stepAt, stepName), costShown = !asleep && !InMine() && DrawGoalCost(dl, ViewOf(g, meta), h);   // (the site's own, though a tool be the goal)
+		if ((stepMark || (site && (making || !site->Target->Placed)) || pillar != m_Pillars.end()) && !m_Panel && !asleep && !InMine())
 		{
 			const glm::vec3 at = stepMark ? stepAt : site ? glm::vec3(site->At.x, GroundAt(site->At) + site->Def->Height + 1.2f, site->At.y) : pillar->second + glm::vec3(0.0f, 2.9f, 0.0f);
 			const std::string label = stepMark ? stepName : "";   // (the goal's name is in its pane)

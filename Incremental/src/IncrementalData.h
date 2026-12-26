@@ -324,6 +324,7 @@ namespace GB::Incremental
 		int Levels = 5;
 		std::string Requires;                // the node it waits for ("" none)
 		int RequiresLevel = 1;
+		int Merged = 1;             // the levels of a save of version 1 that make one of these
 		std::string After;                   // the goal built or hito open it waits for ("" none)
 		std::map<int, std::string> AfterLevels;   // from that level on (1-based) it also waits for that goal or hito
 		std::map<std::string, float> Effects;     // per level (hands.json _perks: the stats)

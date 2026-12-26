@@ -44,6 +44,22 @@ int GBTest_incremental_hud(int, char**)
 		v = CurrentGoal(g);
 		Check(v.Rows[0].Missing() == 0 && v.Rows[0].Have == need && v.Ready && std::fabs(v.Share - 1.0f) < 1e-5f, "more than enough is all of it, no more");
 	}
+	// a tool that can be made and costs no more than the next goal is the goal, until it is made; then the house again
+	{
+		Game t;
+		t.Start(content, content.Layout);
+		const auto build = [&](const std::string& last) { for (SiteInstance& s : t.Sites) { s.Built = true; if (s.Target->Id == last) break; } };
+		build("workbench");
+		Check(CurrentGoal(t).Tool == "axe", "with the workbench, the axe");
+		t.Owned.insert("axe");
+		Check(CurrentGoal(t).Tool.empty() && CurrentGoal(t).What.Index == t.CurrentSiteIndex(), "made: the next work");
+		build("better_saw_bench");
+		t.Stock["coin"] = 5772;   // (the director's own game)
+		const GoalView v = CurrentGoal(t);
+		Check(v.Tool == "hand_saw" && v.Ready && v.Rows.size() == 1 && t.Sites[static_cast<size_t>(v.What.Index)].Def->Id == "better_saw_bench", "with the saw bench and 5,772 coins, the hand saw, ready at its bench");
+		t.Owned.insert("hand_saw");
+		Check(CurrentGoal(t).Tool.empty(), "then the house");
+	}
 	// a goal of several things: a row each, what was delivered and what one carries both counted
 	{
 		int site = -1;
@@ -131,13 +147,13 @@ int GBTest_incremental_hud(int, char**)
 		OfferWatch w;
 		w.Reset(e);
 		Check(w.Update(e).empty(), "nothing to buy without coins");
-		e.Stock["coin"] = 10;
+		e.Stock["coin"] = 18;
 		const std::vector<std::string> first = w.Update(e);
-		Check(first.size() == 2 && e.Offer(first[0]).Affordable, "ten coins: the two cheapest");
+		Check(first.size() == 2 && e.Offer(first[0]).Affordable, "eighteen coins: the two cheapest");
 		Check(w.Update(e).empty(), "told once");
 		e.Stock["coin"] = 0;
 		w.Update(e);
-		e.Stock["coin"] = 10;
+		e.Stock["coin"] = 18;
 		Check(w.Update(e).empty(), "and not again when the coins come back");
 		e.Stock["coin"] = 1000;
 		w.Update(e);

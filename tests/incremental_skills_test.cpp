@@ -58,6 +58,8 @@ namespace
 		std::mt19937 Rng;
 		std::uniform_real_distribution<float> U{ 0.0f, 1.0f };
 		std::vector<std::pair<std::string, double>> Keys;
+		bool Saver = false;   // keeps the coins for the next tool or goal, and spends little on the way (the others buy what is cheap first)
+		bool Log = false;   // every purchase, said as it is made (Curve)
 		double Limit = 7200.0;
 		bool UntilEnd = false;   // stop with nothing left to buy
 
@@ -72,7 +74,23 @@ namespace
 			Wait(std::max(0.0f, 1.25f * glm::length(to - At) - 1.6f) / (G.Carrying() ? s.Carry : s.Run));
 			At = to;
 		}
-		void Key(const std::string& id) { Keys.emplace_back(id, T); }
+		// the strikes a pine takes with the best tool, without luck
+		double PineStrikes()
+		{
+			const std::string held = G.Me().ToolId;
+			Hold(G.BestTool("wood"));
+			const float on = G.Stats().On("wood");
+			G.Me().ToolId = held;
+			for (const NodeInstance& n : G.Nodes) if (n.Element == "pine") return std::ceil(n.Rule->Health / on - 1e-3f);
+			return 0.0;
+		}
+		void Say(const char* kind, const std::string& id)
+		{
+			if (!Log) return;
+			const HandStats s = G.Stats();
+			std::printf("BUY,%.2f,%s,%s,%lld,%lld,%d,%.2f,%.3f,%.2f,%zu,%.1f\n", T / 60.0, kind, id.c_str(), static_cast<long long>(G.CoinsEarned), static_cast<long long>(G.BotEarned), s.Load, s.Damage, s.Interval, s.Carry, G.Bots.size(), PineStrikes());
+		}
+		void Key(const std::string& id) { Keys.emplace_back(id, T); Say("key", id); }
 		void Hold(const std::string& tool) { if (G.Owns(tool)) G.Me().ToolId = tool; }
 		LuckRolls Luck() { return { U(Rng), U(Rng) }; }
 
@@ -188,11 +206,10 @@ namespace
 
 		double NextCost() const
 		{
-			const SiteInstance* s = G.CurrentSite();
-			if (!s) return 1e9;
-			const Meta m = G.CurrentMeta();
+			const Meta m = G.CurrentMeta();   // (the hito first: while it is the goal there is no current site)
 			if (m.What == Meta::Kind::Hito) return 110000.0;
-			return s->Target->Amount;
+			const SiteInstance* s = G.CurrentSite();
+			return s ? static_cast<double>(s->Target->Amount) : 1e9;
 		}
 
 		void Spend()
@@ -201,7 +218,7 @@ namespace
 			{
 				bool did = false;
 				const double next = NextCost();
-				for (const char* tool : { "axe", "hand_saw" })
+				for (const char* tool : { "axe", "hand_saw", "crosscut_saw" })
 					if (const Tool* t = G.Data->Hand.FindTool(tool); !G.Owns(tool))
 						if (const int s = SiteOf(G, t->CraftAt); s >= 0 && G.CanCraft(tool, s)) { Walk(G.Sites[static_cast<size_t>(s)].At); G.Craft(tool, s); Key(tool); did = true; }
 				if (const Meta m = G.CurrentMeta(); m.What == Meta::Kind::Hito)
@@ -220,14 +237,25 @@ namespace
 					}
 				}
 				for (const Economy::BotKind& k : G.Data->Econ.BotKinds)
-					if (k.Id != "lamplighter" && (Trades || k.Id != "gardener") && G.CanBuyBot(k.Id) && G.BotCost(k.Id) < 0.35 * next) { const bool bought = G.BuyBot(k.Id); if (bought && k.Id == "gardener") Key(k.Id); did |= bought; }
+					if (k.Id != "lamplighter" && (Trades || k.Id != "gardener") && G.CanBuyBot(k.Id) && G.BotCost(k.Id) < 0.35 * next) { const bool bought = G.BuyBot(k.Id); if (bought) Say("bot", k.Id); if (bought && k.Id == "gardener") Key(k.Id); did |= bought; }
+				if (Extras)
+				{
+					for (int i = 0; i < static_cast<int>(G.Posts.size()); ++i)
+						if (G.CanBuyPost(i) && G.Posts[static_cast<size_t>(i)].Def->Cost < 0.3 * next && G.BuyPost(i)) { Say("post", std::to_string(i)); did = true; }
+					if (const double c = G.AutoLevelCost("water_saw"); c > 0.0 && c < 0.3 * next && G.CanUpgradeAuto("water_saw") && G.UpgradeAuto("water_saw")) { Say("wheel", "water_saw"); did = true; }
+				}
+				// what is being saved for: the next goal, or a tool that can already be made and costs less
+				double aim = next;
+				for (const Tool& t : G.Data->Hand.Tools)
+					if (t.Role != "fish" && t.Role != "light" && t.Role != "reap" && !t.CraftAt.empty() && !G.Owns(t.Id) && G.Built(t.CraftAt) && (t.After.empty() || G.Built(t.After))) aim = std::min(aim, static_cast<double>(t.CraftCost.at("coin")));
+				const double most = Saver ? 0.05 * aim : 0.12 * next;
 				const Perk* cheap = nullptr;
 				for (const Perk& p : G.Data->Hand.Perks)
-					if (const PerkOffer o = G.Offer(p.Id); o.Affordable && o.Cost < 0.12 * next && (!cheap || o.Cost < G.Offer(cheap->Id).Cost)) cheap = &p;
-				if (cheap) did |= G.Buy(cheap->Id);
+					if (const PerkOffer o = G.Offer(p.Id); o.Affordable && o.Cost < most && (!cheap || o.Cost < G.Offer(cheap->Id).Cost)) cheap = &p;
+				if (cheap && G.Buy(cheap->Id)) { Say("perk", cheap->Id); did = true; }
 				if (Extras)
 					for (const Tool& t : G.Data->Hand.Tools)
-						if (const ToolTier* k = G.NextTier(t.Id); k && G.GateOpen(k->After) && k->Cost.at("coin") < 0.3 * next && G.Count("coin") >= k->Cost.at("coin"))
+						if (const ToolTier* k = G.NextTier(t.Id); k && G.GateOpen(k->After) && !k->Cost.count("iron_ore") && !k->Cost.count("hematite") /* the mine is not played here */ && k->Cost.at("coin") < 0.3 * next && G.Count("coin") >= k->Cost.at("coin"))
 						{
 							const int s = SiteOf(G, t.TierAt);
 							for (const auto& [res, n] : k->Cost)
@@ -400,7 +428,7 @@ namespace
 				for (size_t i = 0; i < G.Nodes.size(); ++i)
 				{
 					if (G.Nodes[i].State != NodeState::Fallen || glm::length(G.Nodes[i].At - At) > 7.0f) continue;
-					Hold("hand_saw");
+					Hold(G.Owns("crosscut_saw") ? "crosscut_saw" : "hand_saw");
 					if (G.SawTool()) SawLogs(static_cast<int>(i));
 					else if (G.CanPickUp(static_cast<int>(i))) { G.PickUp(static_cast<int>(i)); Wait(0.3f); }
 				}
@@ -408,6 +436,19 @@ namespace
 			}
 		}
 	};
+
+	// One game, every purchase in a line (minute, kind, id, coins earned, by the automatons, load, damage, a strike's seconds, walking loaded, automatons).
+	int Curve(const Content& content, double minutes, int seed, bool saver)
+	{
+		Player p;
+		p.Saver = saver;
+		p.G.Start(content, content.Layout);
+		p.Extras = p.Old = p.Kiln = p.Trades = p.Log = true;
+		p.Rng.seed(static_cast<unsigned>(seed));
+		p.Limit = 60.0 * minutes;
+		p.Run();
+		return 0;
+	}
 
 	int Pace(const Content& content, double minutes, int seeds)
 	{
@@ -487,11 +528,12 @@ namespace
 int GBTest_incremental_skills(int argc, char** argv)
 {
 	Content content;
-	const std::string error = content.Load(DefaultContentDir());
+	const std::string error = content.Load(argc > 4 ? std::string(argv[4]) : DefaultContentDir());   // (another folder: the same game with other numbers)
 	content.Elders.There = content.Clay.There = true;
 	Check(error.empty(), error);
 	if (failures) return 1;
 	if (argc > 1 && std::string(argv[1]) == "rounds") return PaceRounds(content, argc > 2 ? std::atoi(argv[2]) : 3, argc > 3 ? std::atoi(argv[3]) : 1);
+	if (argc > 1 && std::string(argv[1]) == "curve") return Curve(content, argc > 2 ? std::atof(argv[2]) : 240.0, argc > 3 ? std::atoi(argv[3]) : 1, argc > 5 && std::string(argv[5]) == "saver");
 	if (argc > 1 && std::string(argv[1]) == "pace") return Pace(content, argc > 2 ? std::atof(argv[2]) : 60.0, argc > 3 ? std::atoi(argv[3]) : 3);
 
 	// ---- the tiers
@@ -548,7 +590,7 @@ int GBTest_incremental_skills(int argc, char** argv)
 		g.Me().ToolId = "axe";
 		Check(g.Gesture() && g.ChargeMult(0.0f) == 1.0f && std::fabs(g.ChargeMult(1.0f) - 4.0f) < 1e-4f && g.ChargeMult(0.5f) < g.ChargeMult(1.0f), "the axe's blow: up to x4");
 		const float plain = g.ChargeSeconds();
-		g.PerkLevel["spd_swing"] = 10;
+		g.PerkLevel["spd_swing"] = 5;
 		Check(g.ChargeSeconds() < plain, "gathered sooner with a faster swing");
 		g.PerkLevel.clear();
 		g.Tiers["axe"] = 4;

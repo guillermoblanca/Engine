@@ -22,7 +22,7 @@
 // example). The version goes up only when an existing block changes its meaning; a new block needs no new version.
 namespace GB::Incremental
 {
-	constexpr int kSaveVersion = 1;
+	constexpr int kSaveVersion = 2;   // 2: the tree's nodes of many levels have half of them (Perk::Merged)
 
 	// What the app keeps of the player (the game does not know the player's body).
 	struct PlayerPose
