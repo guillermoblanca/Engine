@@ -33,7 +33,7 @@ namespace GB::Incremental
 			float Level = 0.4f;                   // the mean light of the sky, whichever map it is
 			glm::vec3 Tint{ 1.0f };
 			glm::vec3 Sun{ 1.0f };                // its colour, times SunLight
-			float SunLight = 0.0f, Moon = 0.0f, Stars = 0.0f, Fog = 0.001f, Shafts = 0.0f, Saturation = 1.0f, SplitTone = 1.0f, EyeMost = 1.0f, EyeKey = 0.175f, Contrast = 1.0f;
+			float SunLight = 0.0f, Moon = 0.0f, Stars = 0.0f, Fog = 0.001f, Shafts = 0.0f, Saturation = 1.0f, SplitTone = 1.0f, EyeMost = 1.0f, EyeLeast = 1.0f, EyeKey = 0.175f, Contrast = 1.0f;
 			float Mist = 1.0f;                    // times the lit air's density (LookMist)
 			glm::vec3 FogColor{ 0.5f }, SeaShallow{ 0.1f }, SeaDeep{ 0.02f };
 		};

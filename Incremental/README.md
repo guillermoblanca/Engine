@@ -78,7 +78,7 @@ Todo se paga en monedas, con una curva de compras clave (economy.json `keyCurve`
 
 1. Golpea la roca junto a la caja (6 golpes a manos) y vende las piedras en la **caja del muelle**: 3 monedas cada una. Desde el primer
    minuto compras mejoras (Tab).
-2. El banco de trabajo (40 monedas) corta troncos en tablones; el hacha (120) se hace en él al momento: un pino en 2 golpes en vez de 8.
+2. El banco de trabajo (40 monedas) corta troncos en tablones; el hacha (120) se hace en él al momento: un pino en 5 golpes en vez de 20.
 3. Sube al pinar y tala: el pino da 2 troncos (5 monedas cada uno) y, si el golpe le sobra de largo, hasta 2 más. El tocón rebrota solo:
    el pino vuelve a estar en pie 60 s después de recoger sus troncos.
 4. La pequeña serrería, en orden: tobogán de troncos (350), banco mejorado (2.500: 4 tablones por tronco; abre la sierra de mano, 5.000, y

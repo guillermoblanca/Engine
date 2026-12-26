@@ -125,7 +125,7 @@ namespace GB::Incremental
 		{
 			// the pace of its work alone, for each of them
 			double seconds = 0.0;
-			if (kind == "feller" && pine && s.BotDamage * s.BotAxe > 0.0f) seconds = std::ceil(static_cast<double>(pine->Health / (s.BotDamage * s.BotAxe))) * h.BotInterval;
+			if (kind == "feller" && pine && s.BotDamage * s.BotAxe * h.BotWood > 0.0f) seconds = std::ceil(static_cast<double>(pine->Health / (s.BotDamage * s.BotAxe * h.BotWood))) * h.BotInterval;
 			else if (kind == "mason")
 			{
 				const NodeRule* rock = h.FindNode("stone_rock");

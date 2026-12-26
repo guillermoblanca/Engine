@@ -26,8 +26,8 @@ def build():
     F.straw_tufts("Straw", R, (0, 0.02), (0.39, 0.92), 0.12, 14)
     # the pillow at the head and the rolled blanket at the foot
     F.pillow("Pillow", "inc_lime", (0.0, 0.2, -0.72), (0.56, 0.09, 0.3), 0.96, (0, 4, 0))
-    I.add("Blanket", I.bm_cyl(0.085, 0.085, 0.74, 8, axis="x"), "inc_terracotta", 1.0, I.engine_matrix((-0.37, 0.25, 0.7), (0, 3, 0)))
-    I.plank("Blanket Fold", "inc_terracotta", (0, 0.185, 0.55), (0.72, 0.025, 0.3), (0, 3, 0), 0.92, 0.01)
+    I.add("Blanket", I.bm_cyl(0.085, 0.085, 0.74, 8, axis="x"), "inc_blanket", 1.0, I.engine_matrix((-0.37, 0.25, 0.7), (0, 3, 0)))
+    I.plank("Blanket Fold", "inc_blanket", (0, 0.185, 0.55), (0.72, 0.025, 0.3), (0, 3, 0), 0.92, 0.01)
     return I.finish(NAME)
 
 

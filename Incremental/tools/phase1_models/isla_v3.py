@@ -627,6 +627,37 @@ LAYOUT_V3 += [
     ("shrub", "norte", -20.0, 156.0, 0, 1.0), ("rock", "norte", 22.0, 160.0, 0, 1.0),
 ]
 
+# the great pines that were only the look's scenery (the director 2026-12-26: every pine one can walk up to can be felled; the low ones,
+# near the box, are common pines)
+LAYOUT_V3 += [
+    ("pine", "valle", -29.8, 24.8, 26, 0.85),
+    ("pine", "valle", -27.5, 13.5, 138, 0.78),
+    ("pine_big", "pinar", 36.6, 95.6, -60, 1.4),
+    ("pine_big", "pinar", 3.4, 94.0, -10, 1.3),
+    ("pine_big", "pinar", 9.5, 104.8, 110, 1.4),
+    ("pine_big", "pinar", 20.8, 106.5, 60, 1.5),
+    ("pine_big", "pinar", 30.5, 105.0, -150, 1.4),
+    ("pine_big", "ladera", -5.0, 78.4, -80, 1.4),
+    ("pine_big", "ladera", -19.4, 82.6, -50, 1.5),
+    ("pine_big", "ladera", 5.6, 66.4, 30, 1.4),
+    ("pine_big", "ladera", -2.0, 65.0, 160, 1.3),
+    ("pine_big", "ladera", -15.6, 70.4, -140, 1.4),
+    ("pine_big", "ladera", -13.6, 81.6, 110, 1.3),
+    ("pine_big", "mina", 54.0, 124.7, -50, 1.5),
+    ("pine_big", "mina", 36.0, 125.3, 30, 1.3),
+    ("pine_big", "mina", 33.3, 117.6, -150, 1.1),
+    ("pine", "costa_este", 55.9, 30.6, -60, 0.85),
+    ("pine", "cantera", 55.4, 26.2, 110, 0.72),
+    ("pine", "cantera", 28.0, 28.6, 50, 0.85),
+    ("pine", "cantera", 49.5, 14.1, 160, 0.85),
+    ("pine_big", "faldas", 16.6, 49.4, -70, 1.4),
+    ("pine_big", "faldas", 9.8, 60.6, 50, 1.3),
+    ("pine_big", "estacion", 30.0, 65.4, 160, 1.3),
+    ("pine_big", "norte", 13.2, 161.9, -50, 1.5),
+    ("pine_big", "norte", -24.6, 167.4, 110, 1.4),
+    ("pine_big", "monte", 49.6, 147.2, 110, 1.3),
+]
+
 
 def _zone_check():
     # every placement within 6 m of its zone's outline (Content::Check), so a wrong zone shows here and not in the game

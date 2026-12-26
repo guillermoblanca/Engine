@@ -70,7 +70,7 @@
     { "id": "sell_stone",  "kind": "earned",  "amount": 18, "at": "sell_box", "text": "Sell the stones at the box on the pier" },
     { "id": "first_perk",  "kind": "perks",   "amount": 1, "text": "Buy an upgrade (Tab)" },
     { "id": "workbench",   "kind": "goal",    "target": "workbench", "opens": "Cuts logs into planks" },
-    { "id": "axe",         "kind": "tool",    "target": "axe", "at": "workbench", "opens": "A pine in 2 strikes" },
+    { "id": "axe",         "kind": "tool",    "target": "axe", "at": "workbench", "opens": "Fells pines four times faster" },
     { "id": "fell_pine",   "kind": "felled",  "amount": 1, "at": "pine", "text": "Fell a pine" },
     { "id": "cut_logs",    "kind": "crafted", "amount": 2, "at": "workbench", "text": "Cut the logs at the workbench (E)" },
     { "id": "chute",       "kind": "goal",    "target": "log_chute", "opens": "Logs roll down to the pile alone" },

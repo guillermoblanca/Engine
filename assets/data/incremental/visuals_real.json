@@ -10,6 +10,8 @@
    "inc_limestone": {"color": [1, 1, 1], "maps": "realistic/tex/stone", "uvScale": 0.6, "roughness": 1.0},
    "inc_stone_grey": {"color": [1.0, 0.9, 0.76], "maps": "realistic/tex/stone", "uvScale": 0.6, "roughness": 1.0},
    "inc_lime": {"color": [1.0, 0.93, 0.82], "maps": "realistic/tex/plaster", "uvScale": 0.45, "roughness": 1.0},
+   "inc_floor_tile": {"color": [0.95, 0.72, 0.6], "maps": "realistic/tex/clay", "uvScale": 0.6, "roughness": 1.0},
+   "inc_blanket": {"color": [1.0, 0.45, 0.35], "maps": "realistic/tex/linen", "uvScale": 0.8, "roughness": 1.0},
    "inc_terracotta": {"color": [0.92, 0.86, 0.8], "maps": "realistic/tex/tiles", "uvScale": 0.62, "roughness": 1.0},
    "inc_clay": {"color": [1, 1, 1], "maps": "realistic/tex/clay", "uvScale": 1.1, "roughness": 1.0},
    "inc_tilled": {"color": [0.62, 0.58, 0.55], "maps": "realistic/tex/earth", "uvScale": 0.7, "roughness": 1.0},

@@ -459,6 +459,7 @@ namespace GB::Incremental
 					h.BotHome = bj->value("home", h.BotHome);
 					h.BotSpeed = bj->value("speed", h.BotSpeed);
 					h.BotDamage = bj->value("damage", h.BotDamage);
+					h.BotWood = bj->value("woodDamage", h.BotWood);
 					h.BotInterval = bj->value("interval", h.BotInterval);
 					h.BotReach = bj->value("reach", h.BotReach);
 					h.BotCarry = bj->value("carry", h.BotCarry);
@@ -467,6 +468,7 @@ namespace GB::Incremental
 					h.BotRecharge = bj->value("recharge", h.BotRecharge);
 					h.ChargerSlots = bj->value("chargerSlots", h.ChargerSlots);
 					h.SoloCarry = bj->value("soloCarryFactor", h.SoloCarry);
+					h.BotWoods = bj->value("woods", h.BotWoods);
 					h.PickSeconds = bj->value("pickSeconds", h.PickSeconds);
 					h.SawSeconds = bj->value("sawSeconds", h.SawSeconds);
 					h.PlanksPerLoad = bj->value("planksPerLoad", h.PlanksPerLoad);

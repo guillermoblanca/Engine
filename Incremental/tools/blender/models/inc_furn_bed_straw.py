@@ -27,12 +27,12 @@ def build():
     bm = I.bm_box(W - 0.1, 0.14, L - 0.14, 0.05)
     for v in bm.verts:
         if v.co.y > 0.03: v.co.y += R.uniform(-0.02, 0.008)
-    I.add("Mattress", bm, "inc_dry_grass", 0.92, I.engine_matrix((0, 0.41, 0.0)))
+    I.add("Mattress", bm, "inc_straw", 0.92, I.engine_matrix((0, 0.41, 0.0)))
     I.plank("Sheet", "inc_lime", (0, 0.485, -0.1), (W - 0.04, 0.025, 1.35), (0, 0, 0), 0.96, 0.012)
     I.plank("Sheet Fold", "inc_lime", (0, 0.505, -0.72), (W - 0.06, 0.03, 0.18), (0, 0, 0), 1.0, 0.012)
-    I.plank("Blanket", "inc_terracotta", (0, 0.5, 0.62), (W + 0.02, 0.035, 0.75), (0, 0, 0), 1.0, 0.012)
+    I.plank("Blanket", "inc_blanket", (0, 0.5, 0.62), (W + 0.02, 0.035, 0.75), (0, 0, 0), 1.0, 0.012)
     for sx in (-1, 1):
-        I.plank("Blanket Side", "inc_terracotta", (sx * (W / 2 + 0.005), 0.4, 0.62), (0.025, 0.2, 0.75), (0, 0, 0), 0.92, 0.0)
+        I.plank("Blanket Side", "inc_blanket", (sx * (W / 2 + 0.005), 0.4, 0.62), (0.025, 0.2, 0.75), (0, 0, 0), 0.92, 0.0)
     F.pillow("Pillow", "inc_lime", (0, 0.57, -0.83), (0.66, 0.12, 0.32), 1.0, (4, 0, 0))
     F.straw_tufts("Straw", R, (0, 0.0), (W / 2 - 0.05, L / 2 - 0.08), 0.38, 8)
     return I.finish(NAME)

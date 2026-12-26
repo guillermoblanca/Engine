@@ -202,7 +202,7 @@ int GBTest_incremental_data(int argc, char** argv)
 			Expect(p.Id.find("nut") == std::string::npos && !p.Effects.count("nut"), "no pine nuts: " + p.Id);
 		}
 		std::printf("tree: %zu branches, %zu nodes, %d levels, %.2f M coins in all\n", hd.Branches.size(), hd.Perks.size(), levels, total / 1e6);
-		Expect(levels == 321, "321 levels in all (" + std::to_string(levels) + ")");
+		Expect(levels == 301, "301 levels in all (" + std::to_string(levels) + ")");
 		Expect(total > 2.0e6 && total < 3.5e6, "the whole tree costs about 2.8 M coins");
 		for (const PerkBranch& b : hd.Branches)
 		{

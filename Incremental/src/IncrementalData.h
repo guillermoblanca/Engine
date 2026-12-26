@@ -348,14 +348,15 @@ namespace GB::Incremental
 		// unit sold pays SaleLuckyMultiplier x, a jackpot unit SaleJackpotMultiplier x
 		float FortuneMultiplier = 5.0f, GoldenMultiplier = 10.0f, SaleLuckyMultiplier = 2.0f, SaleJackpotMultiplier = 10.0f;
 		// the automatons by trade (economia-progresion-v3.md 5; hands.json helpers): BotHome, the element of the station where they start and
-		// recharge; they walk the island's paths at BotSpeed; a feller strikes BotDamage every BotInterval
+		// recharge; they walk the island's paths at BotSpeed; a feller strikes BotDamage (x BotWood on wood) every BotInterval
 		std::string BotHome = "bot_station";
-		float BotSpeed = 2.0f, BotDamage = 0.7f, BotInterval = 1.2f, BotReach = 1.2f;
+		float BotSpeed = 2.0f, BotDamage = 0.7f, BotWood = 1.0f, BotInterval = 1.2f, BotReach = 1.2f;
 		int BotCarry = 1;
 		int BotCap = 2;   // automatons of each trade at the start (economia-progresion-v3.md 5; the tree raises it to 6)
 		float BotBattery = 120.0f, BotRecharge = 15.0f;   // seconds of work, seconds at the charger
 		int ChargerSlots = 3;                             // places at the charger (the house's F3 provides more)
 		float SoloCarry = 0.25f;     // a feller without porters takes its logs up at this share of the porter's pace
+		std::vector<std::string> BotWoods;   // the zones whose trees the fellers take first (the ones by the yard are left to the player); empty: any
 		float PickSeconds = 2.0f;    // a porter takes a log
 		float SawSeconds = 4.0f;     // a sawyer works a log
 		int PlanksPerLoad = 3, StonesPerLoad = 3;   // a load of Cesta de mimbre in planks and stones (a log is one)

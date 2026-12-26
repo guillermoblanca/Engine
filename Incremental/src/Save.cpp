@@ -385,7 +385,7 @@ namespace GB::Incremental
 		{
 			json list = json::array();
 			for (const NodeInstance& n : g.Nodes)
-				list.push_back({ { "element", n.Element }, { "at", Vec2(n.At) }, { "scale", n.Scale }, { "health", n.Health },
+				list.push_back({ { "element", n.Element }, { "at", Vec2(n.At) }, { "scale", n.Scale }, { "health", n.Health }, { "full", n.Rule ? n.Rule->Health : 0.0f },
 					{ "state", NodeStateName(n.State) }, { "timer", n.Timer }, { "lying", n.Lying }, { "fallYaw", n.FallYaw }, { "byBot", n.ByBot } });
 			b["list"] = list;
 		}
@@ -420,6 +420,14 @@ namespace GB::Incremental
 					bool known = false;
 					for (const NodeState s : kStates) if (state == NodeStateName(s)) { ni.State = s; known = true; }
 					if (!known) c.Warn("a node's state '" + state + "' is unknown: standing");
+				}
+				// what is standing keeps the share of its health it had, whatever the rules say now of the whole of it
+				if (ni.State == NodeState::Standing && ni.Rule)
+				{
+					float full = 0.0f;
+					if (n.contains("full")) Get(n, "full", full, c);
+					if (full <= 0.0f) ni.Health = ni.Rule->Health;
+					else if (full != ni.Rule->Health) ni.Health = ni.Rule->Health * std::clamp(ni.Health / full, 0.0f, 1.0f);
 				}
 				Get(n, "timer", ni.Timer, c);
 				Get(n, "lying", ni.Lying, c);

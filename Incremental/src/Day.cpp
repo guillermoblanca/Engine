@@ -73,7 +73,7 @@ namespace GB::Incremental
 		k.Level = std::exp(glm::mix(std::log(std::max(a.Level, 1e-4f)), std::log(std::max(b.Level, 1e-4f)), t));
 		k.Tint = glm::mix(a.Tint, b.Tint, t);
 		k.Sun = glm::mix(a.Sun, b.Sun, t);
-		for (float Key::* m : { &Key::SunLight, &Key::Moon, &Key::Stars, &Key::Fog, &Key::Shafts, &Key::Saturation, &Key::SplitTone, &Key::EyeMost, &Key::EyeKey, &Key::Contrast, &Key::Mist }) k.*m = glm::mix(a.*m, b.*m, t);
+		for (float Key::* m : { &Key::SunLight, &Key::Moon, &Key::Stars, &Key::Fog, &Key::Shafts, &Key::Saturation, &Key::SplitTone, &Key::EyeMost, &Key::EyeLeast, &Key::EyeKey, &Key::Contrast, &Key::Mist }) k.*m = glm::mix(a.*m, b.*m, t);
 		k.FogColor = glm::mix(a.FogColor, b.FogColor, t);
 		k.SeaShallow = glm::mix(a.SeaShallow, b.SeaShallow, t);
 		k.SeaDeep = glm::mix(a.SeaDeep, b.SeaDeep, t);
@@ -170,6 +170,7 @@ namespace GB::Incremental
 			k.Contrast = v.value("contrast", k.Contrast);
 			k.SplitTone = v.value("splitTone", k.SplitTone);
 			k.EyeMost = v.value("eyeMost", k.EyeMost);
+			k.EyeLeast = v.value("eyeLeast", k.EyeLeast);
 			k.EyeKey = v.value("eyeKey", k.EyeKey);
 			k.SeaShallow = V3(v, "seaShallow", k.SeaShallow);
 			k.SeaDeep = V3(v, "seaDeep", k.SeaDeep);

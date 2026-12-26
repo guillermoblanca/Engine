@@ -168,17 +168,17 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Game p;
 		p.Start(content, content.Layout);
 		const HandStats s0 = p.Stats();
-		Expect(p.StrikesToFell("pine", s0) == 8 && p.StrikesToFell("pine_big", s0) == 25 && p.StrikesToFell("stone_rock", s0) == 6, "by hand: 8 strikes a pine, 25 a big one, 6 a stone");
+		Expect(p.StrikesToFell("pine", s0) == 20 && p.StrikesToFell("pine_big", s0) == 30 && p.StrikesToFell("stone_rock", s0) == 6, "by hand: 20 strikes a pine, 30 a big one, 6 a stone");
 		Expect(Near(s0.Interval, 0.45f) && s0.Load == 6 && s0.CarryLog == 2 && Near(s0.Walk, 4.6f) && Near(s0.Run, 7.6f) && Near(s0.Carry, 4.2f),
 			"a strike every 0.45 s, a load of 6 (two logs), 3.4 m/s walking, 6.2 running, 3.2 carrying");
 		const HandStats axe = p.StatsFor("axe"), saw = p.StatsFor("hand_saw"), cross = p.StatsFor("crosscut_saw");
-		Expect(p.StrikesToFell("pine", axe) == 2 && p.StrikesToFell("stone_rock", axe) == 4, "the axe: x4 on wood (a pine in 2), x1.5 on stone (a stone in 4)");
-		Expect(p.StrikesToFell("pine", saw) == 4 && p.StrikesToFell("pine", cross) == 1 && Near(cross.Interval, 0.25f), "the hand saw x2 on wood; the crosscut saw x10, a strike every 0.25 s");
+		Expect(p.StrikesToFell("pine", axe) == 5 && p.StrikesToFell("stone_rock", axe) == 4, "the axe: x4 on wood (a pine in 5), x1.5 on stone (a stone in 4)");
+		Expect(p.StrikesToFell("pine", saw) == 10 && p.StrikesToFell("pine", cross) == 2 && Near(cross.Interval, 0.25f), "the hand saw x2 on wood; the crosscut saw x10, a strike every 0.25 s");
 		Expect(p.BestTool("wood") == "hands", "with only the hand, the hand is the best tool");
 		// the tree: every node counts whatever the tool; damage, speed and walking multiply between nodes
 		Expect(p.Offer("dmg_arm").Cost == 10 && p.Offer("spd_swing").Cost == 15 && p.Offer("crit_eye").Cost == 20 && p.Offer("sale_haggle").Cost == 20, "level I costs as listed");
 		Expect(!p.Offer("dmg_arm").Affordable && !p.Offer("dmg_arm").Locked, "no coins at the start; the base nodes are open");
-		Expect(Near(p.StatsWith("dmg_arm", 10).Damage, 2.0f) && p.StrikesToFell("pine", p.StatsWith("dmg_arm", 10)) == 4, "Brazo fuerte X: x2 damage, a pine in 4 by hand");
+		Expect(Near(p.StatsWith("dmg_arm", 10).Damage, 2.0f) && p.StrikesToFell("pine", p.StatsWith("dmg_arm", 10)) == 10, "Brazo fuerte X: x2 damage, a pine in 10 by hand");
 		p.PerkLevel["dmg_arm"] = 25;
 		p.PerkLevel["dmg_edge"] = 10;
 		Expect(Near(p.Stats().Damage, 12.25f), "Brazo fuerte 25 and Filo de la casa 10 multiply: x3.5 x3.5 = 12.25");
@@ -191,7 +191,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		p.PerkLevel["inv_strap"] = 10;
 		p.PerkLevel["inv_basket"] = 5;
 		p.PerkLevel["carry_back"] = 15;
-		Expect(p.Stats().Load == 31 && p.Stats().CarryLog == 10 && Near(p.Stats().Carry, 4.2f * 1.9f, 0.01f), "the load 6 -> 31 (10 logs); with a load 4.2 -> 8.0 m/s");
+		Expect(p.Stats().Load == 51 && p.Stats().CarryLog == 17 && Near(p.Stats().Carry, 4.2f * 1.9f, 0.01f), "the load 6 -> 51 (17 logs); with a load 4.2 -> 8.0 m/s");
 		p.PerkLevel["carry_free"] = 1;
 		Expect(p.Stats().Carry >= p.Stats().Walk, "Manos rapidas: a load does not slow");
 		std::printf("the tree bought: damage %.2f, a strike every %.3f s, running %.1f m/s, load %d\n", p.Stats().Damage, p.Stats().Interval, p.Stats().Run, p.Stats().Load);
@@ -204,7 +204,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		p.Me().ToolId = "axe";
 		const int pine = FindNode(p, "pine");
 		const StrikeResult ps = p.Strike(pine, 0.99f);
-		Expect(ps.Finished && ps.Overflow == 2 && p.Nodes[static_cast<size_t>(pine)].Lying == 4, "an axe strike of 49 on a pine of 8: +2 logs (the cap), 4 lying");
+		Expect(ps.Finished && ps.Overflow == 1 && p.Nodes[static_cast<size_t>(pine)].Lying == 3, "an axe strike of 49 on a pine of 20: +1 log, 3 lying");
 	}
 
 	// the tree's gates (economia-progresion-v3.md 4): level II behind its base node and the house's F2, the automatons' nodes behind F1 (the
@@ -258,18 +258,18 @@ int GBTest_incremental_loop(int argc, char** argv)
 		s.Start(content, content.Layout);
 		s.Stock["plank"] = 10;
 		Expect(s.SaleCoins() == 150, "ten planks: 150 coins");
-		s.PerkLevel["sale_lucky"] = 20;
+		s.PerkLevel["sale_lucky"] = 10;
 		s.PerkLevel["sale_jackpot"] = 10;
 		s.Sell(0.5f, 0.6f);
-		Expect(s.Me().LastSale.Count == 10 && s.Me().LastSale.Jackpot == 1 && s.Me().LastSale.Lucky == 2 && s.Me().LastSale.Coins == 15 * (7 + 2 * 2 + 10) && s.Count("plank") == 0,
-			"a lucky lot: 1 plank at x10, 2 at x2 (the expected count rounded by the roll)");
+		Expect(s.Me().LastSale.Count == 10 && s.Me().LastSale.Jackpot == 1 && s.Me().LastSale.Lucky == 2 && s.Me().LastSale.Coins == 15 * (7 + 2 * 3 + 10) && s.Count("plank") == 0,
+			"a lucky lot: 1 plank at x10, 2 at x3 (the expected count rounded by the roll)");
 		s.Stock["plank"] = 10;
 		s.Sell();
 		Expect(s.Me().LastSale.Lucky == 0 && s.Me().LastSale.Jackpot == 0 && s.Me().LastSale.Coins == 150, "without the rolls, no luck");
-		s.PerkLevel["sale_haggle"] = 30;
+		s.PerkLevel["sale_haggle"] = 20;
 		s.PerkLevel["sale_brand"] = 10;
 		s.Stock["plank"] = 1;
-		Expect(s.SaleCoins() == static_cast<int>(std::lround(15 * 2.5 * 2.5)), "Regateo 30 and Marca 10 multiply: a plank 15 -> 94");
+		Expect(s.SaleCoins() == static_cast<int>(std::lround(15 * 2.6 * 2.5)), "Regateo 20 and Marca 10 multiply: a plank 15 -> 98");
 	}
 
 	// the pine grows back alone in 60 s (decision 10); the chain felling and the beat stay as base mechanics
@@ -285,7 +285,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		for (int k = 0; k < 59; ++k) a.Tick(1.0f);
 		Expect(a.Nodes[static_cast<size_t>(pine)].State != NodeState::Standing, "not yet at 59 s");
 		a.Tick(1.5f);
-		Expect(a.Nodes[static_cast<size_t>(pine)].State == NodeState::Standing && Near(a.Nodes[static_cast<size_t>(pine)].Health, 8.0f), "it stands again 60 s after the stump");
+		Expect(a.Nodes[static_cast<size_t>(pine)].State == NodeState::Standing && Near(a.Nodes[static_cast<size_t>(pine)].Health, 20.0f), "it stands again 60 s after the stump");
 		// the chain: a certain roll fells the nearest standing neighbour
 		int target = -1;
 		for (size_t i = 0; i < a.Nodes.size() && target < 0; ++i)

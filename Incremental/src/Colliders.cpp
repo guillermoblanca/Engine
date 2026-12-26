@@ -2,6 +2,7 @@
 #include "IslandShape.h"
 #include <nlohmann/json.hpp>
 #include <algorithm>
+#include <map>
 #include <cmath>
 #include <fstream>
 #include <sstream>
@@ -119,6 +120,59 @@ namespace GB::Incremental
 		};
 	}
 
+	bool WayOut(const GB::CharacterWorld& world, const GB::CharacterConfig& body, const IslandDesc& island, glm::vec2 at, const std::function<bool(const std::string&)>& gateOpen)
+	{
+		constexpr float kCell = 0.5f;
+		constexpr size_t kMost = 12000;   // cells: so much room is no hole
+		const auto ground = [&](glm::vec2 p) { return world.GroundHeight ? world.GroundHeight(p.x, p.y) : 0.0f; };
+		const auto depth = [&](glm::vec2 p) { return world.WaterLevel ? std::max(0.0f, world.WaterLevel(p.x, p.y) - ground(p)) : 0.0f; };
+		const auto standable = [&](glm::vec2 p)
+		{
+			constexpr float e = 0.25f;
+			return glm::length(glm::vec2(ground({ p.x + e, p.y }) - ground({ p.x - e, p.y }), ground({ p.x, p.y + e }) - ground({ p.x, p.y - e }))) / (2.0f * e) <= body.MaxSlope;
+		};
+		const auto onPath = [&](glm::vec2 p)
+		{
+			const glm::vec2 plan = WorldToPlan(p.x, p.y);
+			for (const Path& path : island.Paths)
+			{
+				if (!path.Opens.empty() && gateOpen && !gateOpen(path.Opens)) continue;
+				for (size_t i = 1; i < path.Points.size(); ++i)
+				{
+					const glm::vec2 a = path.Points[i - 1].At, ab = path.Points[i].At - a;
+					const float t = std::clamp(glm::dot(plan - a, ab) / std::max(glm::dot(ab, ab), 1e-6f), 0.0f, 1.0f);
+					if (glm::length(plan - (a + ab * t)) < 0.5f * island.WidthOf(path)) return true;
+				}
+			}
+			return false;
+		};
+		// the ground a jump is measured from: the last one that could be stood on (CharacterController's stable ground)
+		std::map<std::pair<int, int>, float> seen{ { { 0, 0 }, ground(at) } };
+		std::vector<std::pair<int, int>> open{ { 0, 0 } };
+		for (size_t k = 0; k < open.size(); ++k)
+		{
+			if (open.size() > kMost) return true;
+			const std::pair<int, int> cell = open[k];
+			const glm::vec2 a = at + kCell * glm::vec2(static_cast<float>(cell.first), static_cast<float>(cell.second));
+			if (onPath(a)) return true;
+			const float stable = seen[cell], ga = ground(a), da = depth(a);
+			for (const auto& [x, z] : { std::pair{ 1, 0 }, std::pair{ -1, 0 }, std::pair{ 0, 1 }, std::pair{ 0, -1 } })
+			{
+				const glm::vec2 b = a + kCell * glm::vec2(static_cast<float>(x), static_cast<float>(z));
+				if (b.x < world.BoundsMin.x || b.y < world.BoundsMin.y || b.x > world.BoundsMax.x || b.y > world.BoundsMax.y || depth(b) > std::max(body.MaxWadeDepth, da)) continue;
+				const float gb = ground(b);
+				const bool stands = standable(b);
+				if (gb > ga + 1e-4f && gb > stable + std::max(body.StepHeight, body.JumpStepHeight) && !(stands && (gb - ga) / kCell <= body.MaxSlope)) continue;
+				const float now = stands ? gb : std::min(stable, gb);
+				const auto [it, fresh] = seen.try_emplace({ cell.first + x, cell.second + z }, now);
+				if (!fresh && now <= it->second + 0.1f) continue;
+				it->second = now;
+				open.push_back(it->first);
+			}
+		}
+		return false;
+	}
+
 	std::vector<ColliderShape> ColliderSet::Of(const Element& e) const
 	{
 		if (const auto it = Elements.find(e.Id); it != Elements.end()) return it->second;
@@ -210,7 +264,7 @@ namespace GB::Incremental
 			float total = 0.0f;
 			for (size_t i = 1; i < pts.size(); ++i) total += glm::length(pts[i] - pts[i - 1]);
 			const float top = groundAt(pts.front()) + 0.9f, bottom = groundAt(pts.back()) + 0.6f;
-			const auto overPath = [&](glm::vec2 q)
+			const auto overPath = [&](glm::vec2 q, float margin)
 			{
 				const glm::vec2 plan = WorldToPlan(q.x, q.y);
 				for (const Path& path : content.Island.Paths)
@@ -218,10 +272,11 @@ namespace GB::Incremental
 					{
 						const glm::vec2 a = path.Points[i - 1].At, ab = path.Points[i].At - a;
 						const float t = std::clamp(glm::dot(plan - a, ab) / std::max(glm::dot(ab, ab), 1e-6f), 0.0f, 1.0f);
-						if (glm::length(plan - (a + ab * t)) < 0.5f * content.Island.WidthOf(path) + 1.0f) return true;
+						if (glm::length(plan - (a + ab * t)) < 0.5f * content.Island.WidthOf(path) + margin) return true;
 					}
 				return false;
 			};
+			constexpr float kLanding = 7.0f;   // its last metres come down to the box beside a path, unless it lies over it
 			float walked = 0.0f;
 			for (size_t i = 1; i < pts.size(); ++i)
 			{
@@ -232,11 +287,12 @@ namespace GB::Incremental
 					const float f = static_cast<float>(k) / static_cast<float>(n);
 					const glm::vec2 q = pts[i - 1] + (pts[i] - pts[i - 1]) * f;
 					const float straight = top + (bottom - top) * (walked + seg * f) / std::max(total, 0.01f);
-					const float lowest = groundAt(q) + (overPath(q) ? 2.3f : 0.45f);
+					const float lowest = groundAt(q) + (overPath(q, total - walked - seg * f > kLanding ? 1.0f : 0.54f) ? 2.3f : 0.45f);
 					line.push_back({ q.x, std::max(straight, lowest), q.y });
 				}
 				walked += seg;
 			}
+			for (size_t i = line.size(); i-- > 1;) line[i - 1].y = std::max(line[i - 1].y, line[i].y + 0.02f);   // it never climbs: nothing would slide up it
 			return line;
 		}
 		if (!pileAt) return line;
@@ -273,7 +329,7 @@ namespace GB::Incremental
 			{
 				const float f = static_cast<float>(k) / static_cast<float>(legs + 1);
 				const glm::vec3 c = a + d * f;
-				const float g = ground(c.x, c.z), under = c.y - g - 0.1f;
+				const float g = ground(c.x, c.z), under = c.y - g - kTrestleUnder;
 				if (under < 0.35f) continue;
 				AddTrestle({ c.x, g, c.z }, under, std::atan2(d.x, d.z) + kHalfPi, out);
 			}

@@ -33,6 +33,10 @@ namespace GB::Incremental
 	bool OnCliffCoast(const IslandDesc& island, glm::vec2 plan);
 	void CloseCliffCoasts(GB::CharacterWorld& world, const IslandDesc& island);
 
+	// Whether one can walk or jump from `at` to one of the island's paths open now (gateOpen: of a Path's Opens), by the ground and the water
+	// alone. False: a ledge at the foot of a cliff, with no way back up nor into the sea.
+	bool WayOut(const GB::CharacterWorld& world, const GB::CharacterConfig& body, const IslandDesc& island, glm::vec2 at, const std::function<bool(const std::string&)>& gateOpen);
+
 	// One shape in an element's frame (origin at the centre of its base, metres, before the placement's scale).
 	struct ColliderShape
 	{
@@ -63,6 +67,7 @@ namespace GB::Incremental
 	// T3) or straight to `pileAt` (T1), a point every 2 m, never under the ground, over a path high enough to walk under.
 	std::vector<glm::vec3> ChuteLinePoints(const Content& content, const Hands::ChuteDef& chute, glm::vec2 siteAt, float siteYawDegrees, const glm::vec2* pileAt,
 		const std::function<float(float, float)>& ground);
+	constexpr float kTrestleUnder = 0.02f;   // the gap between a trestle's cap and the trough it bears
 	// The trestles under a chute's line and its trough, as solids: legs about every 1.6 m (as the game draws them), the trough between them.
 	void AddChuteSolids(const std::vector<glm::vec3>& line, const std::function<float(float, float)>& ground, std::vector<GB::SolidObstacle>& out);
 	void AddFlumeSolids(const FlumeRun& run, std::vector<GB::SolidObstacle>& out);

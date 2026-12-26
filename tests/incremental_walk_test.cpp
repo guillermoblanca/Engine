@@ -362,6 +362,18 @@ int GBTest_incremental_walk(int argc, char** argv)
 		}
 	}
 
+	// ---- the holes: the ledge at the foot of the eastern cliffs where the director was shut in (2026-12-26) has no way out, and what is walked has
+	{
+		const auto gate = [](const std::string&) { return true; };
+		Expect(!WayOut(world, pc.Config, is, { 59.248f, -97.5986f }, gate), "the ledge under the eastern cliffs has no way out: who falls there is brought back");
+		Expect(WayOut(world, pc.Config, is, PlanToWorld({ is.SpawnX, is.SpawnY }), gate), "the beach has a way out");
+		int shut = 0;
+		for (const GB::Incremental::Placement& p : placements)
+			if (p.Element == "pine" || p.Element == "pine_big")
+				if (!WayOut(world, pc.Config, is, { p.X, p.Z + 1.2f }, gate)) { ++shut; const glm::vec2 q = WorldToPlan(p.X, p.Z); std::printf("  no way out beside the %s at plan (%.1f, %.1f)\n", p.Element.c_str(), q.x, q.y); }
+		Expect(shut == 0, "every pine that can be felled is reached from a path");
+	}
+
 	// ---- every path, both ways
 	{
 		int walked = 0;

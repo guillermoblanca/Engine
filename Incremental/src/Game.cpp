@@ -1175,7 +1175,8 @@ namespace GB::Incremental
 			else if (b.Kind == "feller")
 			{
 				if (!porters && lying && n.ByBot) tier = 0;   // its own logs first when nobody takes them
-				else if (n.State == NodeState::Standing && n.Rule->Plant) tier = 1;
+				else if (n.State == NodeState::Standing && n.Rule->Plant)
+					tier = Data->Hand.BotWoods.empty() || std::find(Data->Hand.BotWoods.begin(), Data->Hand.BotWoods.end(), n.Zone) != Data->Hand.BotWoods.end() ? 1 : 3;
 				else if (!porters && lying) tier = 2;         // nothing stands: the ones somebody left
 			}
 			else if (b.Kind == "mason") { if (!n.Rule->Plant && n.Rule->Yield.count("stone")) tier = 0; }
@@ -1194,7 +1195,7 @@ namespace GB::Incremental
 		{
 			if (SetRoute(b, Nodes[static_cast<size_t>(best)].At))
 			{
-				b.Solo = b.Kind == "feller" && bestTier != 1;
+				b.Solo = b.Kind == "feller" && bestTier != 1 && bestTier != 3;
 				b.Target = best;
 				b.Task = BotTask::ToWork;
 			}
@@ -1460,7 +1461,7 @@ namespace GB::Incremental
 					while (b.Timer >= h.BotInterval)
 					{
 						b.Timer -= h.BotInterval;
-						n.Health -= s.BotDamage * (n.Rule->Material == "wood" ? s.BotAxe : 1.0f);
+						n.Health -= s.BotDamage * (n.Rule->Material == "wood" ? s.BotAxe * Data->Hand.BotWood : 1.0f);
 						n.Shake = 0.2f;
 						if (n.Health > 1e-4f) continue;
 						const glm::vec2 away = n.At - b.At;

@@ -661,7 +661,7 @@ protected:
 		{
 			UpdateObstacles();
 			if (m_Ride.On()) UpdateRide(dt);
-			else m_Player.Step(in, m_World, dt);
+			else { m_Player.Step(in, m_World, dt); UpdateStuck(in, dt); }
 		}
 
 		m_Game.Tick(dt);
@@ -2946,10 +2946,19 @@ private:
 		for (size_t i = 0; i + 1 < line.size(); ++i)
 		{
 			const glm::vec3 a = line[i], b = line[i + 1], d = b - a;
-			glm::mat4 m = glm::translate(glm::mat4(1.0f), (a + b) * 0.5f);
+			// at a bend each piece goes on until its outer side meets the next one's
+			const auto mitre = [&](size_t joint)
+			{
+				if (joint == 0) return 0.45f;   // into its mouth
+				if (joint + 1 >= line.size()) return 0.0f;
+				const glm::vec3 u = glm::normalize(line[joint] - line[joint - 1]), v = glm::normalize(line[joint + 1] - line[joint]);
+				return 0.54f * std::tan(0.5f * std::acos(std::clamp(glm::dot(u, v), 0.0f, 1.0f)));
+			};
+			const glm::vec3 way = glm::normalize(d), from = a - way * mitre(i), to = b + way * mitre(i + 1);
+			glm::mat4 m = glm::translate(glm::mat4(1.0f), (from + to) * 0.5f);
 			m = glm::rotate(m, std::atan2(d.x, d.z), glm::vec3(0, 1, 0));
 			m = glm::rotate(m, -std::atan2(d.y, glm::length(glm::vec2(d.x, d.z))), glm::vec3(1, 0, 0));
-			m_VisualCache->AddModel("inc_chute_run", 1.0f, 0, glm::scale(m, glm::vec3(1.0f, 1.0f, glm::length(d) / 2.0f)), m_Scene);
+			m_VisualCache->AddModel("inc_chute_run", 1.0f, 0, glm::scale(m, glm::vec3(1.0f, 1.0f, glm::length(to - from) / 2.0f)), m_Scene);
 			// trestles about every 1.6 m along the piece, each from the ground up to the trough (the ends rest on the hoppers and the pile)
 			const float length = glm::length(glm::vec2(d.x, d.z));
 			const int legs = std::max(1, static_cast<int>(length / 1.6f));
@@ -2958,7 +2967,7 @@ private:
 				const float f = static_cast<float>(k) / static_cast<float>(legs + 1);
 				const glm::vec3 c = a + d * f;
 				const glm::vec2 q(c.x, c.z);
-				const float under = c.y - GroundAt(q) - 0.1f;
+				const float under = c.y - GroundAt(q) - kTrestleUnder;
 				if (under < 0.35f) continue;
 				glm::mat4 t = glm::translate(glm::mat4(1.0f), glm::vec3(c.x, GroundAt(q), c.z));
 				t = glm::rotate(t, std::atan2(d.x, d.z) + glm::half_pi<float>(), glm::vec3(0, 1, 0));
@@ -4938,6 +4947,7 @@ private:
 		m_Scene.Post.Contrast = k.Contrast;
 		m_Scene.Post.SplitTone = k.SplitTone;
 		m_Scene.Post.MaxExposure = std::max(k.EyeMost, 1.0f);
+		m_Scene.Post.MinExposure = std::clamp(k.EyeLeast, 0.1f, 1.0f);   // (by day the eye closes a little against the sand and the sea)
 		m_Scene.Post.ExposureKey = k.EyeKey;
 		for (GB::WaterSurface* sea : { m_Sea.get(), m_Horizon.get() })
 			if (sea) { sea->Params.ShallowColor = k.SeaShallow; sea->Params.DeepColor = k.SeaDeep; }
@@ -5719,7 +5729,7 @@ private:
 				AddFloater("+" + Big(coins) + " " + ResourceName("coin", coins), Rgba(240, 200, 90), true);
 				// Buena racha, Comprador generoso: the units that sold lucky
 				if (g.Me().LastSale.Jackpot > 0) AddFloater(m_Lang.Text("x{0}! {1} sold at ten times", m_Lang.Num(m_Content.Hand.SaleJackpotMultiplier, 0), g.Me().LastSale.Jackpot), Rgba(255, 215, 80), true);
-				if (g.Me().LastSale.Lucky > 0) AddFloater(m_Lang.Text("x{0}! {1} sold at twice", m_Lang.Num(m_Content.Hand.SaleLuckyMultiplier, 0), g.Me().LastSale.Lucky), Rgba(255, 200, 90), true);
+				if (g.Me().LastSale.Lucky > 0) AddFloater(m_Lang.Text("x{0}! {1} sold with luck", m_Lang.Num(m_Content.Hand.SaleLuckyMultiplier, 0), g.Me().LastSale.Lucky), Rgba(255, 200, 90), true);
 				// the coins jump out of the box, and ring
 				m_Fx.Coins(at + glm::vec3(0.0f, 0.9f, 0.0f), coins);
 				PlaySfx("coins", 0.6f);
@@ -6888,6 +6898,126 @@ private:
 		return foot + 10.0f * s;
 	}
 
+	// The first minutes (the director 2026-12-26: on landing nobody knew the rock was to be struck): until the first planks, one card in the
+	// middle says the one thing to do now, with its key, what it is for and how much of it is done.
+	static constexpr int kGuideSteps = 7;   // of economy.json steps: rock, box, upgrade, workbench, axe, pine, planks
+	bool Guided() const { return m_Solo.empty() && !InMine() && m_Game.Rounds.Done == 0 && (m_Game.StepsDone < kGuideSteps || m_Time - m_GuideDoneAt < 2.0f) && m_Content.Econ.Steps.size() > static_cast<size_t>(kGuideSteps); }
+	struct GuideCard { std::string Title, Why; std::vector<std::pair<std::string, std::string>> Keys; float Share = -1.0f; std::string Count; };
+	GuideCard Guide(const GoalView& goal) const
+	{
+		GuideCard c;
+		const Game& g = m_Game;
+		const Economy::Step* st = g.CurrentStep();
+		if (!st) return c;
+		glm::vec3 at{ 0.0f };
+		std::string name;
+		bool placed = StepMark(at, name);
+		if (!placed && st->Kind == "goal")
+			for (const SiteInstance& site : g.Sites)
+				if (site.Target->Id == st->Target) { at = { site.At.x, 0.0f, site.At.y }; placed = true; }
+		const glm::vec3 p = m_Player.GetPosition();
+		const float away = placed ? glm::length(glm::vec2(at.x - p.x, at.z - p.z)) : 0.0f;
+		const bool there = away < 4.5f;
+		int have = 0, need = 0;
+		g.StepCount(*st, have, need);
+		const std::string f = KeyOf("forward") + " " + KeyOf("left") + " " + KeyOf("back") + " " + KeyOf("right"), click = m_Lang.Text("Left click");
+		const auto walk = [&](const char* title) { c.Title = m_Lang.Text(title); c.Keys = { { f, m_Lang.Text("walk") }, { KeyOf("run"), m_Lang.Text("run") } }; c.Count = std::to_string(static_cast<int>(away)) + " m"; };
+		const auto act = [&](const char* title, const std::string& key, const char* what) { c.Title = m_Lang.Text(title); c.Keys = { { key, m_Lang.Text(what) } }; };
+		const auto count = [&](int n, int of) { c.Share = std::clamp(static_cast<float>(n) / std::max(static_cast<float>(of), 1.0f), 0.0f, 1.0f); c.Count = std::to_string(std::min(n, of)) + "/" + std::to_string(of); };
+		const auto coins = [&](int of) { c.Title = m_Lang.Text("Get {0} coins", of); c.Why = m_Lang.Text("Strike rocks and sell the stone at the box"); count(g.Count("coin"), of); };
+		const int load = [&] { int n = 0; for (const auto& [res, k] : g.Me().Carried) n += k; return n; }();
+		if (st->Kind == "carry")
+		{
+			if (there) { act("Strike the rock", click, "hold it down"); count(have, need); }
+			else walk("Go to the rock");
+			c.Why = m_Lang.Text("Stone is sold for coins: with them you buy tools");
+		}
+		else if (st->Kind == "earned")
+		{
+			if (load == 0) { act("Strike another rock", click, "hold it down"); count(have, need); }
+			else if (there) act("Sell the stone at the box", KeyOf("use"), "sell");
+			else walk("Take the stone to the box");
+			if (c.Why.empty()) c.Why = m_Lang.Text("The box by the pier buys all you make");
+		}
+		else if (st->Kind == "perks")
+		{
+			int least = 1 << 30;
+			for (const Perk& perk : m_Content.Hand.Perks) if (const PerkOffer o = g.Offer(perk.Id); !o.Locked) least = std::min(least, o.Cost);
+			if (least < (1 << 30) && g.Count("coin") < least) coins(least);
+			else { act("Buy your first upgrade", KeyOf("upgrades"), "upgrades"); c.Why = m_Lang.Text("You strike harder, walk faster or carry more"); }
+		}
+		else if (st->Kind == "goal")
+		{
+			const GoalView::Row* missing = nullptr;
+			for (const GoalView::Row& r : goal.Rows) if (r.Resource == "coin" && r.Missing() > 0) missing = &r;
+			if (missing) coins(static_cast<int>(missing->Need));
+			else if (there) act("Build the workbench", KeyOf("use"), "build");
+			else walk("Go up to the sawmill's yard");
+			if (!missing) c.Why = m_Lang.Text("The workbench turns logs into planks, worth much more");
+		}
+		else if (st->Kind == "tool")
+		{
+			const Tool* tool = m_Content.Hand.FindTool(st->Target);
+			const auto cost = tool ? tool->CraftCost.find("coin") : std::map<std::string, int>::const_iterator{};
+			if (tool && cost != tool->CraftCost.end() && g.Count("coin") < cost->second) coins(cost->second);
+			else { if (there) act("Make the axe", KeyOf("use"), "make"); else walk("Go to the workbench"); c.Why = m_Lang.Text("Fells pines four times faster"); }
+		}
+		else if (st->Kind == "felled")
+		{
+			if (there) act("Fell the pine", click, "hold it down"); else walk("Go to a pine");
+			c.Why = m_Lang.Text("Its logs are your first wood");
+		}
+		else if (st->Kind == "crafted")
+		{
+			if (g.Me().CarriedLogs == 0) act("Pick up a log", KeyOf("use"), "carry");
+			else if (there) act("Cut the logs", KeyOf("use"), "cut them");
+			else walk("Take the logs to the workbench");
+			c.Why = m_Lang.Text("The workbench turns logs into planks, worth much more");
+		}
+		return c;
+	}
+	void DrawGuide(ImDrawList* dl, float w, float h, float s, const GoalView& goal)
+	{
+		const int step = m_Game.StepsDone;
+		if (m_GuideStep >= 0 && step > m_GuideStep) { m_GuideDoneAt = m_Time; PlaySfx("points", 0.6f); }
+		m_GuideStep = step;
+		const bool done = m_Time - m_GuideDoneAt < 2.0f;
+		GuideCard c;
+		if (done) c.Title = m_Lang.Text(step >= kGuideSteps ? "You know the trade: the island is yours" : "Well done!");
+		else c = Guide(goal);
+		if (c.Title.empty()) return;
+		ImFont* big = m_FontBig ? m_FontBig : ImGui::GetFont();
+		const float line = ImGui::GetTextLineHeight(), size = 1.0f * big->FontSize, pad = 20.0f * s, cap = line + 10.0f * s;
+		const ImVec2 title = big->CalcTextSizeA(size, 1e9f, 0.0f, c.Title.c_str());
+		const std::string head = m_Lang.Text("First steps") + "  " + std::to_string(std::min(step + 1, kGuideSteps)) + "/" + std::to_string(kGuideSteps);
+		float keys = 0.0f;
+		for (const auto& [k, what] : c.Keys) keys += ImGui::CalcTextSize(k.c_str()).x + 18.0f * s + 8.0f * s + ImGui::CalcTextSize(what.c_str()).x + 22.0f * s;
+		const float wide = std::max({ title.x, keys + (c.Count.empty() ? 0.0f : ImGui::CalcTextSize(c.Count.c_str()).x + 10.0f * s), ImGui::CalcTextSize(c.Why.c_str()).x, 360.0f * s }) + 2.0f * pad;
+		const float tall = done ? title.y + 24.0f * s : line + 6.0f * s + title.y + (c.Keys.empty() ? 0.0f : cap + 10.0f * s) + (c.Share >= 0.0f ? 16.0f * s : 0.0f) + (c.Why.empty() ? 0.0f : line + 8.0f * s) + 24.0f * s;
+		const ImVec2 a(0.5f * (w - wide), std::max(0.80f * h - tall, 0.56f * h));
+		m_Holo.Begin(dl, MiddlePane(w, a.y), 2);
+		m_Holo.Glass(dl, a, { a.x + wide, a.y + tall }, done ? Holo::Green : Holo::Amber, 1.25f);
+		float y = a.y + 12.0f * s;
+		if (!done) { m_Holo.Label(dl, { a.x + pad, y }, Holo::Amber, head.c_str()); y += line + 6.0f * s; }
+		m_Holo.Label(dl, { done ? 0.5f * (w - title.x) : a.x + pad, y }, done ? Holo::Green : Holo::Text, c.Title.c_str(), big, size);
+		y += title.y + 8.0f * s;
+		float x = a.x + pad;
+		for (const auto& [k, what] : c.Keys)
+		{
+			const float kw = ImGui::CalcTextSize(k.c_str()).x + 18.0f * s;
+			dl->AddRectFilled({ x, y }, { x + kw, y + cap - 4.0f * s }, Rgba(244, 238, 222), 5.0f * s);
+			dl->AddText({ x + 9.0f * s, y + 3.0f * s }, Rgba(28, 34, 40), k.c_str());
+			x += kw + 8.0f * s;
+			m_Holo.Label(dl, { x, y + 3.0f * s }, Holo::Text, what.c_str());
+			x += ImGui::CalcTextSize(what.c_str()).x + 22.0f * s;
+		}
+		if (!c.Count.empty()) m_Holo.Label(dl, { a.x + wide - pad - ImGui::CalcTextSize(c.Count.c_str()).x, y + 3.0f * s }, Holo::Amber, c.Count.c_str());
+		if (!c.Keys.empty() || !c.Count.empty()) y += cap + 2.0f * s;
+		if (c.Share >= 0.0f) { m_Holo.Bar(dl, { a.x + pad, y }, { a.x + wide - pad, y + 7.0f * s }, c.Share, Holo::Amber); y += 15.0f * s; }
+		if (!c.Why.empty()) m_Holo.Label(dl, { a.x + pad, y }, Holo::Dim, c.Why.c_str());
+		m_Holo.End();
+	}
+
 	// Where the current step's element is (economy.json steps at): the nearest one standing of a node, the sell box, or a built site.
 	bool StepMark(glm::vec3& at, std::string& name) const
 	{
@@ -7033,6 +7163,13 @@ private:
 	void UpdateHudData(float dt)
 	{
 		m_Pace.Update(m_Game);
+		// the first night says what one is for
+		if (const float hour = HourNow(); hour >= 20.0f && m_Solo.empty() && !m_FixedCamera && m_Game.CanSleep() && !m_Game.Told.count("first_dusk"))
+		{
+			m_Game.Tell("first_dusk");
+			m_StoryLine = m_Lang.Text("Night falls. Sleep in the bed of the house: you are paid for the day and a new one begins");
+			m_StoryAge = 0.0f;
+		}
 		if ((m_HudTick -= dt) > 0.0f) return;
 		m_HudTick = 0.25f;
 		const glm::vec3 p = m_Player.GetPosition();
@@ -7080,8 +7217,7 @@ private:
 	// side it is seen turned, up to where it could still be read.
 	HoloPlane FacingPane(const glm::vec3& at, ImVec2 p, float facing) const
 	{
-		HoloPlane pane;
-		pane.InWorld = true;
+		HoloPlane pane;   // (turned only in the hologram look: a price or what a key does is read flat, the director 2026-12-26)
 		pane.Pivot = { p.x, p.y };
 		const glm::vec3 to = at - EyePosition();
 		const float seen = std::atan2(-to.x, -to.z);
@@ -7139,6 +7275,13 @@ private:
 		ImVec2 from, p;
 		const glm::vec3 right(std::cos(m_Yaw), 0.0f, -std::sin(m_Yaw));
 		if (!m_Holo.World(m_Target.Centre + 0.72f * radius * right + glm::vec3(0.0f, 0.72f * radius, 0.0f), from)) return;
+		// (what is long goes on under itself: it never covers the crosshair)
+		if (usable)
+		{
+			std::string folded;
+			for (const std::string& l : Wrapped(action, std::min(c.x - 84.0f * s - 62.0f * s, 460.0f * s), ImGui::GetFontSize())) folded += (folded.empty() ? "" : "\n") + l;
+			action = folded;
+		}
 		const ImVec2 sn = ImGui::CalcTextSize(name.c_str()), sa = usable ? ImGui::CalcTextSize(action.c_str()) : ImVec2(0.0f, 0.0f);
 		const float width = std::max({ sn.x, sa.x, 110.0f * s }) + 40.0f * s, tall = sn.y + 16.0f * s + (health >= 0.0f ? 12.0f * s : 0.0f) + (usable ? sa.y + 8.0f * s : 0.0f);
 		// beside it, but never over the crosshair nor out of the screen
@@ -7366,9 +7509,9 @@ private:
 		const int minutes = static_cast<int>(hour * 60.0f) % (24 * 60) / 5 * 5;
 		char clock[8];
 		std::snprintf(clock, sizeof clock, "%02d:%02d", minutes / 60, minutes % 60);
-		const std::string day = m_Lang.Text("Day {0}", g.Day) + "  \xC2\xB7  " + clock;
+		const std::string day = m_Lang.Text("Day {0}", g.Day) + "  \xC2\xB7  " + clock + "  \xC2\xB7  " + m_Lang.Text(hour < 6.0f || hour >= 20.0f ? "Night" : hour < 12.0f ? "Morning" : "Afternoon");
 		const bool nightFull = g.NightFull() && g.NightValue() > 0;
-		const std::string night = m_Lang.Text("Night") + "  +" + Whole(static_cast<double>(g.NightValue())) + (nightFull ? "  \xC2\xB7  " + m_Lang.Text("full: sleep at home") : "");
+		const std::string night = m_Lang.Text("On sleeping") + "  +" + Whole(static_cast<double>(g.NightValue())) + (nightFull ? "  \xC2\xB7  " + m_Lang.Text("full: sleep at home") : "");
 		const std::optional<EnergyView> energy = Energy();
 		const float coinsWide = big->CalcTextSizeA(bigSize, 1e9f, 0.0f, coins.c_str()).x, gap = 6.0f * s;
 		const float wide = std::max({ side + 10.0f * s + coinsWide + gap + ImGui::CalcTextSize(pace.c_str()).x, ImGui::CalcTextSize(night.c_str()).x, 206.0f * s });
@@ -7675,9 +7818,10 @@ private:
 		if (m_Paused) return;   // (DrawMenus)
 		const GoalView goal = CurrentGoal(g);
 		DrawPurse(dl, w, s);
-		float y = DrawGoalPane(dl, goal, s);
+		const bool guided = Guided();
+		float y = guided && g.StepsDone < 3 ? 18.0f * s : DrawGoalPane(dl, goal, s);   // (one thing at a time in the first minutes: DrawGuide)
 		const bool asleep = m_Time - m_SleepAt >= 0.0f && m_Time - m_SleepAt < std::max(m_Content.Hand.SleepFade, 0.1f) + 9.0f;   // (the day's summary has the middle)
-		if (!asleep) y = DrawSteps(dl, y, goal, s);
+		if (!asleep) { if (guided) DrawGuide(dl, w, h, s, goal); else y = DrawSteps(dl, y, goal, s); }
 		y = DrawFoods(dl, y + 4.0f * s, s);
 		m_ColumnFoot = y;
 		if (!InMine() && !asleep) DrawBotMarks(dl, w, h, s);
@@ -8452,7 +8596,7 @@ private:
 		if (kind == "feller")
 		{
 			const NodeRule* pine = m_Content.Hand.FindNode("pine");
-			const float strike = st.BotDamage * st.BotAxe;
+			const float strike = st.BotDamage * st.BotAxe * hand.BotWood;
 			const float secs = pine && strike > 0.0f ? std::ceil(pine->Health / strike) * hand.BotInterval : 0.0f;
 			return m_Lang.Text("Fells the pines alone: a pine in {0} s ({1} damage every {2} s); with no porter it carries its own logs, slowly",
 				m_Lang.Num(secs, 0), m_Lang.Num(strike, 1), m_Lang.Num(hand.BotInterval, 1));
@@ -9911,6 +10055,7 @@ private:
 		else
 		{
 			items.push_back({ "continue", m_Lang.Text("Go on"), "" });
+			if (!InMine() && !m_Ride.On() && m_ArrivalClock < 0.0f && !Waiting()) items.push_back({ "beach", m_Lang.Text("Back to the beach"), "" });
 			items.push_back({ "friends", m_Lang.Text("Multiplayer"), m_Party.On() ? PartyLine() : "" });
 			if (!m_SavePath.empty() && !m_Party.Guest())
 			{
@@ -9946,12 +10091,59 @@ private:
 		if (!m_Title) DrawKeys(dl, w, h, KeyLine());
 		if (!id.empty()) PlaySfx("ui", 0.4f);
 		if (id == "continue") Continue();
+		else if (id == "beach") { Continue(); ToBeach(); }
 		else if (id == "new") { if (m_Title) NewFromTitle(); else AskNew(); }
 		else if (id == "saves") OpenSaves();
 		else if (id == "options") OpenOptions();
 		else if (id == "friends") OpenFriends();
 		else if (id == "title") LeaveToTitle();
 		else if (id == "quit") { SaveNow(); Close(); }
+	}
+
+	// Back on the sand where the game begins, with all one carries.
+	void ToBeach()
+	{
+		const glm::vec2 w = PlanToWorld({ m_Content.Island.SpawnX, m_Content.Island.SpawnY });
+		PutPlayer(w);
+		m_StoryLine = m_Lang.Text("Back on the beach");
+		m_StoryAge = 0.0f;
+	}
+	void PutPlayer(glm::vec2 w)
+	{
+		UpdateObstacles();
+		m_Player.SetPosition(m_World, w.x, w.y, m_Yaw);
+		m_Trail.clear();
+		m_StuckPush = 0.0f;
+		m_Fell = false;
+	}
+	// Who has fallen where there is no way out of (Colliders.h WayOut: a ledge at the foot of the cliffs) goes back to the last place that had one
+	// (the director 2026-12-26: a hard block). Looked at while they try to move: soon after a fall, or when they get nowhere.
+	void UpdateStuck(const GB::CharacterInput& in, float dt)
+	{
+		if (m_FixedCamera || !m_Solo.empty() || m_Player.IsAirborne()) return;
+		const glm::vec2 me(m_Player.GetPosition().x, m_Player.GetPosition().z);
+		if (m_Player.JustLanded() && m_Player.GetLandingSpeed() > 6.0f) { m_Fell = true; m_StuckPush = 1.5f; }
+		if (m_Trail.empty() || glm::distance(m_Trail.back(), me) > 2.0f)
+		{
+			m_Trail.push_back(me);
+			if (m_Trail.size() > 60) m_Trail.erase(m_Trail.begin());
+		}
+		if (!m_Fell && glm::distance(m_StuckFrom, me) > 6.0f) { m_StuckFrom = me; m_StuckPush = 0.0f; }
+		if (glm::length(in.Move) > 0.3f || in.Jump) m_StuckPush += dt;
+		if (m_StuckPush < 3.0f) return;
+		m_StuckPush = 0.0f;
+		m_StuckFrom = me;
+		const auto out = [&](glm::vec2 p) { return WayOut(m_World, m_Player.Config, m_Content.Island, p, [this](const std::string& gate) { return m_Game.GateOpen(gate); }); };
+		if (out(me)) { m_Fell = false; return; }
+		for (size_t i = m_Trail.size(); i-- > 0;)
+			if (out(m_Trail[i]))
+			{
+				PutPlayer(m_Trail[i]);
+				m_StoryLine = m_Lang.Text("You climb back up");
+				m_StoryAge = 0.0f;
+				return;
+			}
+		ToBeach();
 	}
 
 	// The keys, all in a line, as they are now.
@@ -11101,6 +11293,13 @@ private:
 	bool m_NoHud = false;          // --nohud
 	glm::vec3 m_ShadowCenter{ 0.0f };
 	GB::CharacterController m_Player;
+	std::vector<glm::vec2> m_Trail;           // where they have been, every 2 m (UpdateStuck)
+	glm::vec2 m_StuckFrom{ 0.0f };
+	float m_StuckPush = 0.0f;                 // seconds they have tried to move since the last look
+	bool m_Fell = true;                       // from high, and it is not known yet whether there is a way out (nor of a saved place)
+	int m_GuideStep = -1;                     // the first minutes (DrawGuide): the step shown, and when the last one was done
+	float m_GuideDoneAt = -100.0f;
+	std::string m_GuideDone;
 	GB::CharacterWorld m_World;
 	MineShape m_MineShape;                    // the mine under the monte: its rock and floor (built at the start), its scene (made when it opens)
 	MineView m_Mine;
