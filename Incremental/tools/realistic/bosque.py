@@ -8,13 +8,8 @@ from forest import disc, log, stump
 from gltfio import Mesh
 from house import UP, barrel, box, lathe, pole
 from mine import crate, lump, noise, sheet, timber
-from plants import curve, leafy_card, puff, quad, tube, unit
+from plants import curve, puff, quad, tube, unit
 from props import stone
-
-
-# ------------------------------------------------------------------------------------------------ the pictures
-def cards(out):
-    leafy_card(out / "card_oak.png", 72, (20, 33, 16), (74, 92, 42), 0.082, 0.036, 15, 34, back=(84, 94, 60), spread=1.1, height=0.9)
 
 
 # ------------------------------------------------------------------------------------------------ moss
@@ -683,7 +678,7 @@ def build(out, tex):
 
     def maps(name, color=(1, 1, 1)): return {**{k: f"{tex}/{name}_{k}.jpg" for k in ("albedo", "normal", "arm")}, "color": list(color)}
 
-    def card(name): return {"albedo": f"{tex}/card_{name}.png", "cutout": True}
+    def card(name): return {"albedo": f"{tex}/card_{name}.png", **({"normal": f"{tex}/card_oak_normal.jpg"} if name == "oak" else {}), "cutout": True}
     mats = {"beam": maps("wood", (0.92, 0.84, 0.74)), "plank": maps("wood", (0.8, 0.68, 0.56)), "post": maps("wood", (0.72, 0.5, 0.34)), "handle": maps("wood", (1.05, 0.82, 0.58)), "wet": maps("wood", (0.46, 0.38, 0.31)),
         "wood": maps("wood"), "pale": maps("wood", (1.15, 1.02, 0.82)), "torn": maps("wood", (1.0, 0.72, 0.46)), "cut": maps("wood", (1.2, 1.0, 0.8)), "bark": maps("plates"), "end": {"albedo": f"{tex}/log_end_albedo.jpg"},
         "rope": maps("wood", (1.0, 0.86, 0.62)), "iron": maps("earth", (0.34, 0.33, 0.34)), "steel": {"color": [0.2, 0.185, 0.165], "roughness": 0.45}, "soil": maps("earth", (0.62, 0.47, 0.36)), "sack": maps("earth", (0.62, 0.68, 0.72)),

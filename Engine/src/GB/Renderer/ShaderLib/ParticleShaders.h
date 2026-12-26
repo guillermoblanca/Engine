@@ -59,6 +59,9 @@ uniform vec3 uLight;            // on what does not glow (Scene::ParticleLight)
 uniform float uSoft;            // soft particle fade distance (world units), 0 = off
 
 #include "lib/depth"
+layout(binding = 2) uniform sampler2D uAirCells;
+uniform vec2 uAirLit;           // the light in the air (AirVolume.h): x how much of uLight is left with it, y how much of it the particle takes (0: none)
+#include "lib/air"
 
 void main()
 {
@@ -74,7 +77,13 @@ void main()
 	{
 		a *= FogKeep(length(vWorld - uCamPos), vWorld.y);   // distant particles melt into the fog
 	}
-	outColor = vec4(vColor.rgb * t.rgb * uLight, a);
+	vec3 light = uLight;
+	if (uAirLit.y > 0.0)   // in a shaft of light it shines, in the shade beside it it does not
+	{
+		vec4 at = uViewProj * vec4(vWorld, 1.0);
+		light = light * uAirLit.x + AirCell(uAirCells, at.xy / at.w * 0.5 + 0.5, at.w).rgb * uAirLit.y;
+	}
+	outColor = vec4(vColor.rgb * t.rgb * light, a);
 	outAmbient = vec4(0.0, 0.0, 0.0, a);   // no ambient of its own: blended, it hides the one behind (additive: unchanged)
 }
 )GLSL";

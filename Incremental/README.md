@@ -632,6 +632,17 @@ Al comparar capturas con `--views`, poner las horas de más a menos luz: el ojo 
 
 Falta: que se vea zarpar y volver el barco, escenas de la historia de noche, lo que deja la marea y el rocío en el huerto.
 
+### El aire iluminado: niebla, rayos y polvo (`Engine/src/GB/Renderer/AirVolume.*`, `Scene::Air`)
+
+- La vista se parte en celdas (160 x 90 x 64, más finas cerca, hasta `reach` metros). Cada fotograma, cada celda recoge cuánta niebla tiene y la luz que le llega: el sol a través
+  de sus sombras en cascada, los faroles a través de las suyas y el cielo. Sumadas a lo largo de la mirada dan la niebla. Por eso un tronco o un agujero en un techo corta rayos de verdad, se mire
+  desde donde se mire. Las celdas guardan la mayor parte del fotograma anterior: bastan dos muestras de sombra por celda.
+- Las partículas mezcladas (humo, polvo, rocío) leen las mismas celdas: brillan dentro de un rayo y se apagan en la sombra. `dust` son motas que flotan alrededor del ojo; las coloca la GPU, sin lista.
+- Datos: `mist` en `look_real.json` (`density`, `high`, `depth`, `patches`, `forward`, `sun`, `sunReach` = metros en que el sol pierde fuerza para que el campo abierto no quede blanco,
+  `lamps`, `sky`, `dust`, y `places`: el bosque grande y el pinar tienen más), `mist` en las horas de `day.keys` (más al amanecer) y `MineView::SetMist` en la mina, donde el haz del tragaluz sale solo.
+- Va con la opción «Rayos de sol y niebla»; `--nomist` lo quita para comparar. En el motor está apagado por defecto (`Density` 0). Sin compute ni texturas 3D: las celdas son una imagen de
+  8 x 8 capas. Test `gl_air`. Falta medir su coste en una GPU de verdad.
+
 ### El césped tupido (`--grass=ultra`, «Hierba: ultra» en Gráficos; `Engine/src/GB/World/Lawn.*`)
 
 Otra hierba, no más de la misma: 5 000 briznas por m² junto a la cámara (la de «alta» son 50), de 3 a 4 mm de ancho y curvadas. Ninguna se guarda: la GPU

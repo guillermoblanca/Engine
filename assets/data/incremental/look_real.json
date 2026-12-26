@@ -1172,15 +1172,15 @@
    {"map": "realistic/tex/sky_night.hdr", "in": 20.6, "full": 21.6, "glow": 0.46, "moon": true}
   ],
   "keys": [
-   {"hour": 0.0, "level": 0.05, "tint": [0.85, 0.95, 1.1], "sun": [1.0, 0.5, 0.25], "sunLight": 0, "moon": 0.62, "stars": 0.5, "fog": 0.0013, "fogColor": [0.022, 0.04, 0.075], "shafts": 0, "saturation": 0.72, "contrast": 1.06, "splitTone": 0.6, "eyeMost": 3.0, "eyeKey": 0.085, "seaShallow": [0.07, 0.55, 0.62], "seaDeep": [0.006, 0.1, 0.17]},
+   {"hour": 0.0, "mist": 1.3, "level": 0.05, "tint": [0.85, 0.95, 1.1], "sun": [1.0, 0.5, 0.25], "sunLight": 0, "moon": 0.62, "stars": 0.5, "fog": 0.0013, "fogColor": [0.022, 0.04, 0.075], "shafts": 0, "saturation": 0.72, "contrast": 1.06, "splitTone": 0.6, "eyeMost": 3.0, "eyeKey": 0.085, "seaShallow": [0.07, 0.55, 0.62], "seaDeep": [0.006, 0.1, 0.17]},
    {"hour": 4.2, "level": 0.05},
    {"hour": 5.3, "saturation": 0.86, "eyeMost": 2.4, "eyeKey": 0.11, "level": 0.11, "tint": [0.85, 0.92, 1.1], "moon": 0.3, "stars": 0.12, "fog": 0.0014, "fogColor": [0.085, 0.08, 0.125], "splitTone": 0.8},
-   {"hour": 6.0, "eyeKey": 0.175, "saturation": 0.98, "level": 0.24, "tint": [1.0, 0.97, 1.0], "sun": [1.0, 0.45, 0.22], "sunLight": 2.4, "moon": 0, "stars": 0, "fog": 0.0017, "fogColor": [0.27, 0.19, 0.21], "shafts": 0.2, "eyeMost": 1.8, "seaShallow": [0.1, 0.8, 0.76], "seaDeep": [0.006, 0.14, 0.21]},
+   {"hour": 6.0, "mist": 2.2, "eyeKey": 0.175, "saturation": 0.98, "level": 0.24, "tint": [1.0, 0.97, 1.0], "sun": [1.0, 0.45, 0.22], "sunLight": 2.4, "moon": 0, "stars": 0, "fog": 0.0017, "fogColor": [0.27, 0.19, 0.21], "shafts": 0.2, "eyeMost": 1.8, "seaShallow": [0.1, 0.8, 0.76], "seaDeep": [0.006, 0.14, 0.21]},
    {"hour": 7.5, "level": 0.42, "tint": [1.0, 1.0, 1.0], "sun": [1.0, 0.74, 0.48], "sunLight": 3.4, "fog": 0.0015, "fogColor": [0.52, 0.47, 0.45], "saturation": 1.02, "contrast": 1.08, "splitTone": 0.8, "eyeMost": 1.65},
-   {"hour": 9.5, "level": 0.52, "sun": [1.0, 0.87, 0.7], "sunLight": 3.8, "fog": 0.0011, "fogColor": [0.58, 0.64, 0.7], "shafts": 0.1, "seaShallow": [0.12, 0.98, 0.84], "seaDeep": [0.006, 0.17, 0.24]},
-   {"hour": 12.5, "level": 0.52, "tint": [0.98, 1.06, 1.0], "sun": [1.0, 0.94, 0.83], "sunLight": 4.0, "fog": 0.0008, "fogColor": [0.52, 0.62, 0.74], "shafts": 0.05, "saturation": 1.04, "contrast": 1.08, "splitTone": 0.6},
+   {"hour": 9.5, "mist": 1.0, "level": 0.52, "sun": [1.0, 0.87, 0.7], "sunLight": 3.8, "fog": 0.0011, "fogColor": [0.58, 0.64, 0.7], "shafts": 0.1, "seaShallow": [0.12, 0.98, 0.84], "seaDeep": [0.006, 0.17, 0.24]},
+   {"hour": 12.5, "mist": 0.7, "level": 0.52, "tint": [0.98, 1.06, 1.0], "sun": [1.0, 0.94, 0.83], "sunLight": 4.0, "fog": 0.0008, "fogColor": [0.52, 0.62, 0.74], "shafts": 0.05, "saturation": 1.04, "contrast": 1.08, "splitTone": 0.6},
    {"hour": 15.5, "level": 0.5, "tint": [1.0, 1.03, 1.0], "sun": [1.0, 0.86, 0.66], "sunLight": 3.9, "fog": 0.0009, "fogColor": [0.66, 0.66, 0.64], "shafts": 0.1, "splitTone": 0.8},
-   {"hour": 18.0, "level": 0.4235, "tint": [1.0, 1.0, 1.0], "sun": [1.0, 0.7, 0.4], "sunLight": 3.7, "fog": 0.0011, "fogColor": [0.8, 0.66, 0.5], "shafts": 0.19, "saturation": 1.06, "contrast": 1.1, "splitTone": 1.0},
+   {"hour": 18.0, "mist": 1.0, "level": 0.4235, "tint": [1.0, 1.0, 1.0], "sun": [1.0, 0.7, 0.4], "sunLight": 3.7, "fog": 0.0011, "fogColor": [0.8, 0.66, 0.5], "shafts": 0.19, "saturation": 1.06, "contrast": 1.1, "splitTone": 1.0},
    {"hour": 19.3, "level": 0.31, "tint": [1.06, 0.97, 0.95], "sun": [1.0, 0.5, 0.22], "sunLight": 3.2, "fog": 0.0014, "fogColor": [0.6, 0.4, 0.3], "shafts": 0.22, "eyeMost": 1.7},
    {"hour": 20.0, "level": 0.2, "tint": [1.0, 0.94, 1.0], "sun": [1.0, 0.36, 0.14], "sunLight": 2.4, "fog": 0.0015, "fogColor": [0.27, 0.19, 0.2], "stars": 0, "seaShallow": [0.1, 0.75, 0.74], "seaDeep": [0.006, 0.13, 0.2]},
    {"hour": 20.5, "level": 0.15, "tint": [0.78, 0.88, 1.12], "sunLight": 0, "shafts": 0, "fog": 0.0015, "fogColor": [0.07, 0.085, 0.14], "stars": 0.08, "moon": 0.35, "saturation": 1.0, "splitTone": 0.7, "eyeMost": 2.4, "eyeKey": 0.11},
@@ -1255,6 +1255,8 @@
    {"kind": "spray", "at": [[16.6, 0.9, 0.05], [13.4, 0.7, 0.05]], "count": 6, "reach": 60, "size": 0.4}
   ]
  },
+ "mist": {"density": 0.003, "high": 0.3, "depth": 7, "patches": 0.6, "reach": 90, "forward": 0.3, "sun": 7.0, "sunReach": 14, "lamps": 2.0, "sky": 0.3, "dust": 0.3, "dustSize": 1.4,
+  "places": [{"box": [-42, 106, 20, 143], "edge": 14, "more": 2.7, "sun": 2.0, "dust": 8.0}, {"box": [14, 68, 42, 106], "edge": 10, "more": 2.5, "sun": 2.0, "dust": 7.0}]},
  "crows": [
   {"x": -6.4, "y": 2.3, "yaw": 150, "gull": true},
   {"x": -5.2, "y": 1.9, "yaw": 205, "gull": true},

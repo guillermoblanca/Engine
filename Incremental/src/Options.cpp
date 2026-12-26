@@ -135,7 +135,7 @@ namespace GB::Incremental
 			choice("shadowSize", "Shadows", s.ShadowSize >= 4096 ? "high" : s.ShadowSize >= 2048 ? "medium" : "low", true, "How fine their edge is");
 			onOff("lanternShadows", "Lanterns throw shadows", s.LanternShadows);
 			onOff("skyShade", "Shade in the corners", s.SkyShade);
-			onOff("sunShafts", "Sun shafts", s.SunShafts);
+			onOff("sunShafts", "Sun shafts and mist", s.SunShafts, "The light is seen in the air, and the dust that floats in it");
 			onOff("relief", "Deep surfaces", s.Relief, "Joints, cracks and bark have depth from close by");
 			choice("grass", "Grass", Grass(s), true, "How thick it is and how far it grows");
 			slider("fov", "Field of view", std::to_string(static_cast<int>(std::lround(s.Fov))) + "\xC2\xB0", "Wider shows more of the island and draws more");

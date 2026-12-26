@@ -374,6 +374,26 @@ vec4 GustAt(vec2 p)
 }
 )GLSL";
 
+	// lib/air: the cells of the lit air (AirVolume.h): kAcross x kUp of them in each slice, the slices side by side in one picture, each deeper than
+	// the one before it. The programs of AirShaders.h, and the particles.
+	inline constexpr const char* Air = R"GLSL(#include "lib/frame"
+const int AIR_ACROSS = 160, AIR_UP = 90, AIR_TILES = 8;   // AirVolume::kAcross, kUp, kTiles
+uniform float uAirReach;                                  // metres deep
+float AirDepth(float slice) { float s = slice / float(AIR_TILES * AIR_TILES); return uAirReach * s * s; }
+float AirSlice(float deep) { return sqrt(max(deep, 0.0) / uAirReach) * float(AIR_TILES * AIR_TILES); }
+// Between the slices round `s` (0: the first), each with its own neighbours only.
+vec4 AirSliceAt(sampler2D cells, vec2 uv, float s)
+{
+	vec2 size = vec2(AIR_ACROSS, AIR_UP);
+	vec2 at = clamp(uv * size, vec2(0.5), size - 0.5);
+	s = clamp(s, 0.0, float(AIR_TILES * AIR_TILES) - 1.0);
+	int a = int(s), b = min(a + 1, AIR_TILES * AIR_TILES - 1);
+	vec2 all = size * float(AIR_TILES);
+	return mix(textureLod(cells, (at + vec2(a % AIR_TILES, a / AIR_TILES) * size) / all, 0.0), textureLod(cells, (at + vec2(b % AIR_TILES, b / AIR_TILES) * size) / all, 0.0), s - float(a));
+}
+vec4 AirCell(sampler2D cells, vec2 uv, float deep) { return AirSliceAt(cells, uv, AirSlice(deep) - 0.5); }
+)GLSL";
+
 	// lib/depth: LinearDepth() from a depth-buffer value (perspective or ortho). Needs uNearFar and uOrtho (lib/frame in Particle and Water,
 	// its own uniforms in Composite).
 	// Composite, Particle and Water FS. AOBlur's Lin() has no ortho branch: it stays apart (M8).

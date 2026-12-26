@@ -1,4 +1,5 @@
 #include "ParticleRenderer.h"
+#include "AirVolume.h"
 #include "RenderStats.h"
 #include "GB/Scene/Image.h"
 #include "Scene.h"
@@ -127,22 +128,38 @@ namespace GB
 
 		m_Shader->SetFloat("uStretch", batch.Stretch);
 		m_Shader->SetVec3("uLight", batch.Blend == ParticleBlend::Additive ? glm::vec3(1.0f) : light);
+		// (half of the light of always stays: ParticleLight is the sky and the sun together)
+		const float lit = batch.Blend == ParticleBlend::Additive ? 0.0f : m_AirLit;
+		m_Shader->SetVec2("uAirLit", { 1.0f - 0.5f * std::min(lit, 1.0f), 1.4f * lit });
 		m_Shader->SetVec2("uSheet", batch.Sheet);
 		m_Shader->SetFloat("uSoft", batch.SoftDistance);
 		DrawCounter::Add(2ull * batch.Instances->size());
 		cmd.DrawInstanced(RHI::Topology::TriangleStrip, 0, 4, static_cast<uint32_t>(batch.Instances->size()));
 	}
 
-	void ParticleRenderer::ParticlePass(const Scene& scene, const Camera& camera, Framebuffer& sceneMSAA, Framebuffer& sceneDepth)
+	void ParticleRenderer::ParticlePass(const Scene& scene, const Camera& camera, Framebuffer& sceneMSAA, Framebuffer& sceneDepth, AirVolume* air)
 	{
 		if (scene.Particles.empty() && scene.ParticleBatches.empty())
+		{
+			if (air && scene.Air.Dust > 0.0f)
+			{
+				RHI::GetDevice().Commands().BeginPass(sceneMSAA.Pass("dust"));
+				air->DrawDust(scene, camera, sceneMSAA.GetHeight());
+			}
 			return;
+		}
 
 		Framebuffer::BlitDepth(sceneMSAA, sceneDepth);
 		RHI::CommandList& cmd = RHI::GetDevice().Commands();
 		cmd.BeginPass(sceneMSAA.Pass("particles"));
 		cmd.BindPipeline(m_Pipeline);
 		cmd.BindTexture(1, sceneDepth.DepthTexture());
+		m_AirLit = air ? scene.Air.Particles : 0.0f;
+		if (air)
+		{
+			cmd.BindTexture(2, air->Light());
+			m_Shader->SetFloat("uAirReach", scene.Air.Reach);
+		}
 		cmd.BindVertexLayout(m_VAO);
 
 		for (const ParticleSystem* system : scene.Particles)
@@ -156,5 +173,6 @@ namespace GB
 			DrawBatch(batch, scene.ParticleLight);
 
 		cmd.BindPipeline(m_End);
+		if (air) air->DrawDust(scene, camera, sceneMSAA.GetHeight());
 	}
 }

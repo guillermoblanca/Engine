@@ -61,6 +61,23 @@ float LinearDepth(float d)
 	if (uOrtho != 0) return uNearFar.y - d * (uNearFar.y - uNearFar.x);
 	return uNearFar.x * uNearFar.y / (uNearFar.x + d * (uNearFar.y - uNearFar.x));
 }
+layout(binding = 2) uniform sampler2D uAirCells;
+uniform vec2 uAirLit;           // the light in the air (AirVolume.h): x how much of uLight is left with it, y how much of it the particle takes (0: none)
+const int AIR_ACROSS = 160, AIR_UP = 90, AIR_TILES = 8;   // AirVolume::kAcross, kUp, kTiles
+uniform float uAirReach;                                  // metres deep
+float AirDepth(float slice) { float s = slice / float(AIR_TILES * AIR_TILES); return uAirReach * s * s; }
+float AirSlice(float deep) { return sqrt(max(deep, 0.0) / uAirReach) * float(AIR_TILES * AIR_TILES); }
+// Between the slices round `s` (0: the first), each with its own neighbours only.
+vec4 AirSliceAt(sampler2D cells, vec2 uv, float s)
+{
+	vec2 size = vec2(AIR_ACROSS, AIR_UP);
+	vec2 at = clamp(uv * size, vec2(0.5), size - 0.5);
+	s = clamp(s, 0.0, float(AIR_TILES * AIR_TILES) - 1.0);
+	int a = int(s), b = min(a + 1, AIR_TILES * AIR_TILES - 1);
+	vec2 all = size * float(AIR_TILES);
+	return mix(textureLod(cells, (at + vec2(a % AIR_TILES, a / AIR_TILES) * size) / all, 0.0), textureLod(cells, (at + vec2(b % AIR_TILES, b / AIR_TILES) * size) / all, 0.0), s - float(a));
+}
+vec4 AirCell(sampler2D cells, vec2 uv, float deep) { return AirSliceAt(cells, uv, AirSlice(deep) - 0.5); }
 
 void main()
 {
@@ -76,6 +93,12 @@ void main()
 	{
 		a *= FogKeep(length(vWorld - uCamPos), vWorld.y);   // distant particles melt into the fog
 	}
-	outColor = vec4(vColor.rgb * t.rgb * uLight, a);
+	vec3 light = uLight;
+	if (uAirLit.y > 0.0)   // in a shaft of light it shines, in the shade beside it it does not
+	{
+		vec4 at = uViewProj * vec4(vWorld, 1.0);
+		light = light * uAirLit.x + AirCell(uAirCells, at.xy / at.w * 0.5 + 0.5, at.w).rgb * uAirLit.y;
+	}
+	outColor = vec4(vColor.rgb * t.rgb * light, a);
 	outAmbient = vec4(0.0, 0.0, 0.0, a);   // no ambient of its own: blended, it hides the one behind (additive: unchanged)
 }

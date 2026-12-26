@@ -30,7 +30,7 @@
       "normalBlend": 0.0,
       "baseOcclusion": 0.0,
       "occlusionHeight": 1.6,
-      "interiorOcclusion": 0.15,
+      "interiorOcclusion": 0.35,
       "backlightSpread": 0.5
      }
     }
@@ -47,11 +47,11 @@
       "transmissionTint": [1.0, 0.86, 0.5],
       "colorVariation": 0.35,
       "macroVariation": 0.2,
-      "alphaMipScale": 0.24,
+      "alphaMipScale": 0.12,
       "normalBlend": 0.0,
       "baseOcclusion": 0.0,
       "occlusionHeight": 1.6,
-      "interiorOcclusion": 0.15,
+      "interiorOcclusion": 0.35,
       "backlightSpread": 0.5
      }
     }

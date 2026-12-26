@@ -21,6 +21,7 @@
 //        [--time=seconds] (the moving parts start this far into their cycle: a capture's pose)
 //        [--stress=N] (N more pines and log piles round the showroom spot, for the 500-instance measure)
 //        [--savings=tight,occlusion,lods,shadows,textures] (what the renderer saves, all of it by default, but for the textures where the processor draws; "none" draws everything: to compare the two)
+//        [--nomist] (no lit air: neither mist nor floating dust)
 //        [--nolamps] (the lanterns throw no shadow and leave the grass dark, to compare)
 //        [--perf] (with --views: the draw calls, triangles and CPU times of each view; --view-frames=<n>: how many frames each, 4: what comes to rest needs 30 to be kept in the shadows)
 //        [--mute] (no sound)
@@ -318,6 +319,7 @@ public:
 		m_SaveLods = savings.find("lods") != std::string::npos;
 		if (savings.find("textures") != std::string::npos) GB::TextureCompression::Enable((std::filesystem::path(UserDataDir()) / "textures").string());
 		m_ReliefAsked = static_cast<float>(std::atof(options.GetValue("relief", "-1").c_str()));   // (to compare: metres, 0 = none)
+		m_MistOn = !options.HasFlag("nomist");   // (to compare: the air takes no light)
 		m_Lamps = !options.HasFlag("nolamps");   // (to compare: the lanterns throw no shadow and leave the grass dark)
 		GB::Mesh::KeepSurfaces(!options.HasFlag("nobounce"));   // (what the light field is made of)
 		BuildIsland();
@@ -4810,6 +4812,26 @@ private:
 		}
 	}
 
+	// The lit air of the look, as thick as the hour and the place the eye is in have it.
+	void SetMist(float hour)
+	{
+		GB::AirSettings& air = m_Scene.Air;
+		air = m_Look.Mist.Air;
+		if (!m_Settings.SunShafts || !m_MistOn) air.Density = 0.0f;
+		if (air.Density <= 0.0f) return;
+		m_Scene.Post.SunShafts *= 0.4f;   // (what those of the screen drew is now in the air: only the glow round the sun is left to them)
+		const glm::vec2 at = WorldToPlan(m_Scene.Env.ShadowCenter.x, m_Scene.Env.ShadowCenter.z);
+		air.Density *= hour;
+		for (const LookMist::Place& p : m_Look.Mist.Places)
+		{
+			const glm::vec2 out = glm::max(glm::vec2(p.Box) - at, at - glm::vec2(p.Box.z, p.Box.w));
+			const float in = 1.0f - glm::smoothstep(0.0f, p.Edge, std::max(std::max(out.x, out.y), 0.0f));
+			air.Density *= glm::mix(1.0f, p.More, in);
+			air.Sun *= glm::mix(1.0f, p.Sun, in);
+			air.Dust *= glm::mix(1.0f, p.Dust, in);
+		}
+	}
+
 	// The light of the hour (DayLook): set whole every frame, before what changes it for a place (RuinsView).
 	void ApplyHour()
 	{
@@ -4851,6 +4873,7 @@ private:
 		m_Scene.Sun.Intensity = 1.0f;
 		m_Scene.Performance.ShadowTurn = 0.0015f;
 		m_Scene.Post.SunShafts = s.Night || !m_Settings.SunShafts ? 0.0f : k.Shafts;
+		SetMist(k.Mist);
 		m_Scene.Post.Saturation = k.Saturation;
 		m_Scene.Post.Contrast = k.Contrast;
 		m_Scene.Post.SplitTone = k.SplitTone;
@@ -8779,6 +8802,8 @@ private:
 		m_Mine.LampShadows = m_LampShadows;
 		m_Scene.ReliefReach = m_Mine.Scene().ReliefReach = m_ReliefAsked >= 0.0f ? m_ReliefAsked : m_Settings.Relief ? kReliefReach : 0.0f;
 		m_Mine.Scene().Post.SSAO = m_Settings.SkyShade;
+		m_Mine.SetMist(m_Settings.SunShafts && m_MistOn);
+		if (m_HasLook && m_DaySkies.empty()) SetMist(1.0f);
 		if (m_HasLook) m_Scene.Post.SSAO = m_Look.SSAO && m_Settings.SkyShade;
 		if (m_HasLook && m_DaySkies.empty()) m_Scene.Post.SunShafts = m_Settings.SunShafts ? m_Look.SunShafts : 0.0f;
 		const int samples = SamplesWanted();
@@ -10809,6 +10834,7 @@ private:
 	MineView m_Mine;
 	static constexpr float kReliefReach = 16.0f;   // m: how far the joints and the cracks of a wall have depth (Scene::ReliefReach)
 	float m_ReliefAsked = -1.0f;
+	bool m_MistOn = true;
 	bool m_LampShadows = true;   // the lanterns throw shadows and light the grass (--nolamps: not)
 	GB::CharacterWorld m_MineWorld;
 	MineOpenings m_MineNow;                   // what is open of it (for the ground under the player)

@@ -19,6 +19,7 @@
 //   ShaderLib/LawnShaders.h       LawnVS/FS
 #include "GB/Core/Log.h"
 #include "GB/Renderer/ShaderAssembler.h"
+#include "GB/Renderer/ShaderLib/AirShaders.h"
 #include "GB/Renderer/ShaderLib/GrassShaders.h"
 #include "GB/Renderer/ShaderLib/LawnShaders.h"
 #include "GB/Renderer/ShaderLib/ObjectShaders.h"
@@ -49,6 +50,7 @@ namespace GB::Shaders
 		{ "lib/object_height", Lib::ObjectHeight },
 		{ "lib/tree_wind", Lib::TreeWind },
 		{ "lib/gusts", Lib::Gusts },
+		{ "lib/air", Lib::Air },
 		{ "lib/depth", Lib::Depth },
 		{ "lib/brdf", Lib::Brdf },
 		{ "lib/shadow", Lib::Shadow },
@@ -99,6 +101,11 @@ namespace GB::Shaders
 		{ "grass_fs", GrassFS },
 		{ "lawn_vs", LawnVS },
 		{ "lawn_fs", LawnFS },
+		{ "air_fill_fs", AirFillFS },
+		{ "air_sum_fs", AirSumFS },
+		{ "air_apply_fs", AirApplyFS },
+		{ "air_dust_vs", AirDustVS },
+		{ "air_dust_fs", AirDustFS },
 	};
 	inline std::span<const Stage> Stages() { return kStages; }
 }

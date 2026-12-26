@@ -76,6 +76,7 @@ namespace GB
 		std::unique_ptr<class ParticleRenderer> m_ParticleRenderer;
 		std::unique_ptr<GrassRenderer> m_GrassRenderer;
 		std::unique_ptr<LawnRenderer> m_LawnRenderer;
+		std::unique_ptr<class AirVolume> m_Air;   // Scene::Air: made the first time a scene has it
 		std::unique_ptr<WaterRenderer> m_WaterRenderer;
 		// The sun's shadow in cascades (Environment::ShadowFar), made the first time a scene asks for them: the kept maps, and the three side by side as
 		// the shaders read them.

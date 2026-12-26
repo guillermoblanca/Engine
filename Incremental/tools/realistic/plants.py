@@ -84,22 +84,6 @@ def tuft_of(c, r, at, angle, size, tone, count=60, fan=1.25, width=0.0034):
         c.leaf(foot, a, size * r.uniform(0.7, 1.08), width, color, r.normal(0, 0.12), 0.3)
 
 
-def pine_card(path):
-    """A bough of an umbrella pine: a branch that forks into short shoots, each ending in a dense tuft of fine needles; sky between the tufts."""
-    c, r = Card(1), np.random.default_rng(1)
-    main, _ = twig(c, (0.5, 0.0), math.pi / 2, 0.5, 6, 0.05)
-    c.stem(main, 0.016, 0.007, (84, 64, 48))
-    tufts = []
-    for ring, (count, reach, fan) in enumerate(((13, 0.40, 3.7), (9, 0.24, 3.2), (4, 0.08, 2.4))):
-        for k in range(count):
-            a = math.pi / 2 + ((k + 0.5) / count - 0.5) * fan + r.normal(0, 0.06)
-            q = np.array([0.5, 0.45]) + np.array([math.cos(a), math.sin(a)]) * reach * r.uniform(0.86, 1.06)
-            tufts.append((ring, q, a, r.uniform(0.10, 0.135)))
-    for ring, q, a, size in tufts: c.stem([main[r.integers(2, 6)], (q + main[4]) / 2 + r.normal(0, 0.012, 2), q], 0.007, 0.0045, (88, 66, 46))
-    for ring, q, a, size in tufts: tuft_of(c, r, q, a, size, 0.10 + 0.27 * ring + r.uniform(0, 0.25), 26, 0.95, 0.0052)
-    c.save(path, 0.7)
-
-
 def sapling_card(path):
     """A young pine from the side: a straight stem with whorls of upright shoots, long needles of a light green."""
     c, r = Card(6), np.random.default_rng(6)
@@ -115,42 +99,6 @@ def sapling_card(path):
         tufts.append((np.array([0.5, y + 0.04]), math.pi / 2, 0.12))
     for q, a, size in tufts: tuft_of(c, r, q, a, size, 0.62 + r.uniform(0, 0.25), 40, 0.95, 0.0052)
     c.save(path, 0.72)
-
-
-def bark_plates(out, side=1024, seed=12):
-    """The bark of an old pine: long plates, grey and rust, with deep dark furrows; the photo's grain over them. Repeats both ways."""
-    r = np.random.default_rng(seed)
-    nx, ny = 12, 5
-    pts = np.array([((i + 0.5 * (j % 2) + r.uniform(-0.15, 1.15)) / nx % 1, (j + r.uniform(0.05, 0.95)) / ny) for j in range(ny) for i in range(nx)])
-    v, u = np.mgrid[0:side, 0:side] / side
-    u = u + 0.012 * np.sin(2 * math.pi * (3 * v + 2 * u)) + 0.006 * np.sin(2 * math.pi * (11 * v + 5 * u))
-    v = v + 0.010 * np.sin(2 * math.pi * (7 * u + 2 * v))
-    first, second, owner = np.full(u.shape, 9.0), np.full(u.shape, 9.0), np.zeros(u.shape, int)
-    for i, (x, y) in enumerate(pts):
-        dx, dy = np.abs(u - x), np.abs(v - y)
-        d = np.hypot(np.minimum(dx, 1 - dx) * 1.0, np.minimum(dy, 1 - dy) * 0.27)
-        closer = d < first
-        second = np.where(closer, first, np.minimum(second, d))
-        owner[closer] = i
-        first = np.where(closer, d, first)
-    edge = second - first
-    fine = np.asarray(Image.open(out / "bark_albedo.jpg").convert("L").resize((side, side)), np.float32) / 255
-    fine = np.clip(0.5 + (fine - box_blur(fine, 24)) * 2.2, 0, 1)   # (the photo's grain without its broad patches)
-    plate = np.clip((edge + 0.018 * (fine - 0.5)) / 0.030, 0, 1)
-    plate = plate * plate * (3 - 2 * plate)
-    tone = r.uniform(0, 1, len(pts))[owner]
-    layer = np.clip((edge - 0.05 - 0.03 * fine) / 0.02, 0, 1)   # (a plate is flakes laid one on another: its middle stands over its rim)
-    base = np.array([0.50, 0.335, 0.235]) * (1 - tone[..., None]) + np.array([0.57, 0.445, 0.35]) * tone[..., None]
-    rgb = base * (0.62 + 0.62 * fine[..., None]) * (0.88 + 0.16 * layer[..., None])
-    rgb = np.array([0.25, 0.165, 0.12]) * (1 - plate[..., None]) + rgb * plate[..., None]
-    Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8)).save(out / "plates_albedo.jpg", quality=92)
-    h = plate * 5.0 + layer * 1.6 + fine * 2.2 + tone * plate * 1.2
-    gx, gy = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / 2, (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / 2
-    n = np.dstack([-gx, gy, np.ones_like(h)])
-    n /= np.linalg.norm(n, axis=2, keepdims=True)
-    Image.fromarray(((n * 0.5 + 0.5) * 255).astype(np.uint8)).save(out / "plates_normal.jpg", quality=95)
-    arm = np.dstack([0.45 + 0.55 * plate, np.full_like(plate, 0.97), np.zeros_like(plate)])
-    Image.fromarray((np.clip(arm, 0, 1) * 255).astype(np.uint8)).save(out / "plates_arm.jpg", quality=92)
 
 
 def leafy_card(path, seed, dark, light, leaf, width, twigs=9, per=26, back=None, flowers=None, spread=0.9, height=0.9):
@@ -179,21 +127,6 @@ def leafy_card(path, seed, dark, light, leaf, width, twigs=9, per=26, back=None,
     c.save(path)
 
 
-def cypress_card(path):
-    c = Card(5)
-    for layer in range(3):
-        for _ in range(26):
-            x = c.r.uniform(0.2, 0.8)
-            pts, a = twig(c, (0.5 + (x - 0.5) * 0.6, c.r.uniform(0, 0.35)), math.pi / 2 + (0.5 - x) * 0.9, c.r.uniform(0.35, 0.6), 7, 0.08)
-            for i in range(40):
-                u = i / 40 * 6.99
-                j = int(u)
-                p = pts[j] + (pts[j + 1] - pts[j]) * (u - j)
-                col = mix((26, 40, 22), (84, 104, 52), 0.25 * layer + 0.4 * c.r.uniform())
-                c.leaf(p, a + (1 if i % 2 else -1) * c.r.uniform(0.3, 0.8), 0.045 * (1.1 - i / 60), 0.009, col)
-    c.save(path)
-
-
 def lavender_card(path):
     c = Card(6)
     for layer in range(2):
@@ -212,28 +145,11 @@ def lavender_card(path):
     c.save(path)
 
 
-def ivy_card(path):
-    c = Card(8)
-    for layer in range(4):
-        for _ in range(85):
-            p = np.array([c.r.uniform(0.06, 0.94), c.r.uniform(0.05, 0.95)])
-            if abs(p[0] - 0.5) > 0.44 * (0.55 + 0.45 * p[1]): continue   # (a curtain that narrows to its foot)
-            col = mix((36, 48, 24), (104, 114, 54), 0.2 * layer + 0.35 * c.r.uniform())
-            down = -math.pi / 2 + c.r.normal(0, 0.5)
-            for q in (-0.75, 0.75, 0.0): c.leaf(p, down + q, 0.062 * (1.0 if q == 0 else 0.75), 0.036, col)
-    c.save(path)
-
-
 def cards(out):
-    bark_plates(out)
-    pine_card(out / "card_pine.png")
     sapling_card(out / "card_sapling.png")
-    leafy_card(out / "card_olive.png", 2, (74, 84, 54), (156, 164, 118), 0.115, 0.019, 11, 24, back=(176, 182, 160))
     leafy_card(out / "card_mastic.png", 3, (40, 54, 24), (122, 134, 62), 0.075, 0.026, 13, 26)
     leafy_card(out / "card_crop.png", 9, (46, 76, 26), (120, 156, 62), 0.2, 0.09, 8, 9, spread=1.1, height=0.75)
-    cypress_card(out / "card_cypress.png")
     lavender_card(out / "card_lavender.png")
-    ivy_card(out / "card_ivy.png")
 
 
 # --------------------------------------------------------------------------------------------- the models
@@ -446,7 +362,7 @@ def ivy(seed, width=1.5, drop=1.7):
 
 def models(out, tex):
     """Every plant's .gltf. The crowns are apart from the trunks: each is one part of the element with its own visuals material."""
-    def card(name): return {"albedo": f"{tex}/card_{name}.png", "cutout": True}
+    def card(name): return {"albedo": f"{tex}/card_{name}.png", **({"normal": f"{tex}/card_{name}_normal.jpg"} if name in ("pine", "olive", "cypress", "ivy") else {}), "cutout": True}
     plates = {"bark": {k: f"{tex}/plates_{k}.jpg" for k in ("albedo", "normal", "arm")}}
     bark = {"bark": {k: f"{tex}/bark_{k}.jpg" for k in ("albedo", "normal", "arm")}}
     done = {}

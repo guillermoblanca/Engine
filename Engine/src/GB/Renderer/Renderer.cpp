@@ -1,4 +1,5 @@
 #include "Renderer.h"
+#include "AirVolume.h"
 #include "GroundInteraction.h"
 #include "ParticleRenderer.h"
 #include "Visibility.h"
@@ -598,7 +599,7 @@ namespace GB
 		cmd.SetCull(RHI::Cull::None);
 		Mark(kAfterTranslucent);
 
-		m_ParticleRenderer->ParticlePass(scene, camera, *m_SceneMSAA, *m_SceneDepth);
+		m_ParticleRenderer->ParticlePass(scene, camera, *m_SceneMSAA, *m_SceneDepth, AirVolume::On(scene, camera) && m_Air ? m_Air.get() : nullptr);
 		Mark(kAfterParticles);
 
 		Framebuffer::BlitColor(*m_SceneMSAA, *m_SceneResolved);
@@ -747,6 +748,15 @@ namespace GB
 		}
 		const float shadowMs = static_cast<float>(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - shadowStart).count());
 		const RHI::FrameCounters shadowSubmit = RHI::Counters::Frame;
+		if (AirVolume::On(scene, camera))
+		{
+			if (!m_Air)
+			{
+				m_Air = std::make_unique<AirVolume>();
+				if (!m_Air->IsValid()) GB_CORE_ERROR("Renderer: the lit air could not be made");
+			}
+			m_Air->Fill(scene, camera, gpuViewProj, SunShadow(), m_LampShadows.Any() ? m_LampMap->DepthTexture() : RHI::TextureHandle{});
+		}
 		Mark(kAfterShadows);
 
 		ScenePass(scene, camera);
@@ -771,9 +781,11 @@ namespace GB
 		m_Stats.SceneCalls = m_Stats.DrawCalls - shadowCalls - m_Stats.GrassCalls - m_Stats.WaterCalls;
 		m_Stats.ShadowTriangles = shadowTriangles;
 		m_Stats.SceneTriangles = m_Stats.Triangles - shadowTriangles - m_Stats.GrassTriangles - m_Stats.WaterTriangles;
-		if (scene.Post.SunShafts > 0.0f && !camera.Orthographic)
+		const bool shafts = scene.Post.SunShafts > 0.0f && !camera.Orthographic, air = AirVolume::On(scene, camera) && m_Air;
+		if (shafts || air) Framebuffer::BlitDepth(*m_SceneMSAA, *m_SceneDepth);
+		if (air) m_Air->Apply(scene, *m_SceneResolved, *m_SceneDepth);
+		if (shafts)
 		{
-			Framebuffer::BlitDepth(*m_SceneMSAA, *m_SceneDepth);
 			m_PostProcessor->SunShaftsPass(*m_SceneResolved, *m_SceneDepth, scene, camera);
 		}
 		m_PostProcessor->BloomPass(*m_SceneResolved, scene.Env);

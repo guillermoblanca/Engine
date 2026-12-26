@@ -30,6 +30,20 @@ namespace GB::Incremental
 		});
 	}
 
+	void MineView::SetMist(bool on)
+	{
+		GB::AirSettings& air = m_Scene.Air;
+		air.Density = on ? 0.008f : 0.0f;
+		air.High = 1.0f;
+		air.Patches = 0.7f;
+		air.Reach = 60.0f;
+		air.Forward = 0.35f;
+		air.Sun = 2.0f;
+		air.Lamps = 0.8f;
+		air.Sky = 0.35f;
+		air.Dust = 0.8f;
+	}
+
 	void MineView::Upload(GB::VisualCache& visuals)
 	{
 		const MineDef& d = m_Shape->Def();

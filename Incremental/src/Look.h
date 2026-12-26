@@ -2,6 +2,7 @@
 #include "Colliders.h"
 #include "Day.h"
 #include "IncrementalData.h"
+#include "GB/Renderer/AirSettings.h"
 #include "GB/World/Birds.h"
 #include "GB/World/FishSchools.h"
 #include "GB/World/Terrain.h"
@@ -98,6 +99,13 @@ namespace GB::Incremental
 		float At(glm::vec2 plan) const;      // 0 outside .. 1 inside
 	};
 
+	struct LookMist   // the lit air (GB::AirSettings), and the places where there is more of it
+	{
+		struct Place { glm::vec4 Box{ 0.0f }; float Edge = 12.0f, More = 1.0f, Sun = 1.0f, Dust = 1.0f; };   // plan, as LookAir; times the density, what the sun is worth in it, the dust
+		GB::AirSettings Air;
+		std::vector<Place> Places;
+	};
+
 	struct LookLamp   // the lamp of the lighthouse, once lit (LighthouseView)
 	{
 		glm::vec2 At{ 0.0f };                // world x, z
@@ -144,6 +152,7 @@ namespace GB::Incremental
 		LookLife Life;
 		std::string Story;                   // the hidden story's file of the content folder (Story.h; "" none)
 		LookAir Air;
+		LookMist Mist;
 		DayLook Day;                         // the light by the hour (none: the look's own stays, as it is written)
 		std::vector<LookCrow> Crows;
 		std::set<std::string> Lanterns;      // the models of the decor whose glass shines only while they burn (as the light within a metre of them does)

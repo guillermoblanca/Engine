@@ -22,8 +22,8 @@ namespace GB
 
 		bool IsValid() const;
 		// The camera (its matrices and axes, near and far) and the fog come from the frame block (FrameConstants), bound by Renderer::Render;
-		// `camera` sorts the particles here.
-		void ParticlePass(const Scene& scene, const Camera& camera, Framebuffer& sceneMSAA, Framebuffer& sceneDepth);
+		// `camera` sorts the particles here. `air`: the lit air of the frame, whose light the blended particles take and whose dust is drawn after them.
+		void ParticlePass(const Scene& scene, const Camera& camera, Framebuffer& sceneMSAA, Framebuffer& sceneDepth, class AirVolume* air = nullptr);
 
 	private:
 		void DrawBatch(const ParticleBatch& batch, const glm::vec3& light);
@@ -35,5 +35,6 @@ namespace GB
 		RHI::PipelineHandle m_Pipeline;   // depth test without writes, no culling (the blend is set per batch)
 		RHI::PipelineHandle m_End;        // depth writes on and blending off again for the passes after
 		std::vector<ParticleInstance> m_Scratch;
+		float m_AirLit = 0.0f;            // AirSettings::Particles, with the lit air on
 	};
 }

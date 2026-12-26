@@ -316,6 +316,29 @@ namespace GB::Incremental
 				a.MistColor = Vec3(v, "mistColor", a.MistColor);
 				if (!(a.Box.z > a.Box.x && a.Box.w > a.Box.y && a.Edge > 0.0f)) return file + ": the air's box and edge are over 0";
 			}
+			if (const auto it = j.find("mist"); it != j.end())
+			{
+				const Json& v = *it;
+				GB::AirSettings& a = next.Mist.Air;
+				for (const auto& [name, value] : std::initializer_list<std::pair<const char*, float*>>{ { "density", &a.Density }, { "high", &a.High }, { "depth", &a.Depth }, { "lowest", &a.Lowest },
+					{ "patches", &a.Patches }, { "reach", &a.Reach }, { "forward", &a.Forward }, { "sun", &a.Sun }, { "sunReach", &a.SunReach }, { "lamps", &a.Lamps }, { "sky", &a.Sky }, { "particles", &a.Particles },
+					{ "dust", &a.Dust }, { "dustSize", &a.DustSize } }) *value = v.value(name, *value);
+				a.Color = Vec3(v, "color", a.Color);
+				if (!(a.Density >= 0.0f && a.Depth > 0.0f && a.Reach > 1.0f && a.Forward >= 0.0f && a.Forward < 1.0f)) return file + ": mist: a density of 0 or more, a depth and a reach over 0, forward from 0 to 1";
+				if (const auto places = v.find("places"); places != v.end())
+					for (const Json& w : *places)
+					{
+						LookMist::Place p;
+						const Json& b = w.at("box");
+						p.Box = { b.at(0).get<float>(), b.at(1).get<float>(), b.at(2).get<float>(), b.at(3).get<float>() };
+						p.Edge = w.value("edge", p.Edge);
+						p.More = w.value("more", p.More);
+						p.Sun = w.value("sun", p.Sun);
+						p.Dust = w.value("dust", p.Dust);
+						if (!(p.Box.z > p.Box.x && p.Box.w > p.Box.y && p.Edge > 0.0f)) return file + ": mist: a place's box and edge are over 0";
+						next.Mist.Places.push_back(p);
+					}
+			}
 			if (const auto it = j.find("crows"); it != j.end())
 				for (const Json& v : *it)
 				{

@@ -1,4 +1,5 @@
 #pragma once
+#include "AirSettings.h"
 #include "Environment.h"
 #include "Light.h"
 #include "LightField.h"
@@ -47,6 +48,7 @@ namespace GB
 		// The light that bounces and the sky each place sees (LightField.h); null: the same sky everywhere. It must outlive the scene.
 		const LightField* Field = nullptr;
 		PostSettings Post;
+		AirSettings Air;   // mist and dust that the lights shine through (AirVolume.h)
 		std::vector<RenderObject> Objects;
 		DirectionalLight Sun;
 		std::vector<PointLight> PointLights;

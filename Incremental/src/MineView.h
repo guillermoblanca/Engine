@@ -22,6 +22,8 @@ namespace GB::Incremental
 		void Prepare(const MineShape& shape, bool real, const MineOpenings& open);
 		bool Started() const { return m_Shape != nullptr; }
 		GB::Scene& Scene() { return m_Scene; }
+		// The air of the galleries, damp and dusty: the lanterns have a halo and the skylight a shaft.
+		void SetMist(bool on);
 		// The scene as the game stands: what never moves plus the wagons, the miners, the heaps and the lanterns' flicker. `eye`, `look`: who sees it
 		// (their lamp, the light round them).
 		void Update(const Game& game, GB::VisualCache& visuals, float dt, float time, const glm::vec3& eye, const glm::vec3& look);
