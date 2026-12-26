@@ -1063,13 +1063,13 @@ namespace GB::Incremental
 				for (int k = 0; k < 330; ++k)
 				{
 					const bool great = k < 7, middle = !great && k < 46;
-					const float t = great ? (static_cast<float>(k) + 0.5f) / 7.0f : rng.U(), a = great ? 2.4f * static_cast<float>(k) + 0.9f : rng.In(0.0f, 2.0f * kPi);
+					const float t = great ? (static_cast<float>(k) + 0.5f) / 7.0f : rng.U(), angle = great ? 2.4f * static_cast<float>(k) + 0.9f : rng.In(0.0f, 2.0f * kPi);
 					const float r = great ? 0.36f * std::sqrt(t) : middle ? rng.In(0.25f, 0.8f) : 0.9f * std::sqrt(rng.U());
-					const glm::vec2 q = v.Size * 0.62f * r * glm::vec2(std::cos(a), std::sin(a)) + glm::vec2(0.0f, -0.12f * v.Size.y);
+					const glm::vec2 q = v.Size * 0.62f * r * glm::vec2(std::cos(angle), std::sin(angle)) + glm::vec2(0.0f, -0.12f * v.Size.y);
 					if (!wall(q, w, o, 0.35f)) continue;
 					if (k >= 170) { const float size = rng.In(0.03f, 0.11f) * (1.3f - 0.6f * r); put(crust, MineShard(700u + static_cast<unsigned>(k), size), glm::translate(glm::mat4(1.0f), w + o * (0.2f * size)), w, o, 1.2f * size, 0.45f); continue; }
 					const float tall = great ? rng.In(1.0f, 1.25f) * (1.6f - 0.75f * t) : middle ? rng.In(0.38f, 0.72f) : rng.In(0.12f, 0.3f), thick = tall * (great ? rng.In(0.125f, 0.16f) : rng.In(0.15f, 0.21f));
-					const glm::vec3 axis = glm::normalize(o * 0.75f + glm::vec3(0.0f, 0.62f, 0.0f) + (great ? 1.0f : 1.15f) * r * (across * std::cos(a) + glm::vec3(0.0f, 0.8f * std::sin(a), 0.0f)) + 0.16f * rng.Dir());
+					const glm::vec3 axis = glm::normalize(o * 0.75f + glm::vec3(0.0f, 0.62f, 0.0f) + (great ? 1.0f : 1.15f) * r * (across * std::cos(angle) + glm::vec3(0.0f, 0.8f * std::sin(angle), 0.0f)) + 0.16f * rng.Dir());
 					const glm::vec3 x = glm::normalize(glm::cross(axis, glm::vec3(0.31f, 0.12f, 0.94f)));
 					put(great ? clear : m, MineCrystal(static_cast<unsigned>(k) + 100u * static_cast<unsigned>(i), thick, tall), glm::mat4(glm::vec4(x, 0), glm::vec4(axis, 0), glm::vec4(glm::cross(x, axis), 0), glm::vec4(w - axis * ((great ? 0.12f : 0.26f) * tall), 1)), w, axis, 0.5f * tall, 0.4f);
 				}

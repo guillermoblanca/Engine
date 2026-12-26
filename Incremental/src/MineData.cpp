@@ -61,7 +61,7 @@ namespace GB::Incremental
 			for (const Json& s : j.value("stairs", Json::array())) Stairs.push_back({ V2(s.at("from")), V2(s.at("to")), s.value("width", 1.5f) });
 			for (const Json& u : j.value("uppers", Json::array())) Uppers.push_back({ u.value("height", 7.0f), u.value("width", 1.6f), Line(u.at("line")) });
 			for (const Json& l : j.value("ladders", Json::array())) Ladders.push_back({ V2(l.at("at")), l.value("from", 0.0f), l.value("to", 4.0f), l.value("yaw", 0.0f) });
-			for (const Json& c : j.at("sections")) Sections.push_back({ c.value("id", ""), c.value("after", ""), c.value("cost", 0.0), c.value("power", 1.0f) });
+			for (const Json& part : j.at("sections")) Sections.push_back({ part.value("id", ""), part.value("after", ""), part.value("cost", 0.0), part.value("power", 1.0f) });
 			const auto section = [&](const Json& o, const char* key)
 			{
 				const std::string id = o.value(key, "");
@@ -107,8 +107,8 @@ namespace GB::Incremental
 				n.Crystals = true;
 				Clusters.push_back(n);
 			}
-			for (const Section& c : Sections)
-				if (c.Id.empty() || c.Cost <= 0.0 || (!c.After.empty() && !FindWork(c.After))) return "mine.json: the stretch '" + c.Id + "' needs a cost and a known after";
+			for (const Section& part : Sections)
+				if (part.Id.empty() || part.Cost <= 0.0 || (!part.After.empty() && !FindWork(part.After))) return "mine.json: the stretch '" + part.Id + "' needs a cost and a known after";
 			for (const Barrier& b : Barriers)
 				if (!FindWork(b.Until) && FindSection(b.Until) < 0) return "mine.json: a barrier waits for the unknown " + b.Until;
 			for (const Work& k : Works)
@@ -131,8 +131,8 @@ namespace GB::Incremental
 			LampSize = l.value("size", 0.0f);
 			if (const Json h = j.value("hand", Json::object()); !h.empty()) Hand = { V3(h.at("color")), h.value("intensity", 8.0f), h.value("radius", 9.0f), h.value("lit", 0.3f) };
 			for (const Json& f : j.value("fills", Json::array())) Fills.push_back({ V3(f.at("at")), V3(f.at("color")), f.value("intensity", 30.0f), f.value("radius", 12.0f), section(f, "section"), f.value("dim", 1.0f), f.value("day", false)});
-			for (const Json& c : j.at("sections"))
-				for (const Json& p : c.at("lamps")) { Lamps.push_back(V3(p)); LampSection.push_back(FindSection(c.value("id", ""))); }
+			for (const Json& part : j.at("sections"))
+				for (const Json& p : part.at("lamps")) { Lamps.push_back(V3(p)); LampSection.push_back(FindSection(part.value("id", ""))); }
 			if (const auto b = j.find("box"); b != j.end()) Box = { b->value("element", ""), V2(b->at("at")), b->value("yaw", 0.0f), section(*b, "section"), V3(b->at("solid")) };
 			for (const Json& p : j.value("props", Json::array()))
 				Props.push_back({ p.value("model", ""), p.value("real", ""), V2(p.at("at")), p.value("h", 0.0f), p.value("yaw", 0.0f), p.value("scale", 1.0f),

@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <random>
@@ -35,9 +36,16 @@ namespace GB::Incremental
 		uint32_t FromNet(enet_uint32 host) { return ENET_NET_TO_HOST_32(host); }
 		uint32_t ReadAddress(const char* text)
 		{
-			unsigned a[4];
-			if (std::sscanf(text, "%u.%u.%u.%u", a, a + 1, a + 2, a + 3) != 4 || a[0] > 255 || a[1] > 255 || a[2] > 255 || a[3] > 255) return 0;
-			return a[0] << 24 | a[1] << 16 | a[2] << 8 | a[3];
+			unsigned long a[4];
+			for (int i = 0; i < 4; ++i)
+			{
+				if (*text < '0' || *text > '9') return 0;
+				char* end = nullptr;
+				a[i] = std::strtoul(text, &end, 10);
+				if (a[i] > 255 || (i < 3 && *end != '.')) return 0;
+				text = end + (i < 3 ? 1 : 0);
+			}
+			return static_cast<uint32_t>(a[0] << 24 | a[1] << 16 | a[2] << 8 | a[3]);
 		}
 	}
 
@@ -220,10 +228,10 @@ namespace GB::Incremental
 			// (the address this computer would go out by: nothing is sent)
 			ENetSocket s = enet_socket_create(ENET_SOCKET_TYPE_DATAGRAM);
 			if (s == ENET_SOCKET_NULL) return 0;
-			ENetAddress far{}, here{};
-			far.host = ENET_HOST_TO_NET_32(0x08080808u);
-			far.port = 53;
-			const bool ok = enet_socket_connect(s, &far) == 0 && enet_socket_get_address(s, &here) == 0;
+			ENetAddress away{}, here{};   // (not "far": a macro of the Windows headers)
+			away.host = ENET_HOST_TO_NET_32(0x08080808u);
+			away.port = 53;
+			const bool ok = enet_socket_connect(s, &away) == 0 && enet_socket_get_address(s, &here) == 0;
 			enet_socket_destroy(s);
 			return ok ? FromNet(here.host) : 0;
 		}

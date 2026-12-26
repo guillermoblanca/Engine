@@ -164,7 +164,7 @@ namespace GB
 		float nearestOther = 1e9f;
 		if (world.DynamicFrom < world.Obstacles.size())
 			for (size_t k = world.DynamicFrom; k < world.Obstacles.size(); ++k) nearestOther = std::min(nearestOther, glm::distance(world.Obstacles[k].Center, here));
-		if (m_Replans + 1 > MaxReplans) { m_Stuck = true; { char b[160]; std::snprintf(b, sizeof b, "no headway after replanning, at (%.2f, %.2f), %.2f m from the goal, speed %.2f, blocked %d, waypoint %zu/%zu, nearest character %.2f m, crowd waited %.0f s", static_cast<double>(here.x), static_cast<double>(here.y), static_cast<double>(glm::distance(here, m_Goal)), static_cast<double>(c.GetSpeed()), c.WasBlocked() ? 1 : 0, m_Index, m_Path.size(), static_cast<double>(nearestOther), static_cast<double>(m_CrowdSeconds)); m_Why = b; } m_Path.clear(); m_Index = 0; return; }
+		if (m_Replans + 1 > MaxReplans) { m_Stuck = true; { char b[320]; std::snprintf(b, sizeof b, "no headway after replanning, at (%.2f, %.2f), %.2f m from the goal, speed %.2f, blocked %d, waypoint %zu/%zu, nearest character %.2f m, crowd waited %.0f s", static_cast<double>(here.x), static_cast<double>(here.y), static_cast<double>(glm::distance(here, m_Goal)), static_cast<double>(c.GetSpeed()), c.WasBlocked() ? 1 : 0, m_Index, m_Path.size(), static_cast<double>(nearestOther), static_cast<double>(m_CrowdSeconds)); m_Why = b; } m_Path.clear(); m_Index = 0; return; }
 		const int replans = m_Replans + 1;
 		Plan(c, nav, world, true);
 		m_Replans = replans;
