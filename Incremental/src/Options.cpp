@@ -46,7 +46,7 @@ namespace GB::Incremental
 
 		struct Switch { const char* Id; bool Settings::* Value; };
 		constexpr Switch kSwitches[] = { { "invertY", &Settings::InvertY }, { "lanternShadows", &Settings::LanternShadows }, { "skyShade", &Settings::SkyShade },
-			{ "sunShafts", &Settings::SunShafts }, { "relief", &Settings::Relief }, { "vsync", &Settings::VSync }, { "fullscreen", &Settings::Fullscreen }, { "hudLag", &Settings::HudLag } };
+			{ "sunShafts", &Settings::SunShafts }, { "relief", &Settings::Relief }, { "vsync", &Settings::VSync }, { "fullscreen", &Settings::Fullscreen }, { "telemetry", &Settings::Telemetry }, { "hudLag", &Settings::HudLag } };
 	}
 
 	const char* OptionTabName(OptionTab tab)
@@ -141,6 +141,7 @@ namespace GB::Incremental
 			slider("fov", "Field of view", std::to_string(static_cast<int>(std::lround(s.Fov))) + "\xC2\xB0", "Wider shows more of the island and draws more");
 			onOff("vsync", "Vertical sync", s.VSync, "Off: more frames, and the picture may tear");
 			onOff("fullscreen", "Full screen", s.Fullscreen);
+			onOff("telemetry", "Measure performance", s.Telemetry, "Writes what each frame costs to files. F9 marks a spot that goes badly");
 			break;
 		case OptionTab::Interface:
 			choice("uiScale", "Size", Percent(s.UiScale), false);
@@ -201,6 +202,7 @@ namespace GB::Incremental
 			s.Fov = born.Fov;
 			s.VSync = born.VSync;
 			s.Fullscreen = born.Fullscreen;
+			s.Telemetry = born.Telemetry;
 			break;
 		case OptionTab::Interface: s.UiScale = born.UiScale; s.Hud = born.Hud; s.HudLag = born.HudLag; s.Shake = born.Shake; break;
 		}

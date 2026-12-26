@@ -1563,6 +1563,7 @@ namespace GB::Incremental
 		Get(root, "fov", s.Fov, c);
 		Get(root, "vsync", s.VSync, c);
 		Get(root, "fullscreen", s.Fullscreen, c);
+		Get(root, "telemetry", s.Telemetry, c);
 		const auto within = [](float& v, float lo, float hi, float otherwise) { v = std::isfinite(v) ? std::clamp(v, lo, hi) : otherwise; };
 		for (float* v : { &s.Effects, &s.Ambience, &s.Interface }) within(*v, 0.0f, 1.0f, 1.0f);
 		within(s.Mouse, 0.2f, 3.0f, 1.0f);
@@ -1574,7 +1575,7 @@ namespace GB::Incremental
 		s.Shake = std::clamp(s.Shake, 0.0f, 1.0f);
 		s.Volume = std::clamp(s.Volume, 0.0f, 1.0f);
 		static const std::set<std::string> known = { "version", "shake", "volume", "grassQuality", "controller", "uiScale", "hud", "hudLag", "slot", "name", "effects", "ambience", "interface",
-			"mouse", "invertY", "keys", "samples", "shadowSize", "lanternShadows", "skyShade", "sunShafts", "relief", "renderScale", "fov", "vsync", "fullscreen" };
+			"mouse", "invertY", "keys", "samples", "shadowSize", "lanternShadows", "skyShade", "sunShafts", "relief", "renderScale", "fov", "vsync", "fullscreen", "telemetry" };
 		for (const auto& [key, v] : root.items())
 			if (!known.count(key)) s.Unknown[key] = v.dump();
 		return s;
@@ -1614,6 +1615,7 @@ namespace GB::Incremental
 		root["fov"] = s.Fov;
 		root["vsync"] = s.VSync;
 		root["fullscreen"] = s.Fullscreen;
+		root["telemetry"] = s.Telemetry;
 		return WriteFileAtomic(path, root.dump(1, '\t'), error);
 	}
 }

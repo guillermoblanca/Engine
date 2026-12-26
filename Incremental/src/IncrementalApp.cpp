@@ -23,6 +23,8 @@
 //        [--savings=tight,occlusion,lods,shadows,textures] (what the renderer saves, all of it by default, but for the textures where the processor draws; "none" draws everything: to compare the two)
 //        [--nomist] (no lit air: neither mist nor floating dust)
 //        [--nolamps] (the lanterns throw no shadow and leave the grass dark, to compare)
+//        [--telemetry[=folder]] (what each frame costs, written to files: Telemetry.h; F9 marks a moment)
+//        [--bench[=folder]] (the measuring tour of bench.json, by itself, and out; --bench-seconds=<n>: of each view; --bench-only=<variant>,<view>...: only those)
 //        [--perf] (with --views: the draw calls, triangles and CPU times of each view; --view-frames=<n>: how many frames each, 4: what comes to rest needs 30 to be kept in the shadows)
 //        [--mute] (no sound)
 //        [--blockout] (only the ground and the sea: no elements, nodes, sites nor HUD; the captures that accept the relief, plan-isla-referencia phase 1)
@@ -68,6 +70,7 @@
 #include "Story.h"
 #include "Save.h"
 #include "Sfx.h"
+#include "Telemetry.h"
 #include <GLFW/glfw3.h>
 #include <imgui.h>
 #include <imgui_impl_opengl3.h>
@@ -270,6 +273,50 @@ public:
 	}
 };
 
+using Clock = std::chrono::steady_clock;
+
+// What the interface costs the GPU: the renderer times its own passes and not what is drawn over them. As Renderer::ReadTimers, it never waits.
+class HudClock
+{
+public:
+	~HudClock()
+	{
+		if (m_Made) for (const auto& set : m_Marks) for (const GB::RHI::QueryHandle q : set) GB::RHI::GetDevice().DestroyTimestamp(q);
+	}
+	bool Begin(uint64_t frame)
+	{
+		if (m_Pending == kSets) return false;
+		if (!m_Made) for (auto& set : m_Marks) for (GB::RHI::QueryHandle& q : set) q = GB::RHI::GetDevice().CreateTimestamp();
+		m_Made = true;
+		m_Frame[m_Head] = frame;
+		GB::RHI::GetDevice().Commands().WriteTimestamp(m_Marks[m_Head][0]);
+		return true;
+	}
+	void End()
+	{
+		GB::RHI::GetDevice().Commands().WriteTimestamp(m_Marks[m_Head][1]);
+		m_Head = (m_Head + 1) % kSets;
+		++m_Pending;
+	}
+	template <class Tell> void Read(Tell&& tell)
+	{
+		GB::RHI::Device& device = GB::RHI::GetDevice();
+		for (; m_Pending > 0; --m_Pending)
+		{
+			const size_t set = (m_Head + kSets - m_Pending) % kSets;
+			if (!device.TimestampReady(m_Marks[set][1])) return;
+			tell(m_Frame[set], static_cast<float>(1e-6 * static_cast<double>(device.TimestampNs(m_Marks[set][1]) - device.TimestampNs(m_Marks[set][0]))));
+		}
+	}
+
+private:
+	static constexpr size_t kSets = 5;
+	GB::RHI::QueryHandle m_Marks[kSets][2] = {};
+	uint64_t m_Frame[kSets] = {};
+	size_t m_Head = 0, m_Pending = 0;
+	bool m_Made = false;
+};
+
 class IncrementalApp : public GB::Application
 {
 public:
@@ -293,6 +340,7 @@ public:
 		m_Lang.Moved = &m_Keys;
 		m_Lang.Says = [this](GB::Key key) { return KeyLabel(key); };
 		ReadSettings(options);
+		if (!ReadTour(options)) { SetExitCode(4); Close(); return; }
 		GB_CLIENT_INFO("Incremental: content {} ({} zones, {} ages, {} machines, {} stations, {} goals)", dir, m_Content.Island.Zones.size(),
 			m_Content.Ages.size(), m_Content.Machines.size(), m_Content.Stations.size(), m_Content.Econ.Goals.size());
 
@@ -356,7 +404,7 @@ public:
 		m_ShakeSetting = options.GetValue("shake").empty() ? m_Settings.Shake : std::clamp(static_cast<float>(std::atof(options.GetValue("shake").c_str())), 0.0f, 1.0f);
 		if (const std::string hour = options.GetValue("hour"); !hour.empty()) m_FixedHour = std::clamp(static_cast<float>(std::atof(hour.c_str())), 0.0f, 24.0f);
 		else if (options.Hidden && options.GetValue("day-speed", "").empty()) m_FixedHour = kStillHour;
-		ApplyState(options.GetValue("state"));
+		ApplyState(m_Tour.Variants.empty() ? options.GetValue("state") : options.GetValue("state", m_Tour.State));
 		m_PeopleShown = options.GetValue("people");
 		if (const std::string far = options.GetValue("people-far"); !far.empty()) m_PeopleFar = static_cast<float>(std::atof(far.c_str()));
 		// --tool=<id>[:<tier>]: that tool in the hand, remade of stone, copper, iron or steel (captures)
@@ -497,9 +545,10 @@ public:
 			GetWindow()->SetVSync(m_Settings.VSync && !options.NoVSync);
 			if (!m_FixedCamera && !m_Panel && !m_Paused) SetCursorCaptured(true);
 		}
+		if (m_Settings.Telemetry || options.HasFlag("telemetry") || !options.GetValue("telemetry").empty() || !m_Tour.Variants.empty()) StartTelemetry();
 	}
 
-	~IncrementalApp() override { if (m_Party.What() == Party::Kind::Host) m_Party.Close(); SaveNow(); FinishSave(true); StoreSettings(); }
+	~IncrementalApp() override { StopTelemetry(); if (m_Party.What() == Party::Kind::Host) m_Party.Close(); SaveNow(); FinishSave(true); StoreSettings(); }
 
 	// The HUD's type at the size chosen in the pause (settings.json uiScale), sharp at any of them.
 	void BuildFonts()
@@ -523,6 +572,8 @@ public:
 protected:
 	void OnUpdate(float dt) override
 	{
+		RecordFrame();
+		if (!m_Tour.Variants.empty()) StepTour();
 		if (!m_Views.empty())
 		{
 			const uint64_t frame = GetFrameCount();
@@ -710,6 +761,7 @@ protected:
 
 	void OnRender() override
 	{
+		const Clock::time_point begun = Clock::now();
 		const uint32_t w = GetWindow()->GetWidth(), h = GetWindow()->GetHeight();
 		if (h != m_FontHeight && h > 0) m_FontsStale = true;   // (another window size: the type goes with it)
 		if (m_PictureStale) ApplyPicture();
@@ -732,7 +784,7 @@ protected:
 		if (InMine())
 		{
 			m_Mine.Scene().Post.DeltaTime = 1.0f / 60.0f;
-			m_Renderer->Render(m_Mine.Scene(), camera, m_Small.get());
+			RenderMeasured(m_Mine.Scene(), camera, begun);
 			if (m_Small) GB::Framebuffer::BlitToWindow(*m_Small, w, h);
 			DrawInterface(w, h);
 			return;
@@ -757,13 +809,15 @@ protected:
 		UpdateLightField(std::clamp(m_Time - m_FieldTime, 0.0f, 0.1f));
 		m_FieldTime = m_Time;
 		m_Scene.Post.DeltaTime = 1.0f / 60.0f;
-		m_Renderer->Render(m_Scene, camera, m_Small.get());
+		RenderMeasured(m_Scene, camera, begun);
 		if (m_Small) GB::Framebuffer::BlitToWindow(*m_Small, w, h);
 		DrawInterface(w, h);
 	}
 
 	void DrawInterface(uint32_t w, uint32_t h)
 	{
+		const Clock::time_point begun = Clock::now();
+		const bool timed = m_Telemetry.On() && m_HudClock.Begin(m_Renderer->GetStats().Frame);
 		if (m_FontsStale)
 		{
 			BuildFonts();
@@ -783,8 +837,11 @@ protected:
 			DrawStoryLine(static_cast<float>(w), static_cast<float>(h));
 			DrawGate(static_cast<float>(w), static_cast<float>(h));
 			DrawSaveUi(static_cast<float>(w), static_cast<float>(h));
+			DrawMeasuring(static_cast<float>(w), static_cast<float>(h));
 		}
 		m_ImGui->EndFrame();
+		if (timed) m_HudClock.End();
+		m_CostInterface = Since(begun);
 	}
 
 private:
@@ -1190,6 +1247,7 @@ private:
 			m_Field.Show(m_FieldNext.get(), 2.0f);
 			m_FieldObjects.clear();
 			m_FieldRest = 12.0f;
+			m_Telemetry.Event("light_field");
 			GB_CLIENT_INFO("Incremental: the bounced light again, for what was built or felled");
 			return;
 		}
@@ -1197,6 +1255,7 @@ private:
 		if (const size_t now = FieldStamp(); now != m_FieldStamp)
 		{
 			m_FieldStamp = now;
+			m_Telemetry.Event("light_field_begins");
 			KeepFieldObjects();
 			m_FieldNext = std::async(std::launch::async, [ground = m_FieldGround, objects = &m_FieldObjects, settings = FieldSettings(false), ways = FieldWays()] { return GB::BakeLightFieldDay(FieldVolume(*ground, *objects), settings, ways); });
 		}
@@ -1263,6 +1322,7 @@ private:
 	void SetGrassQuality(GrassQuality quality)
 	{
 		m_GrassQuality = quality;
+		m_Telemetry.Event("grass", GrassQualityName(quality));
 		if (!m_Grass) return;
 		m_Grass->Params = GrassParamsOf(quality);
 		m_Grass->Regrow();
@@ -7356,7 +7416,7 @@ private:
 		const GoalView goal = CurrentGoal(g);
 		const auto keep = [&](const char* name, const std::string& res)
 		{
-			if (const int n = g.Count(res); n > 0 && std::none_of(goal.Rows.begin(), goal.Rows.end(), [&](const GoalView::Row& row) { return row.Resource == res; })) lines.push_back(m_Lang.Text(name) + "   " + Whole(n));
+			if (const int n = g.Count(res); n > 0 && std::none_of(goal.Rows.begin(), goal.Rows.end(), [&](const GoalView::Row& one) { return one.Resource == res; })) lines.push_back(m_Lang.Text(name) + "   " + Whole(n));
 		};
 		keep("Logs", m_Content.Hand.CutResource);
 		keep("Planks", m_Content.Hand.CutOutput);
@@ -8040,6 +8100,214 @@ private:
 	// The pause menu's climbing tuning (the director 2026-12-22: "ajustar la altura de verticalidad para las cuestas"): hands.json controller's
 	// step, jump step, slope and jump speed, live on the player's body; Save rewrites that line of hands.json (the rest of the file as it is),
 	// and the line is shown to copy by hand.
+	// ---- what the game costs, to files (Telemetry.h; README "Medir el rendimiento")
+
+	bool ReadTour(const GB::LaunchOptions& options)
+	{
+		m_TourFolder = options.GetValue("bench");
+		if (m_TourFolder.empty() && !options.HasFlag("bench")) return true;
+		if (const std::string error = m_Tour.Load(m_ContentDir + "/bench.json"); !error.empty()) { GB_CLIENT_ERROR("Incremental: {}", error); return false; }
+		if (const std::string seconds = options.GetValue("bench-seconds"); !seconds.empty()) m_Tour.Measure = std::max(static_cast<float>(std::atof(seconds.c_str())), 0.0f);
+		if (const std::string only = "," + options.GetValue("bench-only") + ","; only.size() > 2)
+		{
+			const auto keep = [&](auto& all)
+			{
+				const auto named = [&](const auto& one) { return only.find("," + one.Id + ",") != std::string::npos; };
+				if (std::any_of(all.begin(), all.end(), named)) all.erase(std::remove_if(all.begin(), all.end(), [&](const auto& one) { return !named(one); }), all.end());
+			};
+			keep(m_Tour.Views);
+			keep(m_Tour.Variants);
+		}
+		m_Settings = m_Tour.Variants.front().Picture;
+		return true;
+	}
+
+	void StartTelemetry()
+	{
+		if (m_Telemetry.On()) return;
+		const bool tour = !m_Tour.Variants.empty();
+		std::string folder = tour ? m_TourFolder : Options().GetValue("telemetry");
+		if (folder.empty()) folder = TelemetryFolder(tour);
+		const Computer pc = ThisComputer();
+		const GB::RHI::DeviceInfo gpu = GB::RHI::GetDevice().Info();
+		const GB::RHI::DeviceMemory video = GB::RHI::GetDevice().Memory();
+		const GLFWvidmode* screen = glfwGetPrimaryMonitor() ? glfwGetVideoMode(glfwGetPrimaryMonitor()) : nullptr;
+		std::string flags;
+		for (const char* flag : { "savings", "relief", "hour", "state", "day-speed", "quality", "grass" })
+			if (const std::string value = Options().GetValue(flag); !value.empty()) flags += std::string(flag) + "=" + value + " ";
+		for (const char* flag : { "nomist", "nolamps", "nobounce", "nohud" }) if (Options().HasFlag(flag)) flags += std::string(flag) + " ";
+#ifdef NDEBUG
+		const bool optimised = true;
+#else
+		const bool optimised = false;
+#endif
+		// (the picture is written as JSON by its own function: the rest is put round it)
+		const auto text = [](std::string s) { for (char& c : s) if (c == '"' || c == '\\' || static_cast<unsigned char>(c) < 32) c = ' '; return '"' + s + '"'; };
+		std::string about = "{\n\"format\": 1,\n\"kind\": " + text(tour ? "tour" : "play") + ",\n\"built\": " + text(__DATE__) + ",\n\"optimised\": " + (optimised ? "true" : "false") +
+			",\n\"gpu\": " + text(gpu.Renderer) + ",\n\"gpu_vendor\": " + text(gpu.Vendor) + ",\n\"driver\": " + text(gpu.Version) + ",\n\"vram_mb\": " + std::to_string(video.TotalMB) +
+			",\n\"cpu\": " + text(pc.Cpu) + ",\n\"threads\": " + std::to_string(pc.Threads) + ",\n\"ram_mb\": " + std::to_string(pc.MemoryMB) + ",\n\"system\": " + text(pc.System) +
+			",\n\"window\": [" + std::to_string(GetWindow()->GetWidth()) + ", " + std::to_string(GetWindow()->GetHeight()) + "],\n\"screen_hz\": " + std::to_string(screen ? screen->refreshRate : 0) +
+			",\n\"flags\": " + text(flags) + ",\n\"settings\": " + PictureJson(m_Settings) + "\n}";
+		std::string error;
+		if (!m_Telemetry.Start(folder, about, &error)) { GB_CLIENT_ERROR("Incremental: {} ({})", error, folder); return; }
+		m_TelemetryBegan = Clock::now();
+		m_MemoryNext = 0.0;
+		m_Marks = 0;
+		m_PlaceWas.clear();
+		m_TexturesMade = GB::TextureCompression::GetStats().Made;
+		m_LogSink = GB::Log::AddSink([this](GB::Log::Channel, GB::Log::Level level, std::string_view line)
+		{
+			if (level >= GB::Log::Level::Info) m_Telemetry.Line((level >= GB::Log::Level::Error ? "ERROR " : level == GB::Log::Level::Warn ? "WARN " : "") + std::string(line));
+		});
+		GB_CLIENT_INFO("Incremental: measuring, into {}", folder);
+	}
+
+	void StopTelemetry()
+	{
+		if (!m_Telemetry.On()) return;
+		GB::Log::RemoveSink(m_LogSink);
+		m_Telemetry.Stop();
+		GB_CLIENT_INFO("Incremental: measured {} frames ({} slow ones): {}", m_Telemetry.Last().Frames, m_Telemetry.Last().Slow, m_Telemetry.Folder());
+	}
+
+	// Where on the island something is: the deepest of the zones it is in, or the nearest (the small shelves of the paths do not count).
+	std::string PlaceAt(glm::vec2 plan) const
+	{
+		const Zone* best = nullptr;
+		float most = -1e9f;
+		for (const Zone& z : m_Content.Island.Zones)
+		{
+			if (z.Id.rfind("rellano", 0) == 0 || z.Id.rfind("pretil", 0) == 0) continue;
+			const float in = z.Inside(plan);
+			if (in > most) { most = in; best = &z; }
+		}
+		return best ? best->Id : "";
+	}
+
+	static float Since(Clock::time_point then) { return std::chrono::duration<float, std::milli>(Clock::now() - then).count(); }
+
+	void RenderMeasured(const GB::Scene& scene, const GB::Camera& camera, Clock::time_point begun)
+	{
+		m_CostPrepare = Since(begun);
+		const Clock::time_point then = Clock::now();
+		m_Renderer->Render(scene, camera, m_Small.get());
+		m_CostRender = Since(then);
+	}
+
+	// The frame that has just ended, to the files. Called as the next begins.
+	void RecordFrame()
+	{
+		if (!m_Telemetry.On()) return;
+		const bool f9 = BoundInput(GetInput(), m_Keys).IsKeyDown(GB::Key::F9);
+		if (f9 && !m_F9WasDown)
+		{
+			const std::string name = "mark_" + std::to_string(++m_Marks) + ".png";
+			m_Telemetry.Event("mark", name);
+			CaptureFrame((std::filesystem::path(m_Telemetry.Folder()) / name).string());
+			PlaySfx("ui", 0.4f);
+		}
+		m_F9WasDown = f9;
+		const FrameTimes& took = LastFrame();
+		const GB::RenderStats& rs = m_Renderer->GetStats();
+		if (took.Whole <= 0.0f || rs.Frame == 0) return;
+		const double now = std::chrono::duration<double>(Clock::now() - m_TelemetryBegan).count();
+		if (now >= m_MemoryNext)
+		{
+			m_MemoryNext = now + 2.0;
+			m_MemorySeen = ProcessMemoryMB();
+			m_VideoSeen = GB::RHI::GetDevice().Memory();
+		}
+		if (const int made = GB::TextureCompression::GetStats().Made; made != m_TexturesMade) { m_Telemetry.Event("textures", std::to_string(made - m_TexturesMade)); m_TexturesMade = made; }
+
+		TelemetryFrame f;
+		f.Id = rs.Frame;
+		f.Time = now;
+		const glm::vec3 eye = EyePosition();
+		const glm::vec2 plan = WorldToPlan(eye.x, eye.z);
+		if (!m_Tour.Variants.empty()) { f.Place = TourView().Id; f.Variant = m_Tour.Variants[m_TourAt / m_Tour.Views.size()].Id; }
+		else f.Place = m_Title ? "menu" : m_ArrivalClock >= 0.0f ? "arrival" : InMine() ? "mine" : PlaceAt(plan);
+		if (f.Place != m_PlaceWas) { m_Telemetry.Event("place", f.Place); m_PlaceWas = f.Place; }
+		if (m_Paused || m_Panel) m_Telemetry.Event(m_Paused ? "paused" : "panel");
+		using S = Stat;
+		f[S::Whole] = took.Whole; f[S::Events] = took.Events; f[S::Update] = took.Update; f[S::Swap] = took.Swap;
+		f[S::Prepare] = m_CostPrepare; f[S::Render] = m_CostRender; f[S::Interface] = m_CostInterface;
+		f[S::Cull] = rs.CpuCullMs; f[S::ShadowSend] = rs.CpuShadowMs; f[S::ObjectSend] = rs.CpuObjectsMs - rs.CpuCullMs;
+		const auto count = [](auto n) { return static_cast<float>(n); };
+		f[S::Calls] = count(rs.DrawCalls); f[S::ShadowCalls] = count(rs.ShadowCalls); f[S::SceneCalls] = count(rs.SceneCalls); f[S::GrassCalls] = count(rs.GrassCalls);
+		f[S::Triangles] = 0.001f * count(rs.Triangles); f[S::ShadowTriangles] = 0.001f * count(rs.ShadowTriangles); f[S::SceneTriangles] = 0.001f * count(rs.SceneTriangles);
+		f[S::GrassTriangles] = 0.001f * count(rs.GrassTriangles); f[S::WaterTriangles] = 0.001f * count(rs.WaterTriangles);
+		const GB::Scene& scene = InMine() ? m_Mine.Scene() : m_Scene;
+		f[S::Objects] = count(scene.Objects.size()); f[S::Drawn] = count(rs.ObjectsDrawn); f[S::Casters] = count(rs.ShadowCasters); f[S::Redrawn] = count(rs.ShadowsRedrawn);
+		f[S::Lamps] = count(scene.PointLights.size()); f[S::Uploaded] = count((rs.Submit.UploadBytes + rs.Submit.RingBytes + rs.Submit.CompressedBytes) / 1024); f[S::Particles] = count(m_Fx.Live());
+		const float share = std::clamp(m_Settings.RenderScale, 0.5f, 1.0f);
+		f[S::Pixels] = 1e-6f * share * share * count(GetWindow()->GetWidth()) * count(GetWindow()->GetHeight());
+		f[S::Hour] = HourNow(); f[S::PlanX] = plan.x; f[S::PlanY] = plan.y; f[S::High] = eye.y; f[S::Yaw] = glm::degrees(m_Yaw);
+		f[S::Memory] = m_MemorySeen;
+		if (m_VideoSeen.UsedMB > 0) { f[S::VideoMemory] = count(m_VideoSeen.UsedMB); f[S::Evicted] = count(m_VideoSeen.Evicted); }
+		m_Telemetry.Push(f);
+		for (const GB::GpuTimes& g : m_Renderer->GpuTimesRead())
+			m_Telemetry.Gpu(g.GpuFrame, { { S::Gpu, g.GpuTotalMs }, { S::GpuSun, g.GpuShadowMs - g.GpuLampShadowMs }, { S::GpuLamps, g.GpuLampShadowMs }, { S::GpuAirFill, g.GpuAirFillMs }, { S::GpuSky, g.GpuSkyMs },
+				{ S::GpuPlain, g.GpuPlainMs }, { S::GpuFoliage, g.GpuFoliageMs }, { S::GpuGround, g.GpuGroundMs }, { S::GpuCrystal, g.GpuCrystalMs }, { S::GpuGrass, g.GpuGrassMs }, { S::GpuWater, g.GpuWaterMs }, { S::GpuGlass, g.GpuTranslucentMs }, { S::GpuParticles, g.GpuParticlesMs },
+				{ S::GpuResolve, g.GpuResolveMs }, { S::GpuAir, g.GpuAirMs }, { S::GpuShafts, g.GpuShaftsMs }, { S::GpuBloom, g.GpuBloomMs }, { S::GpuCorners, g.GpuSsaoMs }, { S::GpuComposite, g.GpuCompositeMs } });
+		m_HudClock.Read([&](uint64_t frame, float ms) { m_Telemetry.Gpu(frame, { { S::GpuInterface, ms } }); });
+	}
+
+	const Tour::View& TourView() const { return m_Tour.Views[m_TourAt % m_Tour.Views.size()]; }
+
+	// The tour, a frame on: each view of each variant is let settle, then counted while the camera sways as somebody's who looks round.
+	void StepTour()
+	{
+		const size_t views = m_Tour.Views.size();
+		if (m_TourFrames >= 0)
+		{
+			const float first = m_TourAt % views == 0 ? 1.5f : 0.0f;   // (another picture: its maps are made)
+			const float t = 0.001f * Since(m_TourSince) - m_Tour.Settle - first;
+			if (t < 0.0f || m_TourFrames < 4) m_Telemetry.Drop();
+			++m_TourFrames;
+			const Tour::View& view = TourView();
+			const float sway = std::sin(1.6f * t);
+			m_Yaw = glm::radians(view.Camera[3] + 14.0f * sway);
+			m_FixedPos = glm::vec3(view.Camera[0], view.Camera[1], view.Camera[2]) + 0.6f * sway * glm::vec3(std::cos(glm::radians(view.Camera[3])), 0.0f, -std::sin(glm::radians(view.Camera[3])));
+			m_ShadowCenter = m_FixedPos;
+			if (t < m_Tour.Measure || m_TourFrames < 12) return;
+			m_Telemetry.Flush();
+			++m_TourAt;
+			m_TourFrames = -1;
+			if (m_TourAt >= views * m_Tour.Variants.size()) { m_Telemetry.Event("end"); std::printf("tour: %s\n", m_Telemetry.Folder().c_str()); StopTelemetry(); Close(); return; }
+		}
+		m_Telemetry.Drop();
+		if (m_TourAt % views == 0)
+		{
+			const Settings was = m_Settings;
+			m_Settings = m_Tour.Variants[m_TourAt / views].Picture;
+			SettingsChanged(was);
+			GB_CLIENT_INFO("Incremental: tour {}/{}: {}", m_TourAt / views + 1, m_Tour.Variants.size(), m_Tour.Variants[m_TourAt / views].Id);
+		}
+		const Tour::View& view = TourView();
+		m_FixedCamera = true;
+		m_FixedPos = { view.Camera[0], view.Camera[1], view.Camera[2] };
+		m_ShadowCenter = m_FixedPos;
+		m_Yaw = glm::radians(view.Camera[3]);
+		m_Pitch = glm::radians(view.Camera[4]);
+		m_FixedHour = view.Hour;
+		m_TourFrames = 0;
+		m_TourSince = Clock::now();
+	}
+
+	// That it is being measured, small in a corner, with the last second's numbers.
+	void DrawMeasuring(float w, float h)
+	{
+		(void)w;
+		if (!m_Telemetry.On() || !m_Tour.Variants.empty()) return;
+		const Telemetry::Summary& now = m_Telemetry.Last();
+		char text[96];
+		std::snprintf(text, sizeof(text), "%s  %.0f fps  GPU %.1f  CPU %.1f ms  F9", m_Lang.Text("Measuring").c_str(), static_cast<double>(now.Fps), static_cast<double>(now.Gpu), static_cast<double>(now.Cpu));
+		const float s = m_UiScale;
+		ImDrawList* dl = ImGui::GetForegroundDrawList();
+		dl->AddCircleFilled({ 12.0f * s, h - 10.0f * s }, 3.0f * s, Holo::Amber);
+		m_Holo.Label(dl, { 20.0f * s, h - 17.0f * s }, Holo::Dim, text, nullptr, 11.0f * s);
+	}
+
 	void DrawClimbTuning(float w, float h)
 	{
 		(void)h;
@@ -8687,6 +8955,7 @@ private:
 	void SaveNow()
 	{
 		if (m_SavePath.empty() || m_Game.Nodes.empty() || m_ArrivalClock >= 0.0f || m_Title || m_Party.Guest()) return;   // (somebody else's island is saved in theirs)   // (there is no game yet while one arrives, nor is one played in the start menu)
+		m_Telemetry.Event("save");
 		FinishSave(true);   // (one at a time)
 		m_SaveTimer = 0.0f;
 		if (m_SetAside) { SetAside(m_SavePath); m_SetAside = false; }   // a new game's first save
@@ -8749,7 +9018,7 @@ private:
 	// A run that shows something and is not played: it neither reads nor writes what is the player's.
 	static bool IsCapture(const GB::LaunchOptions& o)
 	{
-		return o.Hidden || !o.GetValue("state").empty() || !o.GetValue("element").empty() || !o.GetValue("cam").empty() || !o.GetValue("views").empty() || o.HasFlag("blockout") || o.HasFlag("nohud") ||
+		return o.Hidden || o.HasFlag("bench") || !o.GetValue("bench").empty() || !o.GetValue("state").empty() || !o.GetValue("element").empty() || !o.GetValue("cam").empty() || !o.GetValue("views").empty() || o.HasFlag("blockout") || o.HasFlag("nohud") ||
 			std::atoi(o.GetValue("stress", "0").c_str()) > 0;
 	}
 
@@ -8775,6 +9044,8 @@ private:
 		if (m_Settings.Keys != was.Keys) m_Keys.Read(m_Settings.Keys);
 		if (m_Settings.GrassQuality != was.GrassQuality) SetGrassQuality(ParseGrassQuality(m_Settings.GrassQuality));
 		ApplyVolumes();
+		m_Telemetry.Event("settings", PictureJson(m_Settings));
+		if (m_Settings.Telemetry != was.Telemetry) { if (m_Settings.Telemetry) StartTelemetry(); else StopTelemetry(); }
 		m_PictureStale = true;   // (as the next frame begins: not in the middle of this one)
 		if (Options().Hidden) return;
 		if (m_Settings.VSync != was.VSync) GetWindow()->SetVSync(m_Settings.VSync);
@@ -8808,6 +9079,7 @@ private:
 		if (m_HasLook && m_DaySkies.empty()) m_Scene.Post.SunShafts = m_Settings.SunShafts ? m_Look.SunShafts : 0.0f;
 		const int samples = SamplesWanted();
 		if (samples == m_Samples && m_Settings.ShadowSize == m_ShadowSize) return;
+		m_Telemetry.Event("renderer");
 		auto next = std::make_unique<GB::Renderer>(GetWindow()->GetWidth(), GetWindow()->GetHeight(), static_cast<uint32_t>(samples), static_cast<uint32_t>(m_Settings.ShadowSize));
 		if (!next->IsValid()) { GB_CLIENT_ERROR("Incremental: no renderer with {} samples and shadows of {}: the picture stays as it was", samples, m_Settings.ShadowSize); return; }
 		m_Samples = samples;
@@ -10835,6 +11107,23 @@ private:
 	static constexpr float kReliefReach = 16.0f;   // m: how far the joints and the cracks of a wall have depth (Scene::ReliefReach)
 	float m_ReliefAsked = -1.0f;
 	bool m_MistOn = true;
+	// what the game costs, to files (Telemetry.h)
+	Telemetry m_Telemetry;
+	Clock::time_point m_TelemetryBegan;
+	int m_LogSink = 0, m_Marks = 0;
+	bool m_F9WasDown = false;
+	float m_CostPrepare = 0.0f, m_CostRender = 0.0f, m_CostInterface = 0.0f;
+	float m_MemorySeen = 0.0f;
+	GB::RHI::DeviceMemory m_VideoSeen;
+	double m_MemoryNext = 0.0;
+	std::string m_PlaceWas;
+	int m_TexturesMade = 0;
+	HudClock m_HudClock;
+	Tour m_Tour;
+	size_t m_TourAt = 0;                      // of its variants x views
+	int m_TourFrames = -1;                    // counted of this view; -1: about to begin
+	Clock::time_point m_TourSince;
+	std::string m_TourFolder;
 	bool m_LampShadows = true;   // the lanterns throw shadows and light the grass (--nolamps: not)
 	GB::CharacterWorld m_MineWorld;
 	MineOpenings m_MineNow;                   // what is open of it (for the ground under the player)

@@ -32,7 +32,7 @@ endif()
 add_library(IncrementalCore STATIC
     src/IncrementalData.cpp
     src/IslandShape.cpp src/IslandGrass.cpp src/Elements.cpp src/Game.cpp src/Garden.cpp src/Hours.cpp src/Skills.cpp src/Elders.cpp src/Clay.cpp src/Village.cpp src/Carpentry.cpp src/Fishing.cpp src/Rides.cpp src/Rounds.cpp src/Players.cpp src/Orders.cpp src/Coop.cpp src/Net.cpp src/Party.cpp src/People.cpp src/MineData.cpp src/MineShape.cpp src/MineFloor.cpp
-	src/MineLight.cpp src/Mine.cpp src/Nav.cpp src/Sfx.cpp src/Colliders.cpp src/Save.cpp src/Look.cpp src/Story.cpp src/Arrival.cpp src/Day.cpp src/HudData.cpp src/Controls.cpp src/Options.cpp)
+	src/MineLight.cpp src/Mine.cpp src/Nav.cpp src/Sfx.cpp src/Colliders.cpp src/Save.cpp src/Look.cpp src/Story.cpp src/Arrival.cpp src/Day.cpp src/HudData.cpp src/Controls.cpp src/Options.cpp src/Telemetry.cpp)
 target_include_directories(IncrementalCore PUBLIC src)
 target_link_libraries(IncrementalCore PUBLIC GB::Sim PRIVATE enet miniupnpc Threads::Threads)
 target_include_directories(IncrementalCore SYSTEM PRIVATE ${json_SOURCE_DIR}/include)

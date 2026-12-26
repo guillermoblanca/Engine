@@ -313,7 +313,7 @@ namespace
 				if (c.Op == NullOp::WriteTimestamp) ++stamps;
 				if (c.Op == NullOp::Flush) ++flushes;
 			}
-			Check(stamps == 12 && flushes == 1, "12 GPU timestamps (TimerMark) and one flush per frame");
+			Check(stamps == 19 && flushes == 1, "19 GPU timestamps (TimerMark) and one flush per frame");
 
 			// The stats come from the draws the frontend counted.
 			Check(stats.DrawCalls > 0 && stats.SceneCalls == static_cast<uint32_t>(indexed + instanced), "draw-call stats count the scene's draws");

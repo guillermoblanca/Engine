@@ -2,6 +2,7 @@
 #include "GB/Log.h"
 #include "GB/Renderer/Framebuffer.h"
 #include <GLFW/glfw3.h>
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
 
@@ -59,8 +60,12 @@ namespace GB
 		}
 
 		double last = m_Window ? glfwGetTime() : 0.0;
+		using Clock = std::chrono::steady_clock;
+		const auto since = [](Clock::time_point a, Clock::time_point b) { return std::chrono::duration<float, std::milli>(b - a).count(); };
+		Clock::time_point begun = Clock::now();
 		while (m_Running)
 		{
+			FrameTimes times;
 			float dt = 0.0f;
 			if (m_Window)
 			{
@@ -74,8 +79,13 @@ namespace GB
 					dt = 1.0f / options.StepFps;     // (--step=N: the same, without writing the frames)
 			}
 
+			const Clock::time_point polled = Clock::now();
+			times.Events = since(begun, polled);
 			OnUpdate(dt);
+			const Clock::time_point updated = Clock::now();
+			times.Update = since(polled, updated);
 			OnRender();
+			times.Render = since(updated, Clock::now());
 			++m_FrameCount;
 
 			const bool lastFrame = m_MaxFrames != 0 && m_FrameCount >= m_MaxFrames;
@@ -99,12 +109,18 @@ namespace GB
 					GB_CORE_INFO("Frame saved to {}", m_Capture);
 					m_Capture.clear();
 				}
+				const Clock::time_point drawn = Clock::now();
 				m_Window->SwapBuffers();
+				times.Swap = since(drawn, Clock::now());
 				if (m_Window->ShouldClose())
 					m_Running = false;
 			}
 			if (lastFrame)
 				m_Running = false;
+			const Clock::time_point ended = Clock::now();
+			times.Whole = since(begun, ended);
+			begun = ended;
+			m_LastFrame = times;
 		}
 		GB_CORE_INFO("Main loop finished after {} frames", m_FrameCount);
 	}

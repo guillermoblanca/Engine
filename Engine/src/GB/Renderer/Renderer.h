@@ -35,6 +35,8 @@ namespace GB
 		bool IsValid() const { return m_Valid; }
 		void Resize(uint32_t width, uint32_t height);
 		const RenderStats& GetStats() const { return m_Stats; }
+		// The GPU times that came in with the last Render, oldest first: none, one or several frames (GetStats has the newest). For whoever wants every frame's.
+		const std::vector<GpuTimes>& GpuTimesRead() const { return m_GpuRead; }
 
 		// Renders into `target`, or the default framebuffer when null.
 		void Render(const Scene& scene, const Camera& camera, const Framebuffer* target = nullptr);
@@ -49,6 +51,7 @@ namespace GB
 		void WaterPass(const Scene& scene);
 
 		RenderStats m_Stats;
+		std::vector<GpuTimes> m_GpuRead;
 		// T78: the frame's objects and what the camera and the shadow map see of them (built and culled once at the start of Render), and the
 		// buffers of the scene pass: the instanced objects by mesh, the translucent ones, the matrices of a batch. Kept between frames.
 		RenderList m_List;
@@ -120,15 +123,16 @@ namespace GB
 
 		void BindSkin(Shader& shader, const RenderObject& obj);
 
-		// GPU timestamps of a frame, in the order they are issued: start, after the shadows, the sky, the objects, the grass, the water, the
-		// translucent objects, the particles, the resolve, the bloom, the SSAO and the composite (the last one is always the last issued: it says
+		// GPU timestamps of a frame, in the order they are issued: start, after the sun's shadows, the lamps', the lit air's cells, the sky, the objects (the plain ones, the plants, the ground, the crystals), the grass, the water, the
+		// translucent objects, the particles, the resolve, the air over the picture, the sun's shafts, the bloom, the SSAO and the composite (the last one is always the last issued: it says
 		// the set is done). A ring of sets in flight, read oldest first when the GPU has them, never waiting: the CPU runs a frame or two
 		// ahead, and with only two sets the one due for reuse was never ready, so the times froze. A set is not issued again until it has
 		// been read; a frame that finds the ring full is not measured (the stats keep the last times read).
-		enum TimerMark { kStart, kAfterShadows, kAfterSky, kAfterObjects, kAfterGrass, kAfterWater, kAfterTranslucent, kAfterParticles, kAfterResolve,
-			kAfterBloom, kAfterSsao, kAfterComposite, kMarks };
+		enum TimerMark { kStart, kAfterShadows, kAfterLamps, kAfterAirFill, kAfterSky, kAfterPlain, kAfterFoliage, kAfterGround, kAfterObjects, kAfterGrass, kAfterWater, kAfterTranslucent, kAfterParticles, kAfterResolve,
+			kAfterAir, kAfterShafts, kAfterBloom, kAfterSsao, kAfterComposite, kMarks };
 		static constexpr int kTimerSets = 5;
 		RHI::QueryHandle m_Timers[kTimerSets][kMarks] = {};
+		uint64_t m_TimerFrame[kTimerSets] = {};   // RenderStats::Frame of each set
 		int m_TimerHead = 0;          // the set the next measured frame writes
 		int m_TimersPending = 0;      // sets issued and not read yet, the oldest at m_TimerHead - m_TimersPending
 		bool m_TimerActive = false;   // this frame is being measured (the ring had room when it started)

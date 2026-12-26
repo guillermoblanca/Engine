@@ -1,0 +1,36 @@
+{
+	"_doc": "The measuring tour (--bench, README 'Medir el rendimiento'). from, to: plan x, height, plan y. Every variant is the picture 'high' with what 'set' changes; 'base' goes first and again at the end, to see whether the computer slowed down meanwhile.",
+	"state": "faro",
+	"settle": 0.5,
+	"measure": 1.2,
+	"views": [
+		{ "id": "cala", "from": [3, 2.2, 5], "to": [0, 5, 40] },
+		{ "id": "casa", "from": [6, 6.5, 10], "to": [6, 6.2, 17] },
+		{ "id": "cantera", "from": [26, 8, 18], "to": [46, 8, 26] },
+		{ "id": "estacion", "from": [20, 9, 54], "to": [20, 7, 64] },
+		{ "id": "vega", "from": [-38, 8, 48], "to": [-45, 5, 54] },
+		{ "id": "serreria", "from": [-10, 16, 70], "to": [-10, 13, 80] },
+		{ "id": "pinar", "from": [16, 14, 90], "to": [20, 13, 99] },
+		{ "id": "bosque", "from": [-14, 17, 118], "to": [-16, 17, 135] },
+		{ "id": "pueblo", "from": [5, 9, 160], "to": [-12, 5, 168] },
+		{ "id": "mirador", "from": [40, 24, 137], "to": [0, 5, 20] },
+		{ "id": "cala_noche", "from": [3, 2.2, 5], "to": [0, 5, 40], "hour": 22 },
+		{ "id": "pueblo_noche", "from": [5, 9, 160], "to": [-12, 5, 168], "hour": 22 },
+		{ "id": "mina", "from": [997, 2, 42], "to": [997, 2.5, 55] }
+	],
+	"variants": [
+		{ "id": "base" },
+		{ "id": "sin_niebla", "set": { "sunShafts": false } },
+		{ "id": "sombras_2048", "set": { "shadowSize": 2048 } },
+		{ "id": "sin_sombra_faroles", "set": { "lanternShadows": false } },
+		{ "id": "sin_rincones", "set": { "skyShade": false } },
+		{ "id": "sin_relieve", "set": { "relief": false } },
+		{ "id": "bordes_2x", "set": { "samples": 2 } },
+		{ "id": "bordes_8x", "set": { "samples": 8 } },
+		{ "id": "escala_75", "set": { "renderScale": 0.75 } },
+		{ "id": "sin_hierba", "set": { "grass": "off" } },
+		{ "id": "hierba_ultra", "set": { "grass": "ultra" } },
+		{ "id": "baja", "picture": "low" },
+		{ "id": "base_otra_vez" }
+	]
+}

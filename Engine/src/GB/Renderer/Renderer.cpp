@@ -165,6 +165,7 @@ namespace GB
 		// Drain the ring oldest first while the GPU has the results (queries finish in order: the last mark of a set says the whole set is
 		// done); the newest set read gives the stats. Never waits: a set still in flight stays for a later frame.
 		RHI::Device& device = RHI::GetDevice();
+		m_GpuRead.clear();
 		while (m_TimersPending > 0)
 		{
 			const int set = (m_TimerHead - m_TimersPending + kTimerSets) % kTimerSets;
@@ -174,12 +175,19 @@ namespace GB
 			for (int i = 0; i < kMarks; ++i) t[i] = device.TimestampNs(m_Timers[set][i]);
 			--m_TimersPending;
 			auto ms = [&](int a, int b) { return static_cast<float>(static_cast<double>(t[b] - t[a]) * 1e-6); };
-			m_Stats.GpuShadowMs = ms(kStart, kAfterShadows); m_Stats.GpuSceneMs = ms(kAfterShadows, kAfterObjects); m_Stats.GpuGrassMs = ms(kAfterObjects, kAfterGrass);
-			m_Stats.GpuWaterMs = ms(kAfterGrass, kAfterWater); m_Stats.GpuEffectsMs = ms(kAfterWater, kAfterResolve); m_Stats.GpuPostMs = ms(kAfterResolve, kAfterComposite);
-			m_Stats.GpuTotalMs = ms(kStart, kAfterComposite);
-			m_Stats.GpuSkyMs = ms(kAfterShadows, kAfterSky); m_Stats.GpuTranslucentMs = ms(kAfterWater, kAfterTranslucent);
-			m_Stats.GpuParticlesMs = ms(kAfterTranslucent, kAfterParticles); m_Stats.GpuResolveMs = ms(kAfterParticles, kAfterResolve);
-			m_Stats.GpuBloomMs = ms(kAfterResolve, kAfterBloom); m_Stats.GpuSsaoMs = ms(kAfterBloom, kAfterSsao); m_Stats.GpuCompositeMs = ms(kAfterSsao, kAfterComposite);
+			GpuTimes g;
+			g.GpuFrame = m_TimerFrame[set];
+			g.GpuShadowMs = ms(kStart, kAfterLamps); g.GpuSceneMs = ms(kAfterAirFill, kAfterObjects); g.GpuGrassMs = ms(kAfterObjects, kAfterGrass);
+			g.GpuWaterMs = ms(kAfterGrass, kAfterWater); g.GpuEffectsMs = ms(kAfterWater, kAfterResolve); g.GpuPostMs = ms(kAfterResolve, kAfterComposite);
+			g.GpuTotalMs = ms(kStart, kAfterComposite);
+			g.GpuSkyMs = ms(kAfterAirFill, kAfterSky); g.GpuTranslucentMs = ms(kAfterWater, kAfterTranslucent);
+			g.GpuParticlesMs = ms(kAfterTranslucent, kAfterParticles); g.GpuResolveMs = ms(kAfterParticles, kAfterResolve);
+			g.GpuBloomMs = ms(kAfterShafts, kAfterBloom); g.GpuSsaoMs = ms(kAfterBloom, kAfterSsao); g.GpuCompositeMs = ms(kAfterSsao, kAfterComposite);
+			g.GpuPlainMs = ms(kAfterSky, kAfterPlain); g.GpuFoliageMs = ms(kAfterPlain, kAfterFoliage); g.GpuGroundMs = ms(kAfterFoliage, kAfterGround); g.GpuCrystalMs = ms(kAfterGround, kAfterObjects);
+			g.GpuLampShadowMs = ms(kAfterShadows, kAfterLamps); g.GpuAirFillMs = ms(kAfterLamps, kAfterAirFill);
+			g.GpuAirMs = ms(kAfterResolve, kAfterAir); g.GpuShaftsMs = ms(kAfterAir, kAfterShafts);
+			static_cast<GpuTimes&>(m_Stats) = g;
+			m_GpuRead.push_back(g);
 		}
 	}
 
@@ -485,12 +493,15 @@ namespace GB
 		SortBatches(m_Batches);
 		m_Instances.Upload(scene, m_Batches, nearToFar);
 		std::sort(m_Alone.begin(), m_Alone.end(), [](const AloneDraw& a, const AloneDraw& b) { return a.Program != b.Program ? a.Program < b.Program : a.Away != b.Away ? a.Away < b.Away : a.Item < b.Item; });
+		uint32_t reached = 0;   // the programs come in order here: a mark as each ends
+		const auto reach = [&](uint32_t program) { for (; reached < program; ++reached) Mark(kAfterPlain + static_cast<int>(reached)); };
 		size_t alone = 0;
 		const auto drawAlone = [&](uint32_t program, float away)   // those that go before a batch
 		{
 			for (; alone < m_Alone.size() && (m_Alone[alone].Program < program || (m_Alone[alone].Program == program && m_Alone[alone].Away <= away)); ++alone)
 			{
 				const RenderItem& item = items[m_Alone[alone].Item];
+				reach(m_Alone[alone].Program);
 				drawObject(scene.Objects[item.Object], 0, item.Lods, item.ViewLod);
 			}
 		};
@@ -498,6 +509,7 @@ namespace GB
 		{
 			const BatchEntry& first = m_Batches[batch.First];   // (the batch draws with the first one's material)
 			drawAlone(first.Program, batch.Away);
+			reach(first.Program);
 			if (batch.Count > 1)
 			{
 				m_Instances.Bind(batch);
@@ -506,6 +518,7 @@ namespace GB
 			drawObject(scene.Objects[first.Object], batch.Count > 1 ? batch.Count : 0, first.MeshPtr->Lods(), first.Lod);
 		}
 		drawAlone(~0u, 0.0f);
+		reach(3);
 		cmd.SetAlphaToCoverage(false);
 		endLoop();
 
@@ -630,9 +643,12 @@ namespace GB
 		RHI::Counters::Frame = {};
 		uint32_t shadowCalls = 0;
 		uint64_t shadowTriangles = 0;
-		const RenderStats gpu = m_Stats;   // (ScenePass starts its stats over: the GPU times of the frames before are kept)
+		static uint64_t s_Frames = 0;
+		const uint64_t frame = ++s_Frames;
+		const GpuTimes gpu = m_Stats;   // (ScenePass starts its stats over: the GPU times of the frames before are kept)
 		m_TimerActive = m_TimersPending < kTimerSets;   // (all the marks of a frame, or none: a set not read yet is never issued again)
 		m_FrameRing->BeginFrame();
+		if (m_TimerActive) m_TimerFrame[m_TimerHead] = frame;
 		Mark(kStart);
 
 		// T78: the objects once, and what the camera and the shadow map see of them in one walk (the two passes used to walk the scene each).
@@ -741,12 +757,14 @@ namespace GB
 		{
 			ShadowPass(scene);
 		}
+		Mark(kAfterShadows);
 		if (m_LampShadows.Redrawn() > 0) m_ShadowRenderer->Render(scene, m_List, m_LampShadows, m_Materials, *m_LampBlank, *m_LampKept, *m_LampMap);
 		{
 			shadowCalls = DrawCounter::Calls;
 			shadowTriangles = DrawCounter::Triangles;
 		}
 		const float shadowMs = static_cast<float>(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - shadowStart).count());
+		Mark(kAfterLamps);
 		const RHI::FrameCounters shadowSubmit = RHI::Counters::Frame;
 		if (AirVolume::On(scene, camera))
 		{
@@ -757,7 +775,7 @@ namespace GB
 			}
 			m_Air->Fill(scene, camera, gpuViewProj, SunShadow(), m_LampShadows.Any() ? m_LampMap->DepthTexture() : RHI::TextureHandle{});
 		}
-		Mark(kAfterShadows);
+		Mark(kAfterAirFill);
 
 		ScenePass(scene, camera);
 		Mark(kAfterResolve);
@@ -765,10 +783,8 @@ namespace GB
 		m_Stats.CpuObjectsMs += cullMs;
 		m_Stats.CpuShadowMs = shadowMs;
 		m_Stats.ShadowSubmit = shadowSubmit;
-		m_Stats.GpuShadowMs = gpu.GpuShadowMs; m_Stats.GpuSceneMs = gpu.GpuSceneMs; m_Stats.GpuGrassMs = gpu.GpuGrassMs; m_Stats.GpuWaterMs = gpu.GpuWaterMs;
-		m_Stats.GpuEffectsMs = gpu.GpuEffectsMs; m_Stats.GpuPostMs = gpu.GpuPostMs; m_Stats.GpuTotalMs = gpu.GpuTotalMs;
-		m_Stats.GpuSkyMs = gpu.GpuSkyMs; m_Stats.GpuTranslucentMs = gpu.GpuTranslucentMs; m_Stats.GpuParticlesMs = gpu.GpuParticlesMs; m_Stats.GpuResolveMs = gpu.GpuResolveMs;
-		m_Stats.GpuBloomMs = gpu.GpuBloomMs; m_Stats.GpuSsaoMs = gpu.GpuSsaoMs; m_Stats.GpuCompositeMs = gpu.GpuCompositeMs;
+		static_cast<GpuTimes&>(m_Stats) = gpu;
+		m_Stats.Frame = frame;
 		m_Stats.ShadowCalls = shadowCalls;
 		m_Stats.DrawCalls = DrawCounter::Calls;
 		m_Stats.Triangles = DrawCounter::Triangles;
@@ -784,10 +800,12 @@ namespace GB
 		const bool shafts = scene.Post.SunShafts > 0.0f && !camera.Orthographic, air = AirVolume::On(scene, camera) && m_Air;
 		if (shafts || air) Framebuffer::BlitDepth(*m_SceneMSAA, *m_SceneDepth);
 		if (air) m_Air->Apply(scene, *m_SceneResolved, *m_SceneDepth);
+		Mark(kAfterAir);
 		if (shafts)
 		{
 			m_PostProcessor->SunShaftsPass(*m_SceneResolved, *m_SceneDepth, scene, camera);
 		}
+		Mark(kAfterShafts);
 		m_PostProcessor->BloomPass(*m_SceneResolved, scene.Env);
 		Mark(kAfterBloom);
 		{

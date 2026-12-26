@@ -67,7 +67,7 @@ Son las teclas de serie: las quince de acción se cambian en Opciones, Controles
   - *Sonido*: volumen general, efectos, ambiente e interfaz.
   - *Controles*: velocidad del ratón, eje vertical invertido y las teclas. Una tecla que ya usa otra acción se la cambian; Esc, Intro y los números no se dan.
   - *Gráficos*: calidad (baja, media, alta, ultra; «a tu gusto» si se tocan sus partes), resolución de la isla (50-100 %, la interfaz siempre nítida), suavizado
-    (hasta 8x), sombras, sombras de los faroles, sombra en los rincones, rayos de sol, hierba, campo de visión (50-85°), sincronía vertical y pantalla completa.
+    (hasta 8x), sombras, sombras de los faroles, sombra en los rincones, rayos de sol, hierba, campo de visión (50-85°), sincronía vertical, pantalla completa y medir rendimiento.
   - *Interfaz*: tamaño, aspecto (plana con hologramas en la isla, toda en holograma o plana), retraso de los hologramas y temblor de la cámara.
 - `BoundInput` traduce las teclas: el código sigue preguntando por la tecla de serie (E = usar). Un texto nuevo que nombre una tecla la escribe como `[E]`, `(E)` o `Tab`,
   o la pide con `KeyOf("use")`. Una opción nueva: campo en `Settings` (`Save.*`), fila en `Options.cpp` y aplicarla en `SettingsChanged`; test `incremental_save`.
@@ -444,6 +444,7 @@ Opciones:
 | `--grass=off\|low\|medium\|high\|ultra` | Calidad de la hierba 3D (media por defecto): 16, 34 o 50 briznas por m² como mucho, dibujadas hasta 22, 32 o 42 m; `ultra` es otro sistema, el césped tupido (5 000 briznas por m² de cerca, hasta 60 m; ver «El césped tupido») |
 | `--sfxdump=DIR` | Escribe cada efecto de sonido en DIR como wav y saca su duración, pico y RMS |
 | `--mute` | Sin sonido |
+| `--telemetry[=carpeta]`, `--bench[=carpeta]` | Medir el rendimiento, jugando o con el recorrido automático («Medir el rendimiento») |
 | `--element=id[,id...]` | Solo esos elementos, en fila en el punto `showroom` de `island.json` (el bosque llano), con la cámara encuadrándolos y sin HUD (captura de validación) |
 | `--view=yawGrados,pitchGrados` | Con `--element`, desde qué lado se mira (35,-16 por defecto) |
 | `--time=segundos` | Las piezas móviles empiezan con ese adelanto en su ciclo (la pose de una captura) |
@@ -695,6 +696,42 @@ llamadas, triángulos y CPU de cada vista (`--view-frames=60`: lo que se para ta
 - Lo quieto (`StaticObjects`) no vuelve a calcular sus límites en cada fotograma. Quien cambie un objeto fijo tiene que cambiar `StaticStamp`.
 
 Una captura que compare «antes y después» necesita las mismas vistas en el mismo orden: el mar y la exposición siguen el tiempo de la partida.
+
+### Medir el rendimiento (`Incremental/src/Telemetry.*`, `Incremental/tools/telemetry.py`)
+
+El juego puede escribir lo que cuesta cada fotograma mientras se juega, y un script lo lee y dice dónde se va el tiempo. Dos maneras:
+
+- **Jugando**: Opciones, Gráficos, «Medir rendimiento» (se recuerda), o `--telemetry[=carpeta]`. Abajo a la izquierda sale lo del último segundo. `F9` marca un sitio
+  que va mal: lo apunta y guarda una captura junto a los datos.
+- **El recorrido** (`--bench[=carpeta]`): una ventana de 1600 x 900 (`--size=1920x1080` para otra) pasa sola por las vistas de `bench.json`, primero con la calidad alta y
+  luego con una cosa cambiada cada vez (sin niebla, sin sombra de faroles, menos suavizado...), y se cierra. Sirve para saber cuánto cuesta cada efecto y para comparar antes y
+  después de un cambio. No lee ni toca la partida ni los ajustes. Sin sincronía vertical; mejor sin otros programas y con el portátil enchufado. `--bench-only=base,sin_niebla,cala` elige
+  variantes y vistas; `--bench-seconds=<n>`, lo que se mide de cada una (1,2 s).
+
+Cada sesión es una carpeta en `%APPDATA%/GB/incremental/telemetry/<fecha y hora>` (Linux: `~/.local/share/GB/incremental/telemetry`; con `_tour` si es el recorrido):
+
+| Fichero | Qué lleva |
+|---|---|
+| `session.json` | Tarjeta, controlador, procesador, memoria, ventana, ajustes y opciones de arranque |
+| `frames.csv` | Una línea por fotograma: ms en total, de CPU, de espera y de GPU (hasta 80 MB) |
+| `seconds.csv` | Una línea por segundo y sitio: FPS, percentiles y la media de todo (cada fase de la GPU, cada parte de la CPU, llamadas, triángulos, luces, memoria, hora y posición) |
+| `slow.csv` | Los tirones: el fotograma entero, lo que era normal justo antes y lo que pasó en él (guardar, rehacer la luz, otra hierba...) |
+| `events.csv`, `log.txt` | Lo que pasó y los avisos del motor |
+
+```bash
+python Incremental/tools/telemetry.py                       # la última sesión: por pantalla y en informe.md
+python Incremental/tools/telemetry.py --zip                 # y además un .zip para enviarla
+python Incremental/tools/telemetry.py <ahora> --compare <antes>
+```
+
+El informe dice quién manda (GPU, CPU o la pantalla), el reparto por fases con lo que baja cada una, los sitios y horas peores, los tirones por causa, la memoria, lo que cuesta cada efecto (recorrido) y
+por dónde empezar. Los datos no llevan nombre de usuario ni del equipo: la carpeta personal sale como `~`. Las capturas de `F9` sí enseñan la pantalla del juego.
+
+- Cuesta casi nada: los números ya los tiene el motor, y otro hilo escribe los ficheros una vez por segundo. Los tiempos de GPU llegan unos fotogramas tarde y se apuntan en el
+  suyo (`GpuTimes::GpuFrame`, `Renderer::GpuTimesRead`). La memoria de la tarjeta solo la dicen NVIDIA y AMD.
+- Con sincronía vertical la tarjeta baja su frecuencia si le sobra tiempo y sus ms parecen más altos: para comparar costes, el recorrido.
+- Algo nuevo que pueda dar un tirón: `m_Telemetry.Event("nombre")` donde ocurre, y su texto en `CAUSES` de `telemetry.py`. Una columna nueva: `GB_TELEMETRY_STATS` y rellenarla en
+  `RecordFrame`. Una fase nueva de la GPU: una marca en `Renderer::TimerMark`. Test `incremental_telemetry`.
 
 ## Dónde vive cada dato
 

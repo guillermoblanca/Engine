@@ -87,6 +87,8 @@ namespace GB::RHI
 		GLDevice();   // reads the limits: a GL 4.5 context must be current
 		const char* Name() const override { return "GL"; }
 		CommandList& Commands() override { return m_Commands; }
+		DeviceInfo Info() const override;
+		DeviceMemory Memory() const override;
 		const DeviceLimits& Limits() const override { return m_Limits; }
 
 		BufferHandle CreateBuffer(size_t bytes, const void* data, bool dynamic) override;
@@ -143,6 +145,7 @@ namespace GB::RHI
 
 		GLCommandList m_Commands;
 		DeviceLimits m_Limits;
+		bool m_TellsMemory = false, m_TellsFree = false;   // GL_NVX_gpu_memory_info, GL_ATI_meminfo
 		std::unordered_map<uint32_t, TextureInfo> m_Textures;
 		std::unordered_map<uint32_t, uint32_t> m_DepthBuffers;   // render target -> its depth renderbuffer
 		std::vector<std::optional<PipelineDesc>> m_Pipelines;    // by id - 1 (empty once destroyed, reused by the next one)

@@ -328,11 +328,17 @@ namespace GB::RHI
 	};
 
 	// Creates and destroys the resources; reads back. Destroying a none handle is a no-op.
+	// The graphics card and its driver, as they call themselves; its memory in megabytes, 0 where the driver does not say (Device::Memory).
+	struct DeviceInfo { std::string Vendor, Renderer, Version; };
+	struct DeviceMemory { uint32_t TotalMB = 0, UsedMB = 0; uint32_t Evicted = 0; };   // Evicted: times something was put out of it to make room (NVIDIA)
+
 	class Device
 	{
 	public:
 		virtual ~Device() = default;
 		virtual const char* Name() const = 0;
+		virtual DeviceInfo Info() const { return {}; }
+		virtual DeviceMemory Memory() const { return {}; }   // of every program on the card; asks the driver: once a second, not every frame
 		virtual CommandList& Commands() = 0;   // the device's command list (one context: no threads yet)
 		virtual const DeviceLimits& Limits() const = 0;
 

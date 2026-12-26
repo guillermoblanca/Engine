@@ -56,6 +56,11 @@ namespace GB
 		void CaptureFrame(std::string path) { m_Capture = std::move(path); }
 		uint64_t GetFrameCount() const { return m_FrameCount; }
 
+		// Where the last whole frame's time went, in milliseconds by the clock (whatever --step says): the window's events, OnUpdate, OnRender, and the
+		// swap, where the program waits for the screen or for a GPU that is behind. All 0 in the first frame.
+		struct FrameTimes { float Events = 0.0f, Update = 0.0f, Render = 0.0f, Swap = 0.0f, Whole = 0.0f; };
+		const FrameTimes& LastFrame() const { return m_LastFrame; }
+
 		// False when a window was requested but could not be created.
 		bool IsValid() const { return m_Valid; }
 		Window* GetWindow() const { return m_Window.get(); }
@@ -79,6 +84,7 @@ namespace GB
 		int m_ExitCode = 0;
 		uint64_t m_FrameCount = 0;
 		uint64_t m_MaxFrames = 0;
+		FrameTimes m_LastFrame;
 	};
 
 	// To be defined in CLIENT: builds the application for the options the entry point parsed.

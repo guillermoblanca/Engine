@@ -150,6 +150,7 @@ namespace GB::Incremental
 		float RenderScale = 1.0f;    // the island is drawn at this share of the window and stretched: 0.5 .. 1
 		float Fov = 60.0f;           // degrees from top to bottom, 50 .. 85
 		bool VSync = true, Fullscreen = false;
+		bool Telemetry = false;      // what each frame costs goes to a folder (Telemetry.h)
 		std::string Name;            // how the others see one in a shared game
 		int Slot = 1;                // the game played last (SlotPath): the one the next start goes on with
 		std::map<std::string, float> Controller;   // the player's controller (step height, jump, slope...): saved as they are set

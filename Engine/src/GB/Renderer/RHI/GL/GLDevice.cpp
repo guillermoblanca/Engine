@@ -458,9 +458,49 @@ namespace GB::RHI
 		read(GL_MAX_SAMPLES, m_Limits.MaxSamples);
 		if (const char* name = reinterpret_cast<const char*>(glGetString(GL_RENDERER)))
 			for (const char* one : { "llvmpipe", "softpipe", "SwiftShader", "GDI Generic" }) m_Limits.Software = m_Limits.Software || std::strstr(name, one);
+		GLint extensions = 0;
+		glGetIntegerv(GL_NUM_EXTENSIONS, &extensions);
+		for (GLint i = 0; i < extensions; ++i)
+			if (const char* name = reinterpret_cast<const char*>(glGetStringi(GL_EXTENSIONS, static_cast<GLuint>(i))))
+			{
+				m_TellsMemory = m_TellsMemory || std::strcmp(name, "GL_NVX_gpu_memory_info") == 0;
+				m_TellsFree = m_TellsFree || std::strcmp(name, "GL_ATI_meminfo") == 0;
+			}
 		// T137: the scene's reversed Z needs glClipControl (core in 4.5, the version the window asks for, hidden or not)
 		if (!GLAD_GL_VERSION_4_5)
 			GB_CORE_ERROR("RHI GL: the context is not OpenGL 4.5: no glClipControl, the scene's reversed depth will not work");
+	}
+
+	DeviceInfo GLDevice::Info() const
+	{
+		const auto text = [](GLenum what) { const char* s = reinterpret_cast<const char*>(glGetString(what)); return std::string(s ? s : ""); };
+		return { text(GL_VENDOR), text(GL_RENDERER), text(GL_VERSION) };
+	}
+
+	DeviceMemory GLDevice::Memory() const
+	{
+		DeviceMemory m;
+		if (m_TellsMemory)
+		{
+			constexpr GLenum kTotal = 0x9048, kFree = 0x9049, kEvictions = 0x904A;   // GL_GPU_MEMORY_INFO_*_NVX (glad has the core alone)
+			GLint total = 0, free = 0, evicted = 0;
+			glGetIntegerv(kTotal, &total);
+			glGetIntegerv(kFree, &free);
+			glGetIntegerv(kEvictions, &evicted);
+			m.TotalMB = static_cast<uint32_t>(std::max(total, 0) / 1024);
+			m.UsedMB = static_cast<uint32_t>(std::max(total - free, 0) / 1024);
+			m.Evicted = static_cast<uint32_t>(std::max(evicted, 0));
+		}
+		else if (m_TellsFree)
+		{
+			constexpr GLenum kTextureFree = 0x87FC;   // GL_TEXTURE_FREE_MEMORY_ATI: what is left, the most there was taken as the whole
+			GLint free[4] = {};
+			glGetIntegerv(kTextureFree, free);
+			static GLint s_Most = 0;
+			s_Most = std::max(s_Most, free[0]);
+			m.UsedMB = static_cast<uint32_t>(std::max(s_Most - free[0], 0) / 1024);
+		}
+		return m;
 	}
 
 	std::unique_ptr<UploadRing> GLDevice::CreateUploadRing(size_t regionBytes, uint32_t regions)
