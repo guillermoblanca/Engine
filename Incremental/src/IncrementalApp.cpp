@@ -5047,7 +5047,7 @@ private:
 		if (m_Game.HeldTool().Role == "fish")
 		{
 			// the line that is out holds the look; or else the water one looks at
-			glm::vec3 p;
+			glm::vec3 p{ 0.0f };
 			if (const FishingCast& s = m_Game.Me().Rod; s.Phase != FishingPhase::None)
 			{
 				p = { s.At.x, m_Content.Fishing.Waters[static_cast<size_t>(s.Water)].Level, s.At.y };
